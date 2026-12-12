@@ -115,7 +115,7 @@ test('player, club and admin pages load without moving', async ({ page }) => {
   test.setTimeout(90_000);
   await login(page, 'vlad@bookpadel.local');
   await slowDown(page);
-  for (const path of ['/home', '/bookings', '/matches', '/friends', '/messages', '/notifications']) {
+  for (const path of ['/home', '/bookings', '/matches', '/friends', '/messages']) {
     await page.goto(path);
     // Never shows the logged-out header to someone who is logged in.
     await expect(page.locator('header')).toBeVisible();

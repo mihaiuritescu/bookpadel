@@ -60,9 +60,9 @@ test('a split booking is paid by each player, live, and returned when cancelled'
   await page.getByRole('dialog').getByRole('button', { name: 'Anulează rezervarea' }).click();
   await expect(page.getByText(/se întorc pe card/)).toBeVisible();
   await expect(vlad.getByText('Organizatorul a anulat acest meci.')).toBeVisible();
-  await vlad.goto('/notifications');
+  await vlad.getByRole('button', { name: /^Notificări/ }).click();
   await expect(vlad.getByText(`${share} se întorc pe cardul tău`).first()).toBeVisible();
-  // An open notifications page marks everything as read, also what the next test is waiting for.
+  // Open notifications are read, also what the next test is waiting for.
   await context.close();
 });
 

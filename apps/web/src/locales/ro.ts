@@ -177,6 +177,7 @@ export const ro = {
     },
   },
   common: {
+    close: 'Închide',
     save: 'Salvează',
     saved: 'Modificările au fost salvate.',
     cancel: 'Renunță',

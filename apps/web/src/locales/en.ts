@@ -179,6 +179,7 @@ export const en: MessageSchema = {
     },
   },
   common: {
+    close: 'Close',
     save: 'Save',
     saved: 'Your changes were saved.',
     cancel: 'Cancel',

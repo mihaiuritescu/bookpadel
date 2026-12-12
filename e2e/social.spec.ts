@@ -49,8 +49,8 @@ test('a match fills up by invitation, guest and link, and its players chat live'
   await expect(page.getByText('Nu au răspuns încă')).toBeVisible();
 
   // Vlad's page was open all along: the bell counts without a reload.
-  await expect(vlad.getByRole('link', { name: /Notificări, \d+ noi/ })).toBeVisible();
-  await vlad.getByRole('link', { name: /Notificări/ }).click();
+  await expect(vlad.getByRole('button', { name: /Notificări, \d+ noi/ })).toBeVisible();
+  await vlad.getByRole('button', { name: /^Notificări/ }).click();
   await vlad.getByRole('link', { name: /te invită la un meci/ }).first().click();
   await expect(vlad.getByText(/te invită la acest meci/)).toBeVisible();
   await look(vlad, 'invited');
@@ -222,8 +222,10 @@ test('hiding from search works, and everything exists in English', async ({ page
   await expect(vlad.getByText('Niciun jucător găsit.')).toBeVisible();
 
   await switchToEnglish(page);
-  for (const [path, heading] of [['/matches', 'Open matches'], ['/friends', 'Friends'], ['/messages', 'Messages'], ['/notifications', 'Notifications']]) {
+  for (const [path, heading] of [['/matches', 'Open matches'], ['/friends', 'Friends'], ['/messages', 'Messages']]) {
     await page.goto(path!);
     await expect(page.getByRole('heading', { name: heading, exact: true }).first()).toBeVisible();
   }
+  await page.getByRole('button', { name: /^Notifications/ }).click();
+  await expect(page.getByRole('heading', { name: 'Notifications', exact: true })).toBeVisible();
 });
