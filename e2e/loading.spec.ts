@@ -78,6 +78,10 @@ test('clicking through days keeps everything in place', async ({ page }) => {
   const program = page.getByRole('heading', { name: 'Program' });
   const hour = page.getByRole('group', { name: 'Ora de început' }).locator('label').filter({ hasText: '18:30' });
   const places = async () => JSON.stringify([await program.boundingBox(), await hour.boundingBox()]);
+  // Starts from a later day: late in the evening today has nothing free, and says so in more words.
+  await days.nth(3).check({ force: true });
+  await page.waitForTimeout(DELAY + 300);
+  await expect(page.locator('.skel')).toHaveCount(0);
   const before = await places();
   for (const index of [4, 5, 6]) {
     await days.nth(index).check({ force: true });
