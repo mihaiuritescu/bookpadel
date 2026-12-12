@@ -376,6 +376,14 @@ export const en: MessageSchema = {
     priceFrom: 'from {price}/h',
     more: 'Show more clubs',
   },
+  favourites: {
+    label: 'Favourite club: {club}',
+    added: '{club} was added to your favourites.',
+    removed: '{club} was removed from your favourites.',
+    only: 'Only favourite clubs',
+    empty: 'None of your favourite clubs match. Tap the heart next to a club to add it.',
+    title: 'Favourite clubs',
+  },
   book: {
     day: 'Day',
     today: 'today',

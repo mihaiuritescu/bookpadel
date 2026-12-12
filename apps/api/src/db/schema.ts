@@ -337,6 +337,17 @@ export const blocks = mysqlTable(
   (table) => [primaryKey({ columns: [table.blockerId, table.blockedId] }), index('blocks_blocked_idx').on(table.blockedId)],
 );
 
+/** Clubs a player marked, to find them again quickly. */
+export const favouriteClubs = mysqlTable(
+  'favourite_clubs',
+  {
+    userId: userRef('user_id').notNull(),
+    clubId: clubId(),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.userId, table.clubId] }), index('favourite_clubs_club_idx').on(table.clubId)],
+);
+
 export const reports = mysqlTable(
   'reports',
   {

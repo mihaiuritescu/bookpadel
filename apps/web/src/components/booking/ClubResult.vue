@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { COUNTIES, formatTime, type ClubCard, type CourtType } from '@bookpadel/shared';
 import CourtMark from '@/components/CourtMark.vue';
+import FavouriteButton from '@/components/booking/FavouriteButton.vue';
 import Skel from '@/components/Skel.vue';
 import { useFormat } from '@/composables/useFormat.ts';
 
@@ -11,6 +12,7 @@ const props = defineProps<{
   date: string;
   type: CourtType | '';
 }>();
+defineEmits<{ favourite: [isFavourite: boolean] }>();
 const { price } = useFormat();
 
 const toClub = (club: ClubCard, start?: number) => ({
@@ -40,7 +42,10 @@ const toClub = (club: ClubCard, start?: number) => ({
       <CourtMark v-else type="double" />
     </div>
     <div class="min-w-0">
-      <h2><RouterLink :to="toClub(club)" class="name">{{ club.name }}</RouterLink></h2>
+      <div class="flex items-start justify-between gap-2">
+        <h2><RouterLink :to="toClub(club)" class="name">{{ club.name }}</RouterLink></h2>
+        <FavouriteButton :club="club" class="-mt-2 -me-2 shrink-0" @changed="$emit('favourite', $event)" />
+      </div>
       <p class="mt-1 text-muted">
         {{ club.city }}<template v-if="club.city !== COUNTIES[club.county]">, {{ COUNTIES[club.county] }}</template>
       </p>

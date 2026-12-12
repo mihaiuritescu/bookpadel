@@ -22,6 +22,8 @@ export const clubSearchSchema = z.object({
   county: z.enum(Object.keys(COUNTIES) as [County, ...County[]]).optional(),
   type: z.enum(COURT_TYPES).optional(),
   date: z.iso.date().optional(),
+  /** Only the player's favourite clubs. */
+  favourites: z.literal('1').optional(),
   page: z.coerce.number().int().min(1).max(500).default(1),
 });
 export type ClubSearchInput = z.input<typeof clubSearchSchema>;
@@ -82,6 +84,8 @@ export interface ClubCard {
   priceFrom: number | null;
   /** Free start times on the searched date. */
   starts: number[];
+  /** Always false for visitors and accounts that are not players. */
+  isFavourite: boolean;
 }
 
 export interface ClubSearchResponse {
@@ -93,6 +97,7 @@ export interface ClubSearchResponse {
 /** What anyone can see about an approved club. */
 export type PublicClub = Omit<ClubDetails, 'status' | 'statusNote' | 'priceRules'> & {
   accepts: { online: boolean; atClub: boolean };
+  isFavourite: boolean;
 };
 
 export interface AvailabilityResponse {

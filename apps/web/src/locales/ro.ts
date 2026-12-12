@@ -374,6 +374,14 @@ export const ro = {
     priceFrom: 'de la {price}/h',
     more: 'Arată mai multe cluburi',
   },
+  favourites: {
+    label: 'Club favorit: {club}',
+    added: '{club} a fost adăugat la favorite.',
+    removed: '{club} a fost scos de la favorite.',
+    only: 'Doar cluburile favorite',
+    empty: 'Nu ai niciun club favorit care să se potrivească. Apasă pe inimă lângă un club ca să-l adaugi.',
+    title: 'Cluburi favorite',
+  },
   book: {
     day: 'Ziua',
     today: 'azi',

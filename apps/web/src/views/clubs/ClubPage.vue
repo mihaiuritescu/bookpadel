@@ -4,6 +4,7 @@ import { computed } from 'vue';
 import { bookingApi } from '@/api/bookings.ts';
 import BookingPanel from '@/components/booking/BookingPanel.vue';
 import BookingPanelSkeleton from '@/components/booking/BookingPanelSkeleton.vue';
+import FavouriteButton from '@/components/booking/FavouriteButton.vue';
 import LoadState from '@/components/LoadState.vue';
 import Skel from '@/components/Skel.vue';
 import { useFormat } from '@/composables/useFormat.ts';
@@ -11,7 +12,8 @@ import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 
 const props = defineProps<{ id: string }>();
 const { weekday, range } = useFormat();
-const { data: club, failed, load } = useKeyedLoad(() => props.id, bookingApi.club);
+const { data: club, failed, load, set } = useKeyedLoad(() => props.id, bookingApi.club);
+const setFavourite = (isFavourite: boolean) => club.value && set({ ...club.value, isFavourite });
 
 const mapUrl = computed(() => {
   const place = club.value && `${club.value.name}, ${club.value.address}, ${club.value.city}`;
@@ -33,7 +35,10 @@ const week = computed(() =>
       <BookingPanelSkeleton class="mt-8" />
     </LoadState>
     <template v-else>
-      <h1 class="wrap-anywhere">{{ club.name }}</h1>
+      <div class="flex items-start justify-between gap-2">
+        <h1 class="wrap-anywhere">{{ club.name }}</h1>
+        <FavouriteButton :club="club" class="shrink-0" @changed="setFavourite" />
+      </div>
       <p class="mt-2 text-muted">
         {{ club.address }}, {{ club.city }}<template v-if="club.city !== COUNTIES[club.county]">, {{ COUNTIES[club.county] }}</template>
         <a :href="mapUrl" target="_blank" rel="noopener noreferrer" class="link block w-max">{{ $t('book.map') }}</a>
