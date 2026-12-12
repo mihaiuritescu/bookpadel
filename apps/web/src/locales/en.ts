@@ -437,6 +437,14 @@ export const en: MessageSchema = {
     again: 'Book here again',
     back: 'All bookings',
   },
+  addToCalendar: {
+    button: 'Add to calendar',
+    google: 'Google Calendar',
+    file: 'Apple, Outlook or another calendar',
+    fileHint: 'Download the .ics file',
+    title: 'Padel at {club}',
+    phone: 'Club phone',
+  },
   calendar: {
     previous: 'Previous day',
     next: 'Next day',
