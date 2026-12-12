@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { bookingApi } from '@/api/bookings.ts';
 import { matchApi } from '@/api/social.ts';
+import AddToCalendar from '@/components/booking/AddToCalendar.vue';
 import LoadState from '@/components/LoadState.vue';
 import InviteDialog from '@/components/match/InviteDialog.vue';
 import MatchPlayers from '@/components/match/MatchPlayers.vue';
@@ -235,11 +236,14 @@ async function cancel() {
               <dd>{{ moment(match.freeCancelUntil, match.club.timezone) }}</dd>
             </template>
           </dl>
-          <v-btn v-if="canChange" variant="outlined" color="error" @click="ask('cancel')">{{ $t('bookings.cancel') }}</v-btn>
-          <v-btn v-else-if="isUpcoming && match.myStatus === 'joined'" variant="outlined" color="error" @click="ask('leave')">{{ $t('match.leave') }}</v-btn>
-          <v-btn v-else-if="!isUpcoming && isBooked" :to="{ name: 'club-page', params: { id: match.club.id }, query: hasGroup ? { with: match.id } : {} }" color="primary">
-            {{ $t(hasGroup ? 'match.again' : 'bookings.again') }}
-          </v-btn>
+          <div class="flex flex-wrap gap-2">
+            <AddToCalendar v-if="isUpcoming && match.myStatus === 'joined'" :match="match" />
+            <v-btn v-if="canChange" variant="outlined" color="error" @click="ask('cancel')">{{ $t('bookings.cancel') }}</v-btn>
+            <v-btn v-else-if="isUpcoming && match.myStatus === 'joined'" variant="outlined" color="error" @click="ask('leave')">{{ $t('match.leave') }}</v-btn>
+            <v-btn v-else-if="!isUpcoming && isBooked" :to="{ name: 'club-page', params: { id: match.club.id }, query: hasGroup ? { with: match.id } : {} }" color="primary">
+              {{ $t(hasGroup ? 'match.again' : 'bookings.again') }}
+            </v-btn>
+          </div>
         </section>
       </div>
 

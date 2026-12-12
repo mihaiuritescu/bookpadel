@@ -435,6 +435,14 @@ export const ro = {
     again: 'Rezervă din nou aici',
     back: 'Toate rezervările',
   },
+  addToCalendar: {
+    button: 'Adaugă în calendar',
+    google: 'Google Calendar',
+    file: 'Apple, Outlook sau alt calendar',
+    fileHint: 'Descarcă fișierul .ics',
+    title: 'Padel la {club}',
+    phone: 'Telefon club',
+  },
   calendar: {
     previous: 'Ziua anterioară',
     next: 'Ziua următoare',
