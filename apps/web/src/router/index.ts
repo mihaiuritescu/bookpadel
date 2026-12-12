@@ -36,7 +36,8 @@ export const router = createRouter({
     { path: '/join/:token', name: 'join', component: () => import('@/views/matches/JoinPage.vue'), props: true, meta: { title: 'join' } },
     { path: '/friends', name: 'friends', component: () => import('@/views/friends/FriendsPage.vue'), meta: { title: 'friends', access: 'player' } },
     { path: '/players/:id', name: 'player', component: () => import('@/views/friends/PlayerPage.vue'), props: true, meta: { title: 'player', access: 'player' } },
-    { path: '/notifications', name: 'notifications', component: () => import('@/views/NotificationsPage.vue'), meta: { title: 'notifications', access: 'player' } },
+    // Notifications open from the bell in the header; old links land on the home page.
+    { path: '/notifications', redirect: { name: 'home' } },
     {
       path: '/messages',
       component: () => import('@/views/messages/MessagesLayout.vue'),

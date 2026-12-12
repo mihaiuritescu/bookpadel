@@ -46,7 +46,7 @@ test('profile changes, photo and language survive a reload', async ({ page }) =>
   await expect(page.getByLabel('First name')).toHaveValue('Ana-Maria');
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page).toHaveTitle('Profile · BookPadel');
-  await expect(page.locator('header img')).toHaveJSProperty('naturalWidth', 400);
+  await expect(page.getByRole('button', { name: /Meniul contului|Account menu/ }).locator('img')).toHaveJSProperty('naturalWidth', 400);
   await look(page, 'profile-en');
 });
 
