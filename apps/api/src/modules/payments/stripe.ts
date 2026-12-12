@@ -1,6 +1,12 @@
 import Stripe from 'stripe';
 import type { CheckoutInput, CheckoutState, PaymentProvider, SavedCardCharge } from './provider.ts';
 
+function isReplayedRefusal(error: unknown): boolean {
+  if (!(error instanceof Stripe.errors.StripeError)) return false;
+  const status = error.statusCode ?? 0;
+  return status >= 400 && status < 500 && error.headers?.['idempotent-replayed'] === 'true';
+}
+
 /** Stripe does not allow less. Holds that end sooner close the page themselves. */
 const SESSION_MINUTES = 31;
 
@@ -26,6 +32,19 @@ export class StripeProvider implements PaymentProvider {
   }
 
   async createAccount(club: { id: string; name: string; email: string }): Promise<string> {
+    const key = `account-${club.id}`;
+    try {
+      return await this.createAccountOnce(club, key);
+    } catch (error) {
+      // Stripe keeps the answer to a key for a day and replays it. A replayed refusal means
+      // nothing was created, but the cause may be fixed by now, so ask again under a new key.
+      // A replayed success is still returned as before, so a club never gets two accounts.
+      if (!isReplayedRefusal(error)) throw error;
+      return this.createAccountOnce(club, `${key}-${Date.now()}`);
+    }
+  }
+
+  private async createAccountOnce(club: { id: string; name: string; email: string }, idempotencyKey: string): Promise<string> {
     const account = await this.stripe.accounts.create(
       {
         country: 'RO',
@@ -39,7 +58,7 @@ export class StripeProvider implements PaymentProvider {
         },
         metadata: { clubId: club.id },
       },
-      { idempotencyKey: `account-${club.id}` },
+      { idempotencyKey },
     );
     return account.id;
   }

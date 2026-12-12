@@ -26,6 +26,7 @@ export const ERROR_CODES = [
   'booking_limit',
   'booking_started',
   'payment_unavailable',
+  'payment_provider_failed',
   'payment_failed',
   'payment_overdue',
   'nothing_due',

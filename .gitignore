@@ -13,4 +13,7 @@ e2e/playwright-report/
 .vscode/
 .idea/
 .DS_Store
+# Editor swap files can hold what was typed, keys included.
+*.swp
+*.swo
 Thumbs.db

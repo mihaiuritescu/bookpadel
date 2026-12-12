@@ -66,6 +66,10 @@ function isSameOrigin(origin: string, host: string): boolean {
   return URL.canParse(origin) && new URL(origin).host === host;
 }
 
+function isStripeError(error: unknown): boolean {
+  return typeof error === 'object' && error !== null && String((error as { type?: unknown }).type).startsWith('Stripe');
+}
+
 function toErrorBody(error: FastifyError | AppError): { status: number; body: ApiErrorBody } {
   const respond = (status: number, code: ErrorCode, fields?: Record<string, string>) => ({
     status,
@@ -81,6 +85,9 @@ function toErrorBody(error: FastifyError | AppError): { status: number; body: Ap
     return respond(400, 'validation_failed', fields);
   }
   if (error.code === 'FST_REQ_FILE_TOO_LARGE') return respond(413, 'image_too_large');
+  // Stripe's errors carry its own HTTP status. A 4xx from Stripe is not the person's mistake:
+  // it must not read as "check your input", and it must reach the log (only 5xx is logged).
+  if (isStripeError(error)) return respond(502, 'payment_provider_failed');
   const status = error.statusCode ?? 500;
   if (status === 429) return respond(429, 'rate_limited');
   if (status >= 400 && status < 500) return respond(status, 'validation_failed');

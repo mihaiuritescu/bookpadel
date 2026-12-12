@@ -815,6 +815,7 @@ export const ro = {
     cannot_contact: 'Nu poți contacta acest jucător.',
     request_pending: 'Poți scrie din nou după ce îți răspunde.',
     payment_unavailable: 'Această metodă de plată nu este disponibilă la acest club.',
+    payment_provider_failed: 'Plățile online nu au mers acum. Încearcă din nou puțin mai târziu.',
     payment_failed: 'Plata nu a reușit. Încearcă din nou sau folosește alt card.',
     payment_overdue: 'Ai o sumă neplătită pentru un meci. Plătește-o, apoi poți rezerva din nou.',
     nothing_due: 'Nu mai este nimic de plătit aici.',
