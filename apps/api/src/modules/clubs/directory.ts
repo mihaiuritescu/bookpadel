@@ -15,9 +15,10 @@ import {
 import { and, asc, eq, exists, gte, inArray, like, lt, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { bookingSlots, clubPhotos, clubs, courts } from '../../db/schema.ts';
+import { bookingSlots, clubPhotos, clubs, courts, favouriteClubs } from '../../db/schema.ts';
 import { notFound } from '../../errors.ts';
 import { imageUrl } from '../../lib/images.ts';
+import type { UserRow } from '../../plugins/session.ts';
 import type { PaymentService } from '../payments/service.ts';
 import { loadClubDetails } from './details.ts';
 import { loadSchedules } from './schedules.ts';
@@ -37,7 +38,8 @@ export class ClubDirectory {
     private readonly payments: PaymentService,
   ) {}
 
-  async search(input: z.output<typeof clubSearchSchema>): Promise<ClubSearchResponse> {
+  /** `playerId` marks the player's favourites; the `favourites` filter needs it. */
+  async search(input: z.output<typeof clubSearchSchema>, playerId: string | null): Promise<ClubSearchResponse> {
     const date = input.date ?? todayIn(DEFAULT_TIMEZONE);
     const matchingCourts = and(
       eq(courts.isActive, true),
@@ -52,6 +54,14 @@ export class ClubDirectory {
           input.county ? eq(clubs.county, input.county) : undefined,
           input.q ? or(like(clubs.name, contains(input.q)), like(clubs.city, contains(input.q))) : undefined,
           exists(this.db.select({ id: courts.id }).from(courts).where(and(eq(courts.clubId, clubs.id), matchingCourts))),
+          input.favourites
+            ? exists(
+                this.db
+                  .select({ clubId: favouriteClubs.clubId })
+                  .from(favouriteClubs)
+                  .where(and(eq(favouriteClubs.userId, playerId ?? ''), eq(favouriteClubs.clubId, clubs.id))),
+              )
+            : undefined,
         ),
       )
       .orderBy(asc(clubs.name), asc(clubs.id))
@@ -70,6 +80,7 @@ export class ClubDirectory {
       .orderBy(asc(clubPhotos.position), asc(clubPhotos.id));
     const wanted = courtRows.filter((court) => !input.type || court.type === input.type);
     const free = await this.freeStarts(found, wanted, schedules, date);
+    const favourites = await this.favouritesAmong(playerId, ids);
 
     const cards = found.map((club): ClubCard => {
       const schedule = schedules.get(club.id)!;
@@ -92,20 +103,44 @@ export class ClubDirectory {
         },
         priceFrom: prices.length > 0 ? Math.min(...prices) : null,
         starts: [...new Set(starts)].sort((a, b) => a - b),
+        isFavourite: favourites.has(club.id),
       };
     });
     return { date, clubs: cards, hasMore: rows.length > CLUBS_PER_PAGE };
   }
 
-  async get(clubId: string): Promise<PublicClub> {
+  async get(clubId: string, playerId: string | null): Promise<PublicClub> {
     const club = await this.approvedClub(clubId);
+    const favourites = await this.favouritesAmong(playerId, [club.id]);
     const details = await loadClubDetails(this.db, club);
     const { status: _status, statusNote: _note, priceRules: _prices, ...visible } = details;
     return {
       ...visible,
       courts: visible.courts.filter((court) => court.isActive),
       accepts: { online: this.payments.takesOnline(club), atClub: club.payAtClub },
+      isFavourite: favourites.has(club.id),
     };
+  }
+
+  /** Only approved clubs can be added. Adding or removing twice changes nothing. */
+  async setFavourite(player: UserRow, clubId: string, isFavourite: boolean): Promise<void> {
+    if (!isFavourite) {
+      await this.db
+        .delete(favouriteClubs)
+        .where(and(eq(favouriteClubs.userId, player.id), eq(favouriteClubs.clubId, clubId)));
+      return;
+    }
+    const club = await this.approvedClub(clubId);
+    await this.db.insert(favouriteClubs).ignore().values({ userId: player.id, clubId: club.id });
+  }
+
+  private async favouritesAmong(playerId: string | null, clubIds: string[]): Promise<Set<string>> {
+    if (!playerId || clubIds.length === 0) return new Set();
+    const rows = await this.db
+      .select({ clubId: favouriteClubs.clubId })
+      .from(favouriteClubs)
+      .where(and(eq(favouriteClubs.userId, playerId), inArray(favouriteClubs.clubId, clubIds)));
+    return new Set(rows.map((row) => row.clubId));
   }
 
   async availability(clubId: string, date: string): Promise<AvailabilityResponse> {

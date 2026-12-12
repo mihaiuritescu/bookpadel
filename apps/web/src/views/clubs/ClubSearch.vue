@@ -9,16 +9,19 @@ import {
   type CourtType,
 } from '@bookpadel/shared';
 import { mdiMagnify } from '@mdi/js';
-import { ref, watch } from 'vue';
+import { computed, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { bookingApi } from '@/api/bookings.ts';
 import ClubResult from '@/components/booking/ClubResult.vue';
 import LoadState from '@/components/LoadState.vue';
 import LoadStatus from '@/components/LoadStatus.vue';
+import { useSessionStore } from '@/stores/session.ts';
 
 const today = todayIn(DEFAULT_TIMEZONE);
 const route = useRoute();
 const router = useRouter();
+const session = useSessionStore();
+const isPlayer = computed(() => session.user?.role === 'player');
 
 const text = (key: string) => (typeof route.query[key] === 'string' ? (route.query[key] as string) : '');
 const filters = ref({
@@ -26,6 +29,7 @@ const filters = ref({
   county: (text('county') in COUNTIES ? text('county') : '') as County | '',
   type: (['single', 'double'].includes(text('type')) ? text('type') : '') as CourtType | '',
   date: text('date') >= today ? text('date') : today,
+  favourites: text('favourites') === '1',
 });
 
 const clubs = ref<ClubCard[]>([]);
@@ -36,12 +40,12 @@ const state = ref<'loading' | 'ready' | 'failed'>('loading');
 const isReplacing = ref(false);
 const failedPage = ref(1);
 /** What the results on screen were searched with. */
-const shown = ref({ date: filters.value.date, type: filters.value.type });
+const shown = ref({ date: filters.value.date, type: filters.value.type, favourites: false });
 let latest = 0;
 
 async function search(nextPage = 1) {
   const mine = ++latest;
-  const { q, county, type, date } = filters.value;
+  const { q, county, type, date, favourites } = filters.value;
   state.value = 'loading';
   isReplacing.value = nextPage === 1;
   try {
@@ -50,12 +54,13 @@ async function search(nextPage = 1) {
       county: county || undefined,
       type: type || undefined,
       date,
+      favourites: favourites && isPlayer.value ? '1' : undefined,
       page: nextPage,
     });
     if (mine !== latest) return;
     clubs.value = nextPage === 1 ? found.clubs : [...clubs.value, ...found.clubs];
     page.value = nextPage;
-    shown.value = { date: found.date, type };
+    shown.value = { date: found.date, type, favourites: favourites && isPlayer.value };
     isReplacing.value = false;
     hasMore.value = found.hasMore;
     state.value = 'ready';
@@ -75,7 +80,9 @@ watch(
   (value, previous) => {
     clearTimeout(timer);
     if (!value.date) value.date = today;
-    const entries = Object.entries(value).filter(([key, item]) => item && !(key === 'date' && item === today));
+    const entries = Object.entries(value)
+      .filter(([key, item]) => item && !(key === 'date' && item === today))
+      .map(([key, item]) => [key, item === true ? '1' : item]);
     const apply = () => {
       void router.replace({ query: Object.fromEntries(entries) });
       void search();
@@ -112,13 +119,16 @@ watch(
         <input v-model="filters.date" type="date" class="select" :min="today" :max="addDays(today, 90)" />
       </label>
     </form>
+    <v-switch v-if="isPlayer" v-model="filters.favourites" :label="$t('favourites.only')" color="primary" class="mt-2" hide-details />
 
     <LoadStatus :busy="state === 'loading'" />
     <!-- New filters keep the old results in place, dimmed, until the new ones are here. -->
     <ul v-if="clubs.length > 0" class="results" :class="{ stale: isReplacing }" :inert="isReplacing">
-      <li v-for="club in clubs" :key="club.id"><ClubResult :club="club" :date="shown.date" :type="shown.type" /></li>
+      <li v-for="club in clubs" :key="club.id">
+        <ClubResult :club="club" :date="shown.date" :type="shown.type" @favourite="club.isFavourite = $event" />
+      </li>
     </ul>
-    <p v-else-if="state === 'ready'" class="mt-8 text-muted">{{ $t('search.empty') }}</p>
+    <p v-else-if="state === 'ready'" class="mt-8 text-muted">{{ $t(shown.favourites ? 'favourites.empty' : 'search.empty') }}</p>
     <LoadState v-if="state === 'failed' || (clubs.length === 0 && page === 0)" :failed="state === 'failed'" class="mt-7" @retry="search(failedPage)">
       <ClubResult v-for="row in 3" :key="row" :club="null" date="" type="" />
     </LoadState>

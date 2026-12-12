@@ -19,6 +19,8 @@ type BookingReply = { booking: Match };
 export const bookingApi = {
   searchClubs: (params: ClubSearchInput) => http.get<ClubSearchResponse>('/clubs', { params }).then(({ data }) => data),
   club: (id: string) => http.get<{ club: PublicClub }>(`/clubs/${id}`).then(({ data }) => data.club),
+  setFavourite: (clubId: string, isFavourite: boolean) =>
+    isFavourite ? http.put(`/clubs/${clubId}/favourite`) : http.delete(`/clubs/${clubId}/favourite`),
   availability: (clubId: string, date: string) =>
     http.get<AvailabilityResponse>(`/clubs/${clubId}/availability`, { params: { date } }).then(({ data }) => data),
   /** With online payment there is a page to go to before the court is really booked. */

@@ -42,6 +42,7 @@ const isIncomplete = computed(() => player.value && (player.value.level === null
       </div>
       <div class="flex flex-wrap gap-3">
         <v-btn :to="{ name: 'clubs' }" color="secondary" size="large">{{ $t('bookings.find') }}</v-btn>
+        <v-btn :to="{ name: 'clubs', query: { favourites: '1' } }" variant="outlined" color="primary" size="large">{{ $t('favourites.title') }}</v-btn>
         <v-btn :to="{ name: 'matches' }" variant="outlined" color="primary" size="large">{{ $t('titles.matches') }}</v-btn>
         <v-btn v-if="upcoming && upcoming.length > 1" :to="{ name: 'bookings' }" variant="text" size="large">{{ $t('bookings.back') }}</v-btn>
       </div>
