@@ -148,3 +148,72 @@ test('photos and the demo club', async ({ page }) => {
   await page.goto('/admin/clubs');
   await expect(page).toHaveURL('/club');
 });
+
+test('an admin asks for changes, the club sends it again, players see its closed days, and a suspended club disappears', async ({ page }) => {
+  test.setTimeout(90_000);
+  const email = newEmail();
+  const name = `Club ${email.slice(4, 23)}`;
+  const inDays = (days: number) =>
+    new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest' }).format(new Date(Date.now() + days * 86_400_000));
+  const closed = inDays(4);
+
+  // Setting a club up in the pages has its own test; here it goes through the API.
+  await register(page, email, 'Club');
+  await expect(page.getByRole('heading', { name: 'Adaugă clubul tău' })).toBeVisible();
+  const call = async (method: 'post' | 'put', path: string, data?: object) => {
+    const response = await page.request[method](`/api/club${path}`, { data });
+    expect(response.ok(), `${method} ${path}: ${await response.text()}`).toBe(true);
+    return response.json();
+  };
+  const profile = { name, description: '', county: 'BV', city: 'Brașov', address: 'Str. Lungă 5', phone: '0700 333 444', website: '', amenities: [] };
+  const { club } = await call('post', '', profile);
+  const everyDay = [1, 2, 3, 4, 5, 6, 7];
+  await call('post', '/courts', { name: 'Terenul 1', type: 'double', environment: 'indoor', isActive: true });
+  await call('put', '/hours', { hours: everyDay.map((weekday) => ({ weekday, start: 480, end: 1320 })) });
+  await call('put', '/prices', { rules: [{ courtId: null, weekdays: everyDay, start: 480, end: 1320, pricePerHour: 12_000 }] });
+  await call('post', '/closures', { startDate: closed, endDate: closed, reason: 'Revizie' });
+  await call('post', '/submit');
+
+  await login(page, 'admin@bookpadel.local');
+  await page.getByRole('link', { name }).click();
+  await page.getByRole('button', { name: 'Cere modificări' }).click();
+  await page.getByLabel('Motivul, trimis clubului pe email').fill('Adaugă o descriere a clubului.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Cere modificări' }).click();
+  await expect(page.getByText('Am trimis clubului motivul.')).toBeVisible();
+
+  await login(page, email, PASSWORD);
+  await expect(page.getByText('Necesită modificări').first()).toBeVisible();
+  await expect(page.getByText('Motiv: Adaugă o descriere a clubului.')).toBeVisible();
+  await look(page, 'club-changes-requested');
+  await tab(page, 'Detalii');
+  await page.getByLabel('Descriere (opțional)').fill('Un teren acoperit, aproape de centru.');
+  await page.getByRole('button', { name: 'Salvează' }).first().click();
+  await saved(page);
+  await tab(page, 'Prezentare');
+  await page.getByRole('button', { name: 'Trimite spre aprobare' }).click();
+  await expect(page.getByText('Așteaptă aprobarea').first()).toBeVisible();
+
+  await login(page, 'admin@bookpadel.local');
+  await page.goto(`/admin/clubs/${club.id}`);
+  await page.getByRole('button', { name: 'Aprobă clubul' }).click();
+  await expect(page.getByText('Clubul a fost aprobat.')).toBeVisible();
+
+  await page.context().clearCookies();
+  await page.goto(`/clubs?q=${encodeURIComponent(name)}`);
+  await page.getByRole('link', { name, exact: true }).click();
+  await expect(page.getByText('Un teren acoperit, aproape de centru.')).toBeVisible();
+  await page.goto(`/clubs/${club.id}?date=${closed}`);
+  await expect(page.getByText('Clubul este închis în această zi.')).toBeVisible();
+  await look(page, 'club-closed-day');
+
+  await login(page, 'admin@bookpadel.local');
+  await page.goto(`/admin/clubs/${club.id}`);
+  await page.getByRole('button', { name: 'Suspendă clubul' }).click();
+  await page.getByLabel('Motivul, trimis clubului pe email').fill('Reclamații repetate.');
+  await page.getByRole('dialog').getByRole('button', { name: 'Suspendă clubul' }).click();
+  await expect(page.getByText('Clubul a fost suspendat.')).toBeVisible();
+
+  await page.context().clearCookies();
+  await page.goto(`/clubs?q=${encodeURIComponent(name)}`);
+  await expect(page.getByText('Niciun club găsit.')).toBeVisible();
+});

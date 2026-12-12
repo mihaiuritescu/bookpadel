@@ -16,7 +16,9 @@ const { values, errors, formError, pending, onSubmit } = useForm(
   async (input) => {
     await session.login(input);
     const { redirect } = route.query;
-    await router.push(typeof redirect === 'string' && redirect.startsWith('/') ? redirect : { name: 'home' });
+    // Only a path on this site: "//host" or "/\host" would be read as another website.
+    const isOwnPath = typeof redirect === 'string' && /^\/(?![/\\])/.test(redirect);
+    await router.push(isOwnPath ? redirect : { name: 'home' });
   },
 );
 </script>

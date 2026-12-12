@@ -40,7 +40,7 @@ test('a match fills up by invitation, guest and link, and its players chat live'
   await page.getByRole('button', { name: 'Invită: Vlad Dumitru' }).click();
   await expect(page.getByText('Invitat', { exact: true })).toBeVisible();
   await page.getByLabel('Prenume').fill('Gigi');
-  await page.getByRole('button', { name: 'Adaugă' }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Adaugă', exact: true }).click();
   await expect(page.getByText('Jucătorul a fost adăugat.')).toBeVisible();
   await page.getByRole('button', { name: 'Creează un link' }).click();
   const link = await page.getByLabel('Link de invitație').inputValue();
@@ -136,6 +136,8 @@ test('an open match is found by level, and the organiser decides who plays', asy
   await page.getByRole('dialog').getByRole('button', { name: 'Anulează rezervarea' }).click();
   await expect(vlad.getByText('Organizatorul a anulat acest meci.')).toBeVisible();
   await page.getByRole('link', { name: 'Rezervă din nou cu același grup' }).click();
+  // Tomorrow, because late in the evening nothing is free today any more.
+  await page.getByRole('group', { name: 'Ziua' }).getByRole('radio').nth(1).check({ force: true });
   await page.locator('.times label:not(.taken)').first().click();
   await page.locator('.side .choice').first().click();
   await expect(page.getByText('Trimitem invitații și către: Vlad.')).toBeVisible();
