@@ -42,6 +42,10 @@ const people = computed(() =>
 .item:first-child {
   margin-left: 0;
 }
+.item:not(.free) {
+  position: relative;
+  z-index: 1;
+}
 .free {
   width: 28px;
   height: 28px;

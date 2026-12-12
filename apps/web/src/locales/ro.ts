@@ -391,6 +391,7 @@ export const ro = {
     noTimes: 'Niciun loc liber pentru această durată. Încearcă altă zi sau altă durată.',
     unavailable: 'indisponibil',
     closedDay: 'Clubul este închis în această zi.',
+    otherDay: 'Alege altă zi ca să vezi orele libere.',
     pickTime: 'Alege o oră ca să vezi terenurile libere.',
     summary: 'Rezervarea ta',
     cancelUntil: 'Anulare gratuită până {when}.',

@@ -33,6 +33,11 @@ const customerPhone = ref('');
 const note = ref('');
 const lei = ref('');
 const errors = ref<Record<string, string>>({});
+const fields = { customerName, customerPhone, price: lei, note };
+for (const [field, value] of Object.entries(fields)) {
+  watch(value, () => delete errors.value[field]);
+}
+watch([start, end], () => delete errors.value.duration);
 const formError = ref('');
 const pending = ref(false);
 

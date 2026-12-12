@@ -40,10 +40,11 @@ const isIncomplete = computed(() => player.value && (player.value.level === null
         <BookingRow v-else-if="upcoming[0]" :booking="upcoming[0]" />
         <p v-else class="text-muted">{{ $t('home.noNext') }}</p>
       </div>
-      <div class="flex flex-wrap gap-3">
+      <div class="actions">
         <v-btn :to="{ name: 'clubs' }" color="secondary" size="large">{{ $t('bookings.find') }}</v-btn>
         <v-btn :to="{ name: 'clubs', query: { favourites: '1' } }" variant="outlined" color="primary" size="large">{{ $t('favourites.title') }}</v-btn>
         <v-btn :to="{ name: 'matches' }" variant="outlined" color="primary" size="large">{{ $t('titles.matches') }}</v-btn>
+        <!-- Last, so that arriving late it moves nothing above it. -->
         <v-btn v-if="upcoming && upcoming.length > 1" :to="{ name: 'bookings' }" variant="text" size="large">{{ $t('bookings.back') }}</v-btn>
       </div>
     </section>
@@ -79,6 +80,22 @@ const isIncomplete = computed(() => player.value && (player.value.level === null
 </template>
 
 <style scoped>
+/* Phones: the main action across, the other two side by side. */
+.actions {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+}
+.actions > :first-child,
+.actions > :nth-child(4) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 640px) {
+  .actions {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
 .overdue {
   display: flex;
   flex-wrap: wrap;

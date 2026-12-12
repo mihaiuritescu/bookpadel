@@ -1,8 +1,8 @@
 <script setup lang="ts">
 import type { ClubProfileInput } from '@bookpadel/shared';
-import { onMounted, ref } from 'vue';
+import { nextTick, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { useRoute, useRouter } from 'vue-router';
 import { clubApi } from '@/api/clubs.ts';
 import ClubProfileForm from '@/components/club/ClubProfileForm.vue';
 import ListSkeleton from '@/components/ListSkeleton.vue';
@@ -15,6 +15,18 @@ import { useToastStore } from '@/stores/toast.ts';
 const store = useClubStore();
 const toast = useToastStore();
 const router = useRouter();
+const route = useRoute();
+/** On phones not every tab fits: the current one is scrolled into view. */
+const nav = ref<HTMLElement>();
+watch(
+  [() => route.name, nav],
+  async () => {
+    await nextTick();
+    const active = nav.value?.querySelector<HTMLElement>('.router-link-exact-active');
+    if (active && nav.value) nav.value.scrollLeft = active.offsetLeft - nav.value.offsetLeft - 16;
+  },
+  { immediate: true },
+);
 const { t } = useI18n();
 const failed = ref(false);
 
@@ -64,7 +76,7 @@ async function create(input: ClubProfileInput) {
         <h1 class="min-w-0 wrap-anywhere">{{ store.club.name }}</h1>
         <StatusChip :status="store.club.status" />
       </div>
-      <nav class="tabs" :aria-label="$t('titles.club')">
+      <nav ref="nav" class="tabs" :aria-label="$t('titles.club')">
         <RouterLink v-for="tab in tabs" :key="tab.name" :to="{ name: tab.name }">
           {{ $t(`club.tabs.${tab.label}`) }}
         </RouterLink>
@@ -78,9 +90,18 @@ async function create(input: ClubProfileInput) {
 .tabs {
   display: flex;
   gap: 24px;
-  margin: 20px 0 32px;
+  /* Runs to the edge of the screen, so a cut-off tab reads as "scroll for more". */
+  margin: 20px -16px 32px;
+  padding-inline: 16px;
   overflow-x: auto;
+  scrollbar-width: none;
   border-bottom: 1px solid var(--color-line);
+}
+@media (min-width: 640px) {
+  .tabs {
+    margin-inline: -24px;
+    padding-inline: 24px;
+  }
 }
 .tabs > * {
   padding: 12px 0 10px;

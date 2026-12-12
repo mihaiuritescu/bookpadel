@@ -156,7 +156,7 @@ async function cancel(entry: CalendarEntry) {
     </div>
     <LoadState v-else-if="failed && !calendar" failed class="mt-6" @retry="load" />
     <div v-else class="scroller" :aria-busy="!calendar" tabindex="0" :aria-label="day(date)" role="region">
-      <div class="grid" :style="{ gridTemplateColumns: `52px repeat(${club.courts.length}, minmax(116px, 1fr))` }">
+      <div class="grid" :style="{ gridTemplateColumns: `48px repeat(${club.courts.length}, minmax(104px, 1fr))` }">
         <div class="corner" />
         <div v-for="court in club.courts" :key="court.id" class="court-name" :class="{ 'opacity-60': !court.isActive }">{{ court.name }}</div>
         <div class="times">
@@ -284,7 +284,7 @@ async function cancel(entry: CalendarEntry) {
 }
 .times span {
   display: block;
-  padding: 2px 8px 0 0;
+  padding: 2px 6px 0 0;
   text-align: right;
 }
 .column {

@@ -76,7 +76,7 @@ function share(url: string) {
 
 <template>
   <v-card :title="$t('invite.title')">
-    <v-card-text>
+    <v-card-text class="pt-3!">
       <v-text-field v-model="query" :label="$t('invite.search')" type="search" autofocus hide-details />
       <h3 class="mt-4">{{ isSearch ? $t('match.players') : $t('invite.friends') }}</h3>
       <!-- A fixed height, so the rest of the dialog does not jump with every letter. -->

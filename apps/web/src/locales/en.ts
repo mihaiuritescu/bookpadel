@@ -393,6 +393,7 @@ export const en: MessageSchema = {
     noTimes: 'Nothing free for this duration. Try another day or duration.',
     unavailable: 'unavailable',
     closedDay: 'The club is closed on this day.',
+    otherDay: 'Pick another day to see the free times.',
     pickTime: 'Pick a time to see the free courts.',
     summary: 'Your booking',
     cancelUntil: 'Free cancellation until {when}.',

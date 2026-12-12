@@ -63,7 +63,7 @@ const { values, errors, formError, pending, onSubmit } = useForm(
     />
     <fieldset>
       <legend class="mb-2 font-semibold">{{ $t('club.details.amenities') }}</legend>
-      <div class="grid sm:grid-cols-2">
+      <div class="grid grid-cols-2">
         <v-checkbox
           v-for="amenity in AMENITIES"
           :key="amenity"

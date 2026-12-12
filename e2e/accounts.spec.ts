@@ -97,6 +97,9 @@ test('registering an existing address looks the same and emails its owner', asyn
   await page.getByLabel('Parolă', { exact: true }).fill(PASSWORD);
   await page.getByRole('button', { name: 'Creează contul' }).click();
   await expect(page.getByText('Linkul a expirat')).toBeVisible();
+  // A form that can only fail again is gone; starting over is the main action.
+  await expect(page.getByLabel('Parolă', { exact: true })).toHaveCount(0);
+  await expect(page.getByRole('link', { name: 'Completează din nou formularul' })).toBeVisible();
   await look(page, 'complete-expired');
 });
 

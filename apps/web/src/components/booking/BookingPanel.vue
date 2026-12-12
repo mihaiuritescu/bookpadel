@@ -126,7 +126,10 @@ const tiles = computed(() => {
   });
 });
 /** Invisible tiles that make shorter days as tall as the longest one. */
-const fillers = computed(() => Math.max(0, ...WEEKDAYS.map((day) => openStarts(day).length)) - tiles.value.length);
+// Keeps the height steady between open days. A closed day shows a short notice instead.
+const fillers = computed(() =>
+  isClosed.value ? 0 : Math.max(0, ...WEEKDAYS.map((day) => openStarts(day).length)) - tiles.value.length,
+);
 const isFull = computed(() => !!availability.value && tiles.value.every((tile) => tile.from === null));
 
 const free = computed(() => freeByStart(settled.value));
@@ -252,7 +255,7 @@ async function book() {
       <fieldset v-else :aria-busy="!availability" class="relative">
         <LoadStatus :busy="!availability" />
         <legend class="mb-2 font-semibold">{{ $t('book.time') }}</legend>
-        <p v-if="isClosed" class="absolute text-muted">{{ $t('book.closedDay') }}</p>
+        <p v-if="isClosed" class="closed">{{ $t('book.closedDay') }}</p>
         <div class="times">
           <label v-for="tile in tiles" :key="tile.start" class="choice items-center px-1!" :class="{ taken: availability && tile.from === null }">
             <input v-model="start" type="radio" :name="`${name}-start`" :value="tile.start" :disabled="tile.from === null" class="visually-hidden" />
@@ -273,7 +276,8 @@ async function book() {
         <p class="mb-2"><Skel width="5em" /></p>
         <Skel v-for="row in 2" :key="row" height="64px" class="mb-2" />
       </template>
-      <p v-else-if="start === null" class="text-muted">{{ $t(isFull && !isClosed ? 'book.noTimes' : 'book.pickTime') }}</p>
+      <!-- Room for two lines: on phones the longer message wraps, and the page below must not move. -->
+      <p v-else-if="start === null" class="min-h-12 text-muted">{{ $t(isClosed ? 'book.otherDay' : isFull ? 'book.noTimes' : 'book.pickTime') }}</p>
       <template v-else>
         <fieldset>
           <legend class="mb-2 font-semibold">{{ $t('book.court') }}</legend>
@@ -359,6 +363,13 @@ async function book() {
 .taken strong {
   font-weight: 500;
   text-decoration: line-through;
+}
+.closed {
+  padding: 32px 24px;
+  border: 1px dashed var(--color-line);
+  border-radius: 8px;
+  color: var(--color-muted);
+  text-align: center;
 }
 .side {
   align-self: start;

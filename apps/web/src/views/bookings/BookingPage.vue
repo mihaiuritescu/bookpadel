@@ -207,7 +207,7 @@ async function cancel() {
         <section v-if="isBooked">
           <h2>{{ $t('match.players') }}</h2>
           <MatchPlayers :match="match" :can-change="canChange" class="mt-2" @changed="set" />
-          <div class="mt-5 flex flex-wrap gap-2">
+          <div class="buttons mt-5">
             <v-btn v-if="canChange" color="primary" @click="dialog = 'invite'">{{ $t('invite.button') }}</v-btn>
             <v-btn v-if="canChange && (match.freeSpots > 0 || match.visibility === 'open')" variant="outlined" color="primary" @click="dialog = 'publish'">
               {{ $t(match.visibility === 'open' ? 'publish.edit' : 'publish.button') }}
@@ -236,7 +236,7 @@ async function cancel() {
               <dd>{{ moment(match.freeCancelUntil, match.club.timezone) }}</dd>
             </template>
           </dl>
-          <div class="flex flex-wrap gap-2">
+          <div class="buttons">
             <AddToCalendar v-if="isUpcoming && match.myStatus === 'joined'" :match="match" />
             <v-btn v-if="canChange" variant="outlined" color="error" @click="ask('cancel')">{{ $t('bookings.cancel') }}</v-btn>
             <v-btn v-else-if="isUpcoming && match.myStatus === 'joined'" variant="outlined" color="error" @click="ask('leave')">{{ $t('match.leave') }}</v-btn>
@@ -334,5 +334,33 @@ dt {
 dd {
   margin: 0;
   overflow-wrap: anywhere;
+}
+/* Phones: an even grid; an odd last button takes the whole row. */
+.buttons {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 8px;
+}
+.buttons > :last-child:nth-child(odd) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 640px) {
+  .buttons {
+    display: flex;
+    flex-wrap: wrap;
+  }
+}
+/* Narrow phones: each label above its value, so addresses get the whole width. */
+@media (max-width: 479px) {
+  dl {
+    grid-template-columns: 1fr;
+    row-gap: 2px;
+  }
+  dt {
+    max-width: none;
+  }
+  dd:not(:last-child) {
+    margin-bottom: 14px;
+  }
 }
 </style>
