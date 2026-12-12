@@ -817,6 +817,7 @@ export const en: MessageSchema = {
     cannot_contact: 'You cannot contact this player.',
     request_pending: 'You can write again once they answer.',
     payment_unavailable: 'This way of paying is not available at this club.',
+    payment_provider_failed: 'Online payments did not work just now. Try again in a little while.',
     payment_failed: 'The payment did not go through. Try again or use another card.',
     payment_overdue: 'You have an unpaid amount for a match. Pay it, then you can book again.',
     nothing_due: 'There is nothing left to pay here.',
