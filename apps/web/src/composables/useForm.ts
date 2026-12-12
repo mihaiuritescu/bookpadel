@@ -60,5 +60,8 @@ export function useForm<Schema extends z.ZodObject, Values extends Record<keyof 
   );
   const formError = computed(() => (failure.value ? errorText(failure.value) : ''));
 
-  return { values, errors, formError, pending, onSubmit, reset };
+  /** The error code of the last failed submit, for pages that react to a specific one. */
+  const failureCode = computed(() => (failure.value instanceof ApiError ? failure.value.code : null));
+
+  return { values, errors, formError, failureCode, pending, onSubmit, reset };
 }

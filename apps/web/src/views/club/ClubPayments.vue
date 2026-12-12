@@ -85,10 +85,10 @@ async function savePayAtClub(value: unknown) {
             <span v-if="payment.status === 'failed'" class="error">{{ $t('clubPayments.failed') }}</span>
             <span v-if="payment.refundFailed" class="error">{{ $t('clubPayments.refundFailed') }}</span>
           </span>
-          <span class="text-right">
+          <span class="shrink-0 text-right">
             <strong class="block whitespace-nowrap" :class="{ 'line-through': payment.status === 'failed' || payment.refunded === payment.amount }">{{ price(payment.amount) }}</strong>
-            <span v-if="payment.refunded > 0" class="block text-sm text-muted">{{ $t('clubPayments.refunded', { amount: price(payment.refunded) }) }}</span>
-            <span class="block text-sm text-muted">{{ date(payment.createdAt) }}</span>
+            <span v-if="payment.refunded > 0" class="block text-sm whitespace-nowrap text-muted">{{ $t('clubPayments.refunded', { amount: price(payment.refunded) }) }}</span>
+            <span class="block text-sm whitespace-nowrap text-muted">{{ date(payment.createdAt) }}</span>
           </span>
         </li>
       </ul>
