@@ -1,0 +1,124 @@
+# Local development. `docker compose up` starts everything.
+# The passwords here protect nothing: MySQL and Redis are not reachable from outside.
+name: bookpadel
+
+services:
+  web:
+    build: .
+    command: npm run dev -w @bookpadel/web
+    environment:
+      API_URL: http://api:3000
+    ports:
+      - "${WEB_PORT:-5173}:5173"
+    volumes:
+      - ./apps/web/src:/app/apps/web/src
+      - ./apps/web/public:/app/apps/web/public
+      - ./apps/web/index.html:/app/apps/web/index.html
+      - ./apps/web/vite.config.ts:/app/apps/web/vite.config.ts
+      - ./apps/web/security-headers.ts:/app/apps/web/security-headers.ts
+      - ./packages/shared/src:/app/packages/shared/src
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5173/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+
+  api:
+    build: .
+    command: sh -c "npm run db:migrate -w @bookpadel/api && npm run db:seed -w @bookpadel/api && npm run dev -w @bookpadel/api"
+    environment:
+      NODE_ENV: development
+      APP_URL: "http://localhost:${WEB_PORT:-5173}"
+      DATABASE_URL: mysql://bookpadel:bookpadel@mysql:3306/bookpadel
+      REDIS_URL: redis://redis:6379/0
+      SMTP_URL: smtp://mailpit:1025
+      COOKIE_SECURE: "false"
+      # The web container, which is on Docker's private network.
+      TRUSTED_PROXIES: uniquelocal
+      SEED_DEMO: "true"
+      # Put these in a file called .env to use Stripe. Without them payments are simulated.
+      STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
+      STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+    volumes:
+      - ./apps/api/src:/app/apps/api/src
+      - ./apps/api/test:/app/apps/api/test
+      - ./apps/api/drizzle:/app/apps/api/drizzle
+      - ./packages/shared/src:/app/packages/shared/src
+      - uploads:/data/uploads
+    depends_on:
+      mysql:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      mailpit:
+        condition: service_started
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:3000/api/health').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 20s
+
+  mysql:
+    image: mysql:8.4
+    environment:
+      MYSQL_ROOT_PASSWORD: root
+      MYSQL_DATABASE: bookpadel
+      MYSQL_USER: bookpadel
+      MYSQL_PASSWORD: bookpadel
+    volumes:
+      - mysql-data:/var/lib/mysql
+      - ./docker/mysql/init.sql:/docker-entrypoint-initdb.d/init.sql:ro
+    healthcheck:
+      # Over TCP, because the temporary server used during first start only has a socket.
+      test: ["CMD", "mysqladmin", "ping", "-h", "127.0.0.1", "-ubookpadel", "-pbookpadel", "--silent"]
+      interval: 3s
+      timeout: 3s
+      retries: 40
+
+  redis:
+    image: redis:8-alpine
+    command: redis-server --appendonly yes
+    volumes:
+      - redis-data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 3s
+      timeout: 3s
+      retries: 20
+
+  # Catches every email the app sends. Open http://localhost:8025 to read them.
+  mailpit:
+    image: axllent/mailpit:latest
+    ports:
+      - "${MAILPIT_PORT:-8025}:8025"
+
+  # Stripe's own stand-in, which checks requests for the API tests. No real money, no account.
+  stripe-mock:
+    profiles: ["test"]
+    image: stripe/stripe-mock:latest
+
+  # Browser tests against the running app: docker compose run --rm e2e
+  e2e:
+    profiles: ["e2e"]
+    image: mcr.microsoft.com/playwright:v1.66.0-noble
+    working_dir: /e2e
+    command: sh -c "npm ci --no-audit --no-fund && npm test"
+    user: "${UID:-1000}:${GID:-1000}"
+    environment:
+      HOME: /tmp
+    # Shares the web container's network, so "localhost" links from emails work.
+    network_mode: "service:web"
+    volumes:
+      - ./e2e:/e2e
+    depends_on:
+      web:
+        condition: service_healthy
+
+volumes:
+  mysql-data:
+  redis-data:
+  uploads:

@@ -1,0 +1,31 @@
+import { Redis } from 'ioredis';
+import { buildApp } from './app.ts';
+import { loadConfig } from './config.ts';
+import { createDb } from './db/client.ts';
+import { createSmtpMailer } from './lib/mailer.ts';
+
+const config = loadConfig();
+const { db, close: closeDb } = createDb(config.DATABASE_URL);
+const redis = new Redis(config.REDIS_URL);
+const mailer = createSmtpMailer(config.SMTP_URL, config.MAIL_FROM);
+
+const app = await buildApp({ config, db, redis, mailer });
+redis.on('error', (error) => app.log.error({ err: error }, 'Redis connection problem'));
+
+// Ends holds, collects what is due, sends refunds and reminders.
+const PAYMENT_CHECK_MS = 15_000;
+const paymentTimer = setInterval(() => {
+  app.background.run('payment check', () => app.payments.tick());
+}, PAYMENT_CHECK_MS);
+
+async function shutdown() {
+  clearInterval(paymentTimer);
+  // Closing the app finishes open requests and background work, which still need these.
+  await app.close();
+  await closeDb();
+  redis.disconnect();
+  process.exit(0);
+}
+for (const signal of ['SIGINT', 'SIGTERM'] as const) process.once(signal, () => void shutdown());
+
+await app.listen({ host: config.HOST, port: config.PORT });

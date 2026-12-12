@@ -1,0 +1,85 @@
+# BookPadel
+
+Book padel courts with no booking fee. Web app for players and clubs, in Romanian and English.
+
+## Start
+
+You only need Docker.
+
+```sh
+docker compose up
+```
+
+| What | Where |
+|---|---|
+| App | http://localhost:5173 |
+| Emails the app sends | http://localhost:8025 |
+
+The first start builds the image, creates the database and adds demo accounts. They all use the password `padel-demo-2026`:
+
+| Account | Type |
+|---|---|
+| `ana@bookpadel.local` (also `stefan@`, `ioana@`, `vlad@`) | Player |
+| `club@bookpadel.local` | Club account without a club, for trying the setup |
+| `bucuresti@bookpadel.local` | Club, approved |
+| `cluj@bookpadel.local` | Club, waiting for approval |
+| `admin@bookpadel.local` | Admin |
+
+If a port is taken, choose another: `WEB_PORT=8080 MAILPIT_PORT=8026 docker compose up`.
+
+## Payments
+
+Without any setup, online payments are **simulated**: a test page lets you choose whether the payment works, and no money moves. The demo club in Bucharest already accepts them.
+
+To use Stripe's test mode:
+
+1. Create a Stripe account, turn on Connect, and copy `.env.example` to `.env`.
+2. Put the test secret key (`sk_test_…`) in `STRIPE_SECRET_KEY` and run `docker compose up`.
+3. In a club account open **Plăți** and connect a Stripe account. Pay with Stripe's test card `4242 4242 4242 4242`.
+
+Webhooks are optional on your computer, because the app also asks Stripe itself. To try them, run `stripe listen --forward-connect-to localhost:5173/api/stripe/webhook` and put the secret it prints in `STRIPE_WEBHOOK_SECRET`. The app uses `checkout.session.completed`, `checkout.session.expired` and `account.updated`, all from connected accounts.
+
+Accounts connected while payments were simulated do not work with Stripe: clubs connect again.
+
+## Everyday commands
+
+Code changes in `src` folders reload by themselves.
+
+```sh
+docker compose up --build        # after changing dependencies or pulling new ones
+docker compose down              # stop, keep data
+docker compose down -v           # stop and delete all local data
+
+docker compose --profile test up -d stripe-mock  # once, for the Stripe tests
+docker compose run --rm api npm test          # shared, API and web tests
+docker compose run --rm api npm run typecheck
+docker compose run --rm e2e                   # browser tests, app must be running
+
+# after editing apps/api/src/db/schema.ts (applied on the next API start)
+docker compose run --rm --user "$(id -u):$(id -g)" api npm run db:generate -w @bookpadel/api -- --name=what_changed
+```
+
+Registration and password reset send at most 3 emails per address in 15 minutes and 30 per hour from one computer. The browser tests reset these counters. To do it yourself:
+
+```sh
+docker compose exec redis sh -c "redis-cli --scan --pattern 'rate-limit:*' | xargs -r redis-cli del"
+```
+
+## Layout
+
+```
+apps/api          Fastify, Drizzle (MySQL), sessions in Redis
+apps/web          Vue 3, Pinia, Vue Router, Vuetify, Tailwind, vue-i18n
+packages/shared   Validation rules, error codes and types used by both
+e2e               Playwright browser tests
+docs/plan.md      Decisions and roadmap
+```
+
+- **Texts** live in `apps/web/src/locales`. A key missing in one language fails the type check. The API only returns error codes; emails are in `apps/api/src/lib/email-templates.ts`.
+- **Styling:** Vuetify provides components, Tailwind provides utility classes. Vuetify's own utility classes are not loaded.
+- **Schedule and price rules** are in `packages/shared/src/schedule.ts`, used by the pages and the API alike. Times are minutes after midnight in the club's time zone, weekdays go from 1 (Monday) to 7, prices are in bani.
+- **Free times** are calculated in `packages/shared/src/availability.ts`, time zones in `time.ts`. Bookings are stored in UTC, with one `booking_slots` row per court and half hour; its primary key is what prevents double booking.
+- **Matches:** a player's booking plus the rows in `booking_players`. Every change locks the booking first, so a match can never have too many players.
+- **Payments** are in `apps/api/src/modules/payments`. What is owed is always worked out from `payments` and `refunds`. `PaymentService.settle` is the only place where a payment becomes paid, and `tick` does everything that is due.
+- **Live updates** go through `apps/api/src/lib/realtime.ts` and `apps/web/src/stores/live.ts`.
+- **Settings** for the API are listed in `apps/api/src/config.ts`. `docker-compose.yml` is for local development only.

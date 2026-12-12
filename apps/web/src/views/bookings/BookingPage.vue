@@ -1,0 +1,334 @@
+<script setup lang="ts">
+import { shareOf, type Match } from '@bookpadel/shared';
+import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { useRoute, useRouter } from 'vue-router';
+import { bookingApi } from '@/api/bookings.ts';
+import { matchApi } from '@/api/social.ts';
+import LoadState from '@/components/LoadState.vue';
+import InviteDialog from '@/components/match/InviteDialog.vue';
+import MatchPlayers from '@/components/match/MatchPlayers.vue';
+import PaymentDetails from '@/components/match/PaymentDetails.vue';
+import PaymentDue from '@/components/match/PaymentDue.vue';
+import PendingPayment from '@/components/match/PendingPayment.vue';
+import PublishDialog from '@/components/match/PublishDialog.vue';
+import Skel from '@/components/Skel.vue';
+import PlayerLine from '@/components/social/PlayerLine.vue';
+import { useAction } from '@/composables/useAction.ts';
+import { useFormat } from '@/composables/useFormat.ts';
+import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { useLive } from '@/composables/useLive.ts';
+import { useSessionStore } from '@/stores/session.ts';
+import { useToastStore } from '@/stores/toast.ts';
+
+const props = defineProps<{ id: string }>();
+const { t, n } = useI18n();
+const router = useRouter();
+const session = useSessionStore();
+const { day, moment, playing, price } = useFormat();
+const { pending, run } = useAction();
+const { data: match, failed, load, set } = useKeyedLoad(() => props.id, bookingApi.get);
+useLive('match', (id) => {
+  if (id === props.id) void load();
+});
+useLive('resync', () => void load());
+
+const now = ref(new Date());
+const state = computed(() => {
+  if (!match.value || match.value.status === 'cancelled') return 'cancelled';
+  if (match.value.status === 'pending' || match.value.status === 'expired') return match.value.status;
+  const endsAt = new Date(match.value.startsAt).getTime() + match.value.duration * 60_000;
+  return endsAt <= now.value.getTime() ? 'finished' : 'confirmed';
+});
+const stateText = {
+  confirmed: 'bookings.confirmed',
+  finished: 'bookings.finished',
+  cancelled: 'bookings.cancelled',
+  pending: 'pay.waiting',
+  expired: 'pay.expired',
+} as const;
+const isBooked = computed(() => state.value !== 'pending' && state.value !== 'expired');
+/** Something to pay that should not be overlooked. */
+const isDue = computed(() => {
+  const payment = match.value?.payment;
+  return !!payment && (payment.myShare > 0 || (payment.state === 'overdue' && payment.rest > 0));
+});
+const isUpcoming = computed(() => match.value?.status === 'confirmed' && new Date(match.value.startsAt) > now.value);
+const canChange = computed(() => isUpcoming.value && !!match.value?.isOrganiser);
+const isFree = computed(() => !!match.value && new Date(match.value.freeCancelUntil) > now.value);
+const organiser = computed(() => match.value?.players.find((entry) => entry.isOrganiser)?.player);
+
+const levels = computed(() => {
+  const { levelMin, levelMax } = match.value ?? { levelMin: null, levelMax: null };
+  if (levelMin === null && levelMax === null) return t('match.anyLevel');
+  const format = (level: number) => n(level, { minimumFractionDigits: 1 });
+  return t('match.openLevels', { min: format(levelMin ?? 1), max: format(levelMax ?? 7) });
+});
+const cancelledText = computed(() => {
+  if (match.value?.cancelledBy === 'club') return t('bookings.cancelledByClub');
+  return t(match.value?.isOrganiser ? 'bookings.cancelledByPlayer' : 'bookings.cancelledByOrganiser');
+});
+/** More people with an account, who can be invited again. */
+const hasGroup = computed(
+  () =>
+    match.value?.myStatus === 'joined' &&
+    match.value.players.filter((entry) => entry.status === 'joined' && entry.player).length > 1,
+);
+
+const cancelMoney = computed(() => {
+  const payment = match.value?.payment;
+  if (!payment || payment.mode === 'club') return t(isFree.value ? 'bookings.cancelFree' : 'bookings.cancelLate');
+  if (isFree.value) return t('pay.cancelFree');
+  const isCollected = payment.state === 'open' && payment.outstanding > 0;
+  return isCollected ? t('pay.cancelLateRest', { rest: price(payment.outstanding) }) : t('pay.cancelLate');
+});
+const leaveMoney = computed(() => {
+  const current = match.value;
+  const hasPaid = current?.players.some((entry) => entry.player?.id === session.user?.id && entry.hasPaid);
+  if (!current || !hasPaid) return '';
+  const isReturned = current.payment.state === 'open' && new Date(current.payment.dueAt!) > now.value;
+  const amount = price(shareOf(current.price ?? 0, current.capacity));
+  return isReturned ? t('pay.leaveRefund', { amount }) : t('pay.leaveNoRefund');
+});
+
+const toast = useToastStore();
+const route = useRoute();
+function onPaid(updated: Match) {
+  set(updated);
+  // Also when paying what was left for a match that is already cancelled.
+  if (updated.status === 'confirmed' || updated.payment.state === 'settled') toast.show(t('pay.done'));
+  void router.replace({ query: {} });
+}
+// Back from paying a part of a match that was already booked.
+onMounted(async () => {
+  if (route.query.paid !== '1') return;
+  const updated = await bookingApi.refreshPayment(props.id).catch(() => null);
+  if (updated && updated.status !== 'pending') onPaid(updated);
+});
+
+const dialog = ref<'invite' | 'publish' | 'cancel' | 'leave' | null>(null);
+const dialogOpen = computed({
+  get: () => dialog.value !== null,
+  set: (open) => {
+    if (!open) dialog.value = null;
+  },
+});
+function ask(which: 'cancel' | 'leave') {
+  now.value = new Date();
+  dialog.value = which;
+}
+
+/** Shows what is true now, also when it failed because someone was faster. */
+async function change(action: () => Promise<Match>, done: string) {
+  if (!(await run(async () => set(await action()), done))) await load();
+}
+async function decline() {
+  if (await run(() => matchApi.decline(props.id), t('match.declinedToast'))) await router.push({ name: 'bookings' });
+}
+async function leave(done: string) {
+  if (await run(() => matchApi.leave(props.id), done)) await router.push({ name: 'bookings' });
+  dialog.value = null;
+}
+async function cancel() {
+  await change(() => bookingApi.cancel(props.id), t('bookings.cancelDone'));
+  dialog.value = null;
+}
+</script>
+
+<template>
+  <div class="mx-auto w-full max-w-5xl px-4 py-8 sm:px-6 sm:py-12">
+    <RouterLink :to="{ name: 'bookings' }" class="link">{{ $t('bookings.back') }}</RouterLink>
+    <LoadState v-if="!match" :failed="failed" class="mt-5" @retry="load">
+      <section class="ticket mt-0!">
+        <p class="font-semibold"><Skel width="6em" /></p>
+        <h1><Skel width="min(11em, 90%)" /></h1>
+        <p class="hours"><Skel width="6em" /></p>
+      </section>
+      <div class="columns">
+        <section>
+          <h2><Skel width="5em" /></h2>
+          <div class="mt-2"><PlayerLine v-for="row in 4" :key="row" :player="null" /></div>
+          <div class="mt-5 flex flex-wrap gap-2"><Skel v-for="button in 3" :key="button" width="160px" height="44px" /></div>
+        </section>
+        <section>
+          <dl>
+            <template v-for="(lines, index) in [3, 2, 2, 1]" :key="index">
+              <dt><Skel width="5em" /></dt>
+              <dd><span v-for="line in lines" :key="line" class="block"><Skel :width="`${12 - line * 2}em`" /></span></dd>
+            </template>
+          </dl>
+        </section>
+      </div>
+    </LoadState>
+    <template v-else>
+      <section class="ticket" :class="state">
+        <p class="font-semibold">
+          {{ $t(stateText[state]) }}<template v-if="isUpcoming && match.visibility === 'open'"> · {{ $t('match.open') }} · {{ levels }}</template>
+        </p>
+        <h1>{{ day(match.date) }}</h1>
+        <p class="hours">{{ playing(match.start, match.duration) }}</p>
+      </section>
+      <p v-if="match.cancelledBy" class="mt-5 text-lg">
+        {{ cancelledText }}
+        <span v-if="match.cancelReason" class="block wrap-anywhere text-muted">{{ $t('club.overview.reason', { note: match.cancelReason }) }}</span>
+      </p>
+
+      <section v-if="isUpcoming && match.myStatus !== 'joined'" class="answer">
+        <template v-if="match.myStatus === 'invited'">
+          <p class="text-lg font-semibold">{{ $t('match.inviteTitle', { name: organiser?.firstName }) }}</p>
+          <p v-if="match.freeSpots === 0" class="mt-1 text-muted">{{ $t('match.inviteFull') }}</p>
+          <div class="mt-3 flex flex-wrap gap-2">
+            <v-btn color="secondary" size="large" :disabled="match.freeSpots === 0" :loading="pending" @click="change(() => matchApi.accept(id), $t('match.joinedToast'))">{{ $t('match.accept') }}</v-btn>
+            <v-btn variant="text" size="large" :disabled="pending" @click="decline">{{ $t('match.decline') }}</v-btn>
+          </div>
+        </template>
+        <template v-else-if="match.myStatus === 'requested'">
+          <p>{{ $t('match.asked') }}</p>
+          <v-btn variant="outlined" color="primary" class="mt-3" :loading="pending" @click="leave($t('match.withdrawn'))">{{ $t('match.withdraw') }}</v-btn>
+        </template>
+        <template v-else-if="match.freeSpots > 0">
+          <v-btn color="secondary" size="large" :loading="pending" @click="change(() => matchApi.join(id), $t(match.joinMode === 'request' ? 'match.askedToast' : 'match.joinedToast'))">
+            {{ $t(match.joinMode === 'request' ? 'match.askToJoin' : 'match.join') }}
+          </v-btn>
+          <p v-if="match.joinMode === 'request'" class="mt-2 text-muted">{{ $t('match.askHint') }}</p>
+        </template>
+        <p v-else>{{ $t('errors.match_full') }}</p>
+      </section>
+
+      <PendingPayment v-if="match.status === 'pending'" :match="match" class="answer" @changed="onPaid" />
+      <section v-else-if="match.status === 'expired'" class="answer">
+        <p>{{ $t('pay.expiredText') }}</p>
+        <v-btn :to="{ name: 'club-page', params: { id: match.club.id }, query: { date: match.date } }" color="primary" size="large" class="mt-3">{{ $t('pay.tryAgain') }}</v-btn>
+      </section>
+      <PaymentDue v-else-if="isDue" :match="match" class="answer" />
+
+      <div class="columns">
+        <section v-if="isBooked">
+          <h2>{{ $t('match.players') }}</h2>
+          <MatchPlayers :match="match" :can-change="canChange" class="mt-2" @changed="set" />
+          <div class="mt-5 flex flex-wrap gap-2">
+            <v-btn v-if="canChange" color="primary" @click="dialog = 'invite'">{{ $t('invite.button') }}</v-btn>
+            <v-btn v-if="canChange && (match.freeSpots > 0 || match.visibility === 'open')" variant="outlined" color="primary" @click="dialog = 'publish'">
+              {{ $t(match.visibility === 'open' ? 'publish.edit' : 'publish.button') }}
+            </v-btn>
+            <v-btn v-if="match.conversationId" :to="{ name: 'conversation', params: { id: match.conversationId } }" variant="outlined" color="primary">
+              {{ $t('match.chat') }}
+            </v-btn>
+          </div>
+        </section>
+        <section>
+          <dl>
+            <dt>{{ $t('bookings.where') }}</dt>
+            <dd>
+              <RouterLink :to="{ name: 'club-page', params: { id: match.club.id } }" class="link">{{ match.club.name }}</RouterLink>
+              <br />{{ match.club.address }}, {{ match.club.city }}<br />{{ match.club.phone }}
+            </dd>
+            <dt>{{ $t('bookings.court') }}</dt>
+            <dd>
+              {{ match.court.name }}<br />
+              <span class="text-muted">{{ $t(`court.type.${match.court.type}`) }} · {{ $t(`court.environment.${match.court.environment}`) }}</span>
+            </dd>
+            <dt>{{ $t('pay.label') }}</dt>
+            <dd><PaymentDetails :match="match" /></dd>
+            <template v-if="canChange">
+              <dt>{{ $t('bookings.cancelUntil') }}</dt>
+              <dd>{{ moment(match.freeCancelUntil, match.club.timezone) }}</dd>
+            </template>
+          </dl>
+          <v-btn v-if="canChange" variant="outlined" color="error" @click="ask('cancel')">{{ $t('bookings.cancel') }}</v-btn>
+          <v-btn v-else-if="isUpcoming && match.myStatus === 'joined'" variant="outlined" color="error" @click="ask('leave')">{{ $t('match.leave') }}</v-btn>
+          <v-btn v-else-if="!isUpcoming && isBooked" :to="{ name: 'club-page', params: { id: match.club.id }, query: hasGroup ? { with: match.id } : {} }" color="primary">
+            {{ $t(hasGroup ? 'match.again' : 'bookings.again') }}
+          </v-btn>
+        </section>
+      </div>
+
+      <v-dialog v-model="dialogOpen" :max-width="dialog === 'invite' ? 560 : 460" scrollable>
+        <InviteDialog v-if="dialog === 'invite'" :match="match" @close="dialog = null" @changed="set" />
+        <PublishDialog v-else-if="dialog === 'publish'" :match="match" @close="dialog = null" @changed="set" />
+        <v-card v-else-if="dialog === 'leave'" :title="$t('match.leaveTitle')" :text="`${$t('match.leaveText')} ${leaveMoney}`">
+          <v-card-actions>
+            <v-spacer />
+            <v-btn variant="text" @click="dialog = null">{{ $t('match.stay') }}</v-btn>
+            <v-btn variant="flat" color="error" :loading="pending" @click="leave($t('match.left'))">{{ $t('match.leave') }}</v-btn>
+          </v-card-actions>
+        </v-card>
+        <v-card v-else-if="dialog === 'cancel'" :title="$t('bookings.cancelTitle')" :text="cancelMoney">
+          <v-card-actions>
+            <v-spacer />
+            <v-btn variant="text" @click="dialog = null">{{ $t('bookings.keep') }}</v-btn>
+            <v-btn variant="flat" color="error" :loading="pending" @click="cancel">{{ $t('bookings.cancel') }}</v-btn>
+          </v-card-actions>
+        </v-card>
+      </v-dialog>
+    </template>
+  </div>
+</template>
+
+<style scoped>
+.ticket {
+  margin-top: 20px;
+  padding: 24px;
+  border-radius: 8px;
+  background: var(--color-court);
+  color: #fff;
+}
+.ticket h1 {
+  margin-top: 8px;
+  color: inherit;
+}
+.ticket h1::first-letter {
+  text-transform: uppercase;
+}
+.hours {
+  margin-top: 4px;
+  color: var(--color-ball);
+  font-size: 1.75rem;
+  font-stretch: 112%;
+  font-weight: 750;
+}
+.cancelled,
+
+.finished,
+.expired {
+  background: #52665b;
+}
+.cancelled .hours {
+  color: inherit;
+  text-decoration: line-through;
+}
+.answer {
+  margin-top: 16px;
+  padding: 20px 24px;
+  border-radius: 8px;
+  background: #fff;
+}
+.columns {
+  display: grid;
+  gap: 36px 56px;
+  margin-top: 32px;
+}
+.columns > * {
+  min-width: 0;
+}
+@media (min-width: 860px) {
+  .columns {
+    grid-template-columns: 1.2fr 1fr;
+  }
+}
+dl {
+  display: grid;
+  grid-template-columns: minmax(90px, max-content) 1fr;
+  gap: 16px 24px;
+  align-content: start;
+  margin: 0 0 28px;
+}
+dt {
+  max-width: 150px;
+  color: var(--color-muted);
+}
+dd {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+</style>

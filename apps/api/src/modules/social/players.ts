@@ -1,0 +1,63 @@
+import type { PlayerSummary } from '@bookpadel/shared';
+import { and, eq, inArray, isNotNull, or } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/mysql-core';
+import type { Db, Transaction } from '../../db/client.ts';
+import { blocks, bookingPlayers, friendships, playerProfiles, users } from '../../db/schema.ts';
+import { imageUrl } from '../../lib/images.ts';
+
+type UserRow = typeof users.$inferSelect;
+type ProfileRow = typeof playerProfiles.$inferSelect;
+type AnyDb = Db | Transaction;
+
+/** The only details about a player that other players can see. */
+export const toPlayerSummary = (user: UserRow, profile: ProfileRow | null): PlayerSummary => ({
+  id: user.id,
+  firstName: user.firstName,
+  lastName: user.lastName,
+  avatarUrl: user.avatarFile && imageUrl('avatars', user.avatarFile),
+  level: profile?.level ?? null,
+  preferredSide: profile?.preferredSide ?? null,
+});
+
+export const fullName = (person: { firstName: string; lastName: string }) => `${person.firstName} ${person.lastName}`;
+
+/** Both ids in a fixed order, so each pair of people has one key. */
+export const pairKey = (a: string, b: string) => [a, b].sort().join(':');
+
+/** Active players by id. Anyone else is treated as if they did not exist. */
+export async function findPlayers(db: AnyDb, ids: readonly string[]): Promise<Map<string, PlayerSummary>> {
+  if (ids.length === 0) return new Map();
+  const rows = await db
+    .select({ user: users, profile: playerProfiles })
+    .from(users)
+    .leftJoin(playerProfiles, eq(playerProfiles.userId, users.id))
+    .where(and(inArray(users.id, [...ids]), eq(users.role, 'player'), eq(users.status, 'active')));
+  return new Map(rows.map(({ user, profile }) => [user.id, toPlayerSummary(user, profile)]));
+}
+
+/** Everyone who blocked this person or was blocked by them. */
+export async function blockedWith(db: AnyDb, userId: string): Promise<Set<string>> {
+  const rows = await db
+    .select()
+    .from(blocks)
+    .where(or(eq(blocks.blockerId, userId), eq(blocks.blockedId, userId)));
+  return new Set(rows.map((row) => (row.blockerId === userId ? row.blockedId : row.blockerId)));
+}
+
+export async function areFriends(db: AnyDb, a: string, b: string): Promise<boolean> {
+  const [row] = await db
+    .select({ acceptedAt: friendships.acceptedAt })
+    .from(friendships)
+    .where(and(eq(friendships.pairKey, pairKey(a, b)), isNotNull(friendships.acceptedAt)));
+  return row !== undefined;
+}
+
+export async function sharedMatches(db: AnyDb, a: string, b: string) {
+  const mine = alias(bookingPlayers, 'mine');
+  const theirs = alias(bookingPlayers, 'theirs');
+  return db
+    .select({ bookingId: mine.bookingId })
+    .from(mine)
+    .innerJoin(theirs, eq(theirs.bookingId, mine.bookingId))
+    .where(and(eq(mine.userId, a), eq(theirs.userId, b), eq(mine.status, 'joined'), eq(theirs.status, 'joined')));
+}

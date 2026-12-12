@@ -1,0 +1,456 @@
+import {
+  ACCOUNT_TYPES,
+  BOOKING_KINDS,
+  BOOKING_STATUSES,
+  CANCELLED_BY,
+  CLUB_STATUSES,
+  COURT_ENVIRONMENTS,
+  COURT_TYPES,
+  DEFAULT_TIMEZONE,
+  JOIN_MODES,
+  LOCALES,
+  MATCH_PLAYER_STATUSES,
+  MESSAGE_MAX_LENGTH,
+  NOTIFICATION_TYPES,
+  PAYMENT_KINDS,
+  PAYMENT_MODES,
+  PAYMENT_STATES,
+  PAYMENT_STATUSES,
+  PREFERRED_SIDES,
+  REFUND_STATUSES,
+  REPORT_REASONS,
+  ROOM_EVENTS,
+  USER_ROLES,
+  VISIBILITIES,
+  type AdminReport,
+  type Amenity,
+  type County,
+  type Duration,
+  type NotificationData,
+} from '@bookpadel/shared';
+import {
+  type AnyMySqlColumn,
+  boolean,
+  date as calendarDate,
+  datetime,
+  decimal,
+  index,
+  int,
+  json,
+  mysqlEnum,
+  mysqlTable,
+  primaryKey,
+  smallint,
+  tinyint,
+  uniqueIndex,
+  varchar,
+} from 'drizzle-orm/mysql-core';
+import { uuidv7 } from 'uuidv7';
+
+const id = () => varchar('id', { length: 36 }).primaryKey().$defaultFn(uuidv7);
+// All dates are stored in UTC.
+const date = (name: string) => datetime(name, { mode: 'date', fsp: 3 });
+const createdAt = () => date('created_at').notNull().$defaultFn(() => new Date());
+const updatedAt = () => date('updated_at').notNull().$defaultFn(() => new Date()).$onUpdateFn(() => new Date());
+
+/** Every account belongs to a proven address: it is created from an emailed link. */
+export const users = mysqlTable('users', {
+  id: id(),
+  email: varchar('email', { length: 254 }).notNull().unique(),
+  passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  role: mysqlEnum('role', USER_ROLES).notNull(),
+  status: mysqlEnum('status', ['active', 'suspended']).notNull().default('active'),
+  firstName: varchar('first_name', { length: 60 }).notNull(),
+  lastName: varchar('last_name', { length: 60 }).notNull(),
+  avatarFile: varchar('avatar_file', { length: 100 }),
+  locale: mysqlEnum('locale', LOCALES).notNull(),
+  /** Sessions remember this number. Raising it logs the user out everywhere. */
+  sessionEpoch: int('session_epoch').notNull().default(0),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
+export const playerProfiles = mysqlTable('player_profiles', {
+  userId: varchar('user_id', { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  level: decimal('level', { precision: 2, scale: 1, mode: 'number' }),
+  preferredSide: mysqlEnum('preferred_side', PREFERRED_SIDES),
+  isSearchable: boolean('is_searchable').notNull().default(true),
+  updatedAt: updatedAt(),
+});
+
+/** People who filled in the registration form but have not opened the emailed link yet. */
+export const pendingRegistrations = mysqlTable(
+  'pending_registrations',
+  {
+    id: id(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+    email: varchar('email', { length: 254 }).notNull(),
+    role: mysqlEnum('role', ACCOUNT_TYPES).notNull(),
+    firstName: varchar('first_name', { length: 60 }).notNull(),
+    lastName: varchar('last_name', { length: 60 }).notNull(),
+    locale: mysqlEnum('locale', LOCALES).notNull(),
+    expiresAt: date('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('pending_registrations_email_idx').on(table.email),
+    index('pending_registrations_expires_idx').on(table.expiresAt),
+  ],
+);
+
+/** Single-use links sent by email. Only a hash of the token is stored. */
+export const authTokens = mysqlTable(
+  'auth_tokens',
+  {
+    id: id(),
+    userId: varchar('user_id', { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    type: mysqlEnum('type', ['reset_password']).notNull(),
+    tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
+    expiresAt: date('expires_at').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('auth_tokens_user_type_idx').on(table.userId, table.type)],
+);
+
+const clubId = () =>
+  varchar('club_id', { length: 36 })
+    .notNull()
+    .references(() => clubs.id, { onDelete: 'cascade' });
+
+export const clubs = mysqlTable(
+  'clubs',
+  {
+    id: id(),
+    /** One club per account for now. */
+    ownerId: varchar('owner_id', { length: 36 })
+      .notNull()
+      .unique()
+      .references(() => users.id),
+    status: mysqlEnum('status', CLUB_STATUSES).notNull().default('draft'),
+    statusNote: varchar('status_note', { length: 500 }),
+    submittedAt: date('submitted_at'),
+    name: varchar('name', { length: 80 }).notNull(),
+    description: varchar('description', { length: 2000 }),
+    county: varchar('county', { length: 2 }).notNull().$type<County>(),
+    city: varchar('city', { length: 80 }).notNull(),
+    address: varchar('address', { length: 200 }).notNull(),
+    phone: varchar('phone', { length: 21 }).notNull(),
+    website: varchar('website', { length: 255 }),
+    /** Opening hours, prices and closures are in this time zone. */
+    timezone: varchar('timezone', { length: 40 }).notNull().default(DEFAULT_TIMEZONE),
+    amenities: json('amenities').notNull().$type<Amenity[]>(),
+    durations: json('durations').notNull().$type<Duration[]>(),
+    cancellationHours: smallint('cancellation_hours').notNull().default(24),
+    bookingWindowDays: smallint('booking_window_days').notNull().default(14),
+    payAtClub: boolean('pay_at_club').notNull().default(true),
+    /** `acct_…` at Stripe, `sim_…` for pretend payments. */
+    paymentAccount: varchar('payment_account', { length: 64 }).unique(),
+    canCharge: boolean('can_charge').notNull().default(false),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index('clubs_status_idx').on(table.status)],
+);
+
+export const clubPhotos = mysqlTable('club_photos', {
+  id: id(),
+  clubId: clubId(),
+  file: varchar('file', { length: 100 }).notNull(),
+  position: int('position').notNull(),
+});
+
+export const courts = mysqlTable(
+  'courts',
+  {
+    id: id(),
+    clubId: clubId(),
+    name: varchar('name', { length: 40 }).notNull(),
+    type: mysqlEnum('type', COURT_TYPES).notNull(),
+    environment: mysqlEnum('environment', COURT_ENVIRONMENTS).notNull(),
+    isActive: boolean('is_active').notNull().default(true),
+    /**
+     * Empty while the court exists. A deleted court that was ever booked is kept
+     * for the history; its own id goes here, which frees the name.
+     */
+    archiveKey: varchar('archive_key', { length: 36 }).notNull().default(''),
+    createdAt: createdAt(),
+  },
+  (table) => [uniqueIndex('courts_club_name_idx').on(table.clubId, table.name, table.archiveKey)],
+);
+
+/** Times are minutes after local midnight. */
+export const openingHours = mysqlTable('opening_hours', {
+  id: id(),
+  clubId: clubId(),
+  weekday: tinyint('weekday').notNull(),
+  start: smallint('start_minute').notNull(),
+  end: smallint('end_minute').notNull(),
+});
+
+export const priceRules = mysqlTable('price_rules', {
+  id: id(),
+  clubId: clubId(),
+  /** Null: every court without a price of its own at that time. */
+  courtId: varchar('court_id', { length: 36 }).references(() => courts.id, { onDelete: 'cascade' }),
+  weekdays: json('weekdays').notNull().$type<number[]>(),
+  start: smallint('start_minute').notNull(),
+  end: smallint('end_minute').notNull(),
+  /** In bani. */
+  pricePerHour: int('price_per_hour').notNull(),
+});
+
+/** Whole days, both ends included, when the club is closed. */
+export const closures = mysqlTable('closures', {
+  id: id(),
+  clubId: clubId(),
+  startDate: calendarDate('start_date', { mode: 'string' }).notNull(),
+  endDate: calendarDate('end_date', { mode: 'string' }).notNull(),
+  reason: varchar('reason', { length: 100 }),
+});
+
+export const bookings = mysqlTable(
+  'bookings',
+  {
+    id: id(),
+    clubId: varchar('club_id', { length: 36 })
+      .notNull()
+      .references(() => clubs.id),
+    courtId: varchar('court_id', { length: 36 })
+      .notNull()
+      .references(() => courts.id),
+    kind: mysqlEnum('kind', BOOKING_KINDS).notNull(),
+    status: mysqlEnum('status', BOOKING_STATUSES).notNull().default('confirmed'),
+    startsAt: date('starts_at').notNull(),
+    endsAt: date('ends_at').notNull(),
+    /** In bani, frozen when the booking is made. */
+    price: int('price'),
+    /** The player who booked; empty for what the club adds itself. */
+    organiserId: varchar('organiser_id', { length: 36 }).references(() => users.id),
+    customerName: varchar('customer_name', { length: 120 }),
+    customerPhone: varchar('customer_phone', { length: 30 }),
+    note: varchar('note', { length: 200 }),
+    /** Frozen too, so a club cannot change the rule for existing bookings. */
+    freeCancelUntil: date('free_cancel_until'),
+    cancelledAt: date('cancelled_at'),
+    cancelledBy: mysqlEnum('cancelled_by', CANCELLED_BY),
+    cancelReason: varchar('cancel_reason', { length: 300 }),
+    paymentMode: mysqlEnum('payment_mode', PAYMENT_MODES).notNull().default('club'),
+    paymentState: mysqlEnum('payment_state', PAYMENT_STATES),
+    /** When the organiser's card pays for whoever has not. */
+    paymentDueAt: date('payment_due_at'),
+    remindedAt: date('reminded_at'),
+    /** Only while the booking is pending. */
+    holdUntil: date('hold_until'),
+    /** The organiser's saved card at the club's Stripe account. Useless anywhere else. */
+    customerId: varchar('customer_id', { length: 64 }),
+    cardId: varchar('card_id', { length: 64 }),
+    /** Whom to invite once it is paid: the players of this earlier match. */
+    inviteFromId: varchar('invite_from_id', { length: 36 }),
+    visibility: mysqlEnum('visibility', VISIBILITIES).notNull().default('private'),
+    joinMode: mysqlEnum('join_mode', JOIN_MODES).notNull().default('instant'),
+    levelMin: decimal('level_min', { precision: 2, scale: 1, mode: 'number' }),
+    levelMax: decimal('level_max', { precision: 2, scale: 1, mode: 'number' }),
+    /** The secret part of the invite link. Empty while the link is off. */
+    inviteToken: varchar('invite_token', { length: 43 }).unique(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    index('bookings_club_time_idx').on(table.clubId, table.startsAt),
+    index('bookings_organiser_time_idx').on(table.organiserId, table.endsAt),
+    index('bookings_hold_idx').on(table.status, table.holdUntil),
+    index('bookings_payment_due_idx').on(table.paymentState, table.paymentDueAt),
+    index('bookings_visibility_time_idx').on(table.visibility, table.startsAt),
+  ],
+);
+
+/**
+ * One row for every half hour a court is taken. The primary key is what makes
+ * double booking impossible, whatever the code above it does. Cancelling
+ * deletes the rows.
+ */
+export const bookingSlots = mysqlTable(
+  'booking_slots',
+  {
+    courtId: varchar('court_id', { length: 36 })
+      .notNull()
+      .references(() => courts.id),
+    startsAt: date('starts_at').notNull(),
+    bookingId: varchar('booking_id', { length: 36 })
+      .notNull()
+      .references(() => bookings.id, { onDelete: 'cascade' }),
+  },
+  (table) => [primaryKey({ columns: [table.courtId, table.startsAt] })],
+);
+
+const userRef = (name: string) => varchar(name, { length: 36 }).references(() => users.id, { onDelete: 'cascade' });
+const bookingRef = () => varchar('booking_id', { length: 36 }).references(() => bookings.id, { onDelete: 'cascade' });
+
+/** Everyone connected to a match. Only `joined` takes up a spot. */
+export const bookingPlayers = mysqlTable(
+  'booking_players',
+  {
+    id: id(),
+    bookingId: bookingRef().notNull(),
+    /** Empty for a guest without an account. */
+    userId: userRef('user_id'),
+    guestName: varchar('guest_name', { length: 60 }),
+    status: mysqlEnum('status', MATCH_PLAYER_STATUSES).notNull(),
+    /** The payment for this player's own part. */
+    paymentId: varchar('payment_id', { length: 36 }).references((): AnyMySqlColumn => payments.id),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [
+    uniqueIndex('booking_players_booking_user_idx').on(table.bookingId, table.userId),
+    index('booking_players_user_status_idx').on(table.userId, table.status),
+  ],
+);
+
+/** One row per pair, whoever asked. `pair_key` is both ids in order, so it cannot exist twice. */
+export const friendships = mysqlTable(
+  'friendships',
+  {
+    pairKey: varchar('pair_key', { length: 73 }).primaryKey(),
+    requesterId: userRef('requester_id').notNull(),
+    addresseeId: userRef('addressee_id').notNull(),
+    acceptedAt: date('accepted_at'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    index('friendships_requester_idx').on(table.requesterId),
+    index('friendships_addressee_idx').on(table.addresseeId),
+  ],
+);
+
+export const blocks = mysqlTable(
+  'blocks',
+  {
+    blockerId: userRef('blocker_id').notNull(),
+    blockedId: userRef('blocked_id').notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [primaryKey({ columns: [table.blockerId, table.blockedId] }), index('blocks_blocked_idx').on(table.blockedId)],
+);
+
+export const reports = mysqlTable(
+  'reports',
+  {
+    id: id(),
+    reporterId: userRef('reporter_id').notNull(),
+    reportedId: userRef('reported_id').notNull(),
+    reason: mysqlEnum('reason', REPORT_REASONS).notNull(),
+    details: varchar('details', { length: 1000 }),
+    messages: json('messages').notNull().$type<AdminReport['messages']>(),
+    closedAt: date('closed_at'),
+    createdAt: createdAt(),
+  },
+  (table) => [index('reports_created_idx').on(table.createdAt)],
+);
+
+export const conversations = mysqlTable('conversations', {
+  id: id(),
+  type: mysqlEnum('type', ['direct', 'match']).notNull(),
+  /** Exactly one room per match and one conversation per pair of people. */
+  bookingId: bookingRef().unique(),
+  pairKey: varchar('pair_key', { length: 73 }).unique(),
+  /** `request`: a stranger's first message. `declined` looks the same to the person who sent it. */
+  status: mysqlEnum('status', ['open', 'request', 'declined']).notNull().default('open'),
+  requestedBy: userRef('requested_by'),
+  lastMessageAt: date('last_message_at').notNull().$defaultFn(() => new Date()),
+  createdAt: createdAt(),
+});
+
+const conversationRef = () =>
+  varchar('conversation_id', { length: 36 })
+    .notNull()
+    .references(() => conversations.id, { onDelete: 'cascade' });
+
+/** Who can read and write. For match rooms this follows the list of players. */
+export const conversationMembers = mysqlTable(
+  'conversation_members',
+  {
+    conversationId: conversationRef(),
+    userId: userRef('user_id').notNull(),
+    lastReadId: varchar('last_read_id', { length: 36 }).notNull().default(''),
+  },
+  (table) => [primaryKey({ columns: [table.conversationId, table.userId] }), index('conversation_members_user_idx').on(table.userId)],
+);
+
+/** Ids grow with time, so they also give the order. */
+export const messages = mysqlTable(
+  'messages',
+  {
+    id: id(),
+    conversationId: conversationRef(),
+    senderId: userRef('sender_id'),
+    event: mysqlEnum('event', ROOM_EVENTS),
+    body: varchar('body', { length: MESSAGE_MAX_LENGTH }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [index('messages_conversation_idx').on(table.conversationId, table.id)],
+);
+
+export const notifications = mysqlTable(
+  'notifications',
+  {
+    id: id(),
+    userId: userRef('user_id').notNull(),
+    type: mysqlEnum('type', NOTIFICATION_TYPES).notNull(),
+    data: json('data').notNull().$type<NotificationData>(),
+    readAt: date('read_at'),
+    createdAt: createdAt(),
+  },
+  (table) => [index('notifications_user_idx').on(table.userId, table.id)],
+);
+
+/**
+ * Every attempt to take money. What is owed for a booking is always worked out
+ * from these rows and `refunds`, never stored on its own.
+ */
+export const payments = mysqlTable(
+  'payments',
+  {
+    id: id(),
+    bookingId: varchar('booking_id', { length: 36 })
+      .notNull()
+      .references(() => bookings.id),
+    payerId: varchar('payer_id', { length: 36 })
+      .notNull()
+      .references(() => users.id),
+    /** The club's account at that time, where the money is. */
+    account: varchar('account', { length: 64 }).notNull(),
+    kind: mysqlEnum('kind', PAYMENT_KINDS).notNull(),
+    status: mysqlEnum('status', PAYMENT_STATUSES).notNull().default('pending'),
+    amount: int('amount').notNull(),
+    sessionId: varchar('session_id', { length: 120 }).unique(),
+    sessionUrl: varchar('session_url', { length: 2000 }),
+    intentId: varchar('intent_id', { length: 64 }).unique(),
+    paidAt: date('paid_at'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index('payments_booking_idx').on(table.bookingId), index('payments_status_idx').on(table.status, table.createdAt)],
+);
+
+/** Money on its way back. The row comes first and is worked off until Stripe confirms. */
+export const refunds = mysqlTable(
+  'refunds',
+  {
+    id: id(),
+    paymentId: varchar('payment_id', { length: 36 })
+      .notNull()
+      .references(() => payments.id),
+    amount: int('amount').notNull(),
+    status: mysqlEnum('status', REFUND_STATUSES).notNull().default('pending'),
+    attempts: int('attempts').notNull().default(0),
+    nextAttemptAt: date('next_attempt_at').notNull().$defaultFn(() => new Date()),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index('refunds_payment_idx').on(table.paymentId), index('refunds_due_idx').on(table.status, table.nextAttemptAt)],
+);

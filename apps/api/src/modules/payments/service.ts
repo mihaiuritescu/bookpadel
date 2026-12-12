@@ -1,0 +1,812 @@
+import {
+  HOLD_MINUTES,
+  matchCapacity,
+  MIN_ONLINE_AMOUNT,
+  organiserShareOf,
+  shareOf,
+  toLocal,
+  formatTime,
+  type ClubPayment,
+  type ClubPaymentsResponse,
+  type MatchPayment,
+  type NotificationType,
+  type PaymentKind,
+} from '@bookpadel/shared';
+import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, gt } from 'drizzle-orm';
+import type { FastifyBaseLogger } from 'fastify';
+import type { Config } from '../../config.ts';
+import { transactionWithRetry, type Db, type Transaction } from '../../db/client.ts';
+import { bookingPlayers, bookings, bookingSlots, clubs, courts, payments, refunds, users } from '../../db/schema.ts';
+import { AppError, notFound } from '../../errors.ts';
+import type { BackgroundTasks } from '../../lib/background.ts';
+import { paymentChargedMail, paymentFailedMail, paymentReminderMail } from '../../lib/booking-emails.ts';
+import type { Mailer } from '../../lib/mailer.ts';
+import type { Realtime } from '../../lib/realtime.ts';
+import type { UserRow } from '../../plugins/session.ts';
+import { loadMailData } from '../bookings/mail-data.ts';
+import { bookingTime, type BookingRow } from '../bookings/time.ts';
+import type { NotificationService } from '../notifications/service.ts';
+import { fullName } from '../social/players.ts';
+import { loadLedger, loadLedgers, type Ledger } from './ledger.ts';
+import type { CheckoutState, PaymentProvider } from './provider.ts';
+
+type PaymentRow = typeof payments.$inferSelect;
+type EntryRow = typeof bookingPlayers.$inferSelect;
+type ClubRow = typeof clubs.$inferSelect;
+
+const MINUTE_MS = 60_000;
+const HOUR_MS = 60 * MINUTE_MS;
+/** Checkout pages live a little over half an hour; after that we look what became of them. */
+const FORGOTTEN_AFTER_MS = 35 * MINUTE_MS;
+const REMINDER_BEFORE_MS = 24 * HOUR_MS;
+const MAX_REFUND_ATTEMPTS = 12;
+const BATCH = 50;
+
+const outstandingOf = (booking: BookingRow, ledger: Ledger) => Math.max(0, (booking.price ?? 0) - ledger.paid);
+
+export interface Providers {
+  /** For new accounts and payments. Null when this server cannot take payments. */
+  current: PaymentProvider | null;
+  mode: ClubPaymentsResponse['provider'];
+  /** The one that holds an existing account, also after switching from pretend to real payments. */
+  of(account: string): PaymentProvider | null;
+}
+
+/** What happens outside payments when a booking is paid for or given up. */
+export interface PaymentEvents {
+  /** Runs inside the transaction that confirms the booking. */
+  onConfirm(tx: Transaction, booking: BookingRow): Promise<void>;
+  onConfirmed(booking: BookingRow): void;
+}
+
+/**
+ * Takes money, gives it back and collects what is missing. Three rules keep it right:
+ * every change locks the booking first; what is owed is always worked out from the
+ * recorded payments and refunds; and anything sent to the provider has an id that
+ * was saved before, so repeating it after a crash cannot happen twice.
+ */
+export class PaymentService {
+  events?: PaymentEvents;
+  private isTicking = false;
+
+  constructor(
+    private readonly db: Db,
+    private readonly providers: Providers,
+    private readonly mailer: Mailer,
+    private readonly config: Config,
+    private readonly background: BackgroundTasks,
+    private readonly realtime: Realtime,
+    private readonly notifications: NotificationService,
+    private readonly log: FastifyBaseLogger,
+  ) {}
+
+  // ---- What a club accepts
+
+  takesOnline(club: Pick<ClubRow, 'canCharge' | 'paymentAccount'>): boolean {
+    if (!club.canCharge || !club.paymentAccount || !this.providers.current) return false;
+    return this.providers.of(club.paymentAccount) === this.providers.current;
+  }
+
+  // ---- Paying
+
+  /** The first payment of a new booking, written together with it. */
+  async begin(
+    tx: Transaction,
+    input: { bookingId: string; payerId: string; account: string; kind: PaymentKind; amount: number },
+  ): Promise<string> {
+    const [created] = await tx.insert(payments).values(input).$returningId();
+    return created!.id;
+  }
+
+  /** Asks the provider for the page where someone can pay. */
+  async openCheckout(paymentId: string): Promise<string> {
+    const [row] = await this.db
+      .select({ payment: payments, booking: bookings, payer: users, club: clubs })
+      .from(payments)
+      .innerJoin(bookings, eq(bookings.id, payments.bookingId))
+      .innerJoin(users, eq(users.id, payments.payerId))
+      .innerJoin(clubs, eq(clubs.id, bookings.clubId))
+      .where(eq(payments.id, paymentId));
+    const { payment, booking, payer, club } = row!;
+    const provider = this.providers.of(payment.account);
+    if (!provider) throw new AppError(409, 'payment_unavailable');
+    try {
+      const page = `${this.config.APP_URL}/bookings/${booking.id}`;
+      const { sessionId, url } = await provider.createCheckout({
+        paymentId,
+        bookingId: booking.id,
+        account: payment.account,
+        amount: payment.amount,
+        description: describe(booking, club),
+        email: payer.email,
+        locale: payer.locale,
+        saveCard: booking.status === 'pending' && booking.paymentMode === 'split',
+        successUrl: `${page}?paid=1`,
+        cancelUrl: page,
+      });
+      await this.db.update(payments).set({ sessionId, sessionUrl: url }).where(eq(payments.id, paymentId));
+      return url;
+    } catch (error) {
+      this.log.error({ err: error, paymentId }, 'Could not open a payment page');
+      await this.settle(paymentId, { status: 'expired' });
+      throw new AppError(502, 'payment_failed');
+    }
+  }
+
+  /** Pays one's own part, or as the organiser everything that is missing. */
+  async pay(user: UserRow, bookingId: string, what: 'share' | 'rest'): Promise<string> {
+    const { paymentId, url, outdated } = await transactionWithRetry(this.db, async (tx) => {
+      const { booking, capacity, club } = await this.lock(tx, bookingId);
+      const entries = await tx.select().from(bookingPlayers).where(eq(bookingPlayers.bookingId, bookingId));
+      const due = dues(booking, capacity, entries, await loadLedger(tx, bookingId), user.id);
+      const amount = what === 'share' ? due.myShare : due.rest;
+      if (amount === 0) throw new AppError(409, 'nothing_due');
+      const [charging] = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(and(eq(payments.bookingId, bookingId), eq(payments.kind, 'auto'), eq(payments.status, 'pending')));
+      // The saved card is being charged for the same amount right now.
+      if (charging) throw new AppError(409, 'nothing_due');
+      const account = club.paymentAccount;
+      if (!account || !this.takesOnline(club)) throw new AppError(409, 'payment_unavailable');
+      const open = await tx
+        .select()
+        .from(payments)
+        .where(
+          and(
+            eq(payments.bookingId, bookingId),
+            eq(payments.payerId, user.id),
+            eq(payments.kind, what),
+            eq(payments.status, 'pending'),
+          ),
+        );
+      // Coming back to a page that is still right continues there.
+      const same = open.find((payment) => payment.amount === amount && payment.sessionUrl && isRecent(payment));
+      const id = same?.id ?? (await this.begin(tx, { bookingId, payerId: user.id, account, kind: what, amount }));
+      return { paymentId: id, url: same?.sessionUrl ?? null, outdated: open.filter((payment) => payment !== same) };
+    });
+    for (const payment of outdated) await this.close(payment);
+    return url ?? this.openCheckout(paymentId);
+  }
+
+  /** The page of a booking that is still waiting for its first payment. */
+  async continueCheckout(user: UserRow, bookingId: string): Promise<string> {
+    const [row] = await this.db
+      .select({ payment: payments, booking: bookings })
+      .from(payments)
+      .innerJoin(bookings, eq(bookings.id, payments.bookingId))
+      .where(and(eq(bookings.id, bookingId), eq(payments.payerId, user.id), eq(payments.status, 'pending')));
+    if (row?.booking.status !== 'pending' || !row.payment.sessionUrl) throw new AppError(409, 'nothing_due');
+    return row.payment.sessionUrl;
+  }
+
+  /**
+   * Someone came back from paying. Asks the provider instead of believing the
+   * browser, and does not wait for the webhook.
+   */
+  async refresh(userId: string, bookingId: string): Promise<void> {
+    const open = await this.db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.bookingId, bookingId), eq(payments.payerId, userId), eq(payments.status, 'pending')));
+    for (const payment of open) await this.check(payment);
+  }
+
+  /** Gives a court back that someone was about to pay for. */
+  async abandon(userId: string, bookingId?: string): Promise<void> {
+    const holds = await this.db
+      .select({ payment: payments })
+      .from(bookings)
+      .innerJoin(payments, eq(payments.bookingId, bookings.id))
+      .where(
+        and(
+          eq(bookings.organiserId, userId),
+          eq(bookings.status, 'pending'),
+          eq(payments.status, 'pending'),
+          bookingId ? eq(bookings.id, bookingId) : undefined,
+        ),
+      );
+    for (const { payment } of holds) await this.close(payment);
+  }
+
+  // ---- Giving money back, inside the caller's transaction and lock
+
+  /** Everything that was paid, to whoever paid it. */
+  async refundAll(tx: Transaction, booking: BookingRow): Promise<void> {
+    const paid = await tx
+      .select()
+      .from(payments)
+      .where(and(eq(payments.bookingId, booking.id), eq(payments.status, 'paid')));
+    for (const payment of paid) await this.refund(tx, payment, payment.amount);
+    if (booking.paymentState) await tx.update(bookings).set({ paymentState: 'settled' }).where(eq(bookings.id, booking.id));
+  }
+
+  /**
+   * A player goes. Until the deadline they get their part back; afterwards the
+   * court is paid for and nothing changes, so the organiser may not send them away.
+   */
+  async playerLeaves(tx: Transaction, booking: BookingRow, entry: EntryRow, isRemoved: boolean): Promise<void> {
+    if (!entry.paymentId) return;
+    const isOpen = booking.paymentState === 'open' && booking.paymentDueAt! > new Date();
+    if (!isOpen) {
+      if (isRemoved) throw new AppError(409, 'player_paid');
+      return;
+    }
+    const [payment] = await tx.select().from(payments).where(eq(payments.id, entry.paymentId));
+    if (payment) await this.refund(tx, payment, payment.amount);
+    await tx.update(bookingPlayers).set({ paymentId: null }).where(eq(bookingPlayers.id, entry.id));
+  }
+
+  /** After the deadline a cancelled court still has to be paid for. */
+  async collectAfterCancelling(tx: Transaction, booking: BookingRow): Promise<void> {
+    if (booking.paymentState === 'open') {
+      await tx.update(bookings).set({ paymentDueAt: new Date() }).where(eq(bookings.id, booking.id));
+    }
+  }
+
+  /** Does right away what the change above made necessary. The regular check is the safety net. */
+  followUp(bookingId: string): void {
+    this.background.run('payment follow-up', async () => {
+      const [booking] = await this.db.select().from(bookings).where(eq(bookings.id, bookingId));
+      if (booking?.status === 'cancelled' || booking?.status === 'expired') await this.closeAll(bookingId);
+      if (booking?.paymentState === 'open' && booking.paymentDueAt! <= new Date()) await this.collect(bookingId);
+      const due = await this.db
+        .select({ id: refunds.id })
+        .from(refunds)
+        .innerJoin(payments, eq(payments.id, refunds.paymentId))
+        .where(and(eq(payments.bookingId, bookingId), eq(refunds.status, 'pending'), lte(refunds.nextAttemptAt, new Date())));
+      for (const { id } of due) await this.sendRefund(id);
+    });
+  }
+
+  // ---- What others see
+
+  async view(userId: string, rows: { booking: BookingRow; capacity: number; entries: EntryRow[] }[]) {
+    const ledgers = await loadLedgers(this.db, rows.map((row) => row.booking.id));
+    return new Map(
+      rows.map(({ booking, capacity, entries }) => {
+        const ledger = ledgers.get(booking.id)!;
+        const isOwed = booking.status === 'confirmed' || (booking.status === 'cancelled' && booking.paymentState !== 'settled');
+        const payment: MatchPayment = {
+          mode: booking.paymentMode,
+          state: booking.paymentState,
+          dueAt: booking.paymentDueAt?.toISOString() ?? null,
+          ...ledger,
+          outstanding: booking.paymentMode !== 'club' && isOwed ? outstandingOf(booking, ledger) : 0,
+          ...dues(booking, capacity, entries, ledger, userId),
+        };
+        return [booking.id, payment];
+      }),
+    );
+  }
+
+  async overdueBookingId(db: Db | Transaction, userId: string): Promise<string | null> {
+    const [row] = await db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(and(eq(bookings.organiserId, userId), eq(bookings.paymentState, 'overdue')))
+      .limit(1);
+    return row?.id ?? null;
+  }
+
+  // ---- For clubs
+
+  async forClub(ownerId: string): Promise<ClubPaymentsResponse> {
+    const club = await this.ownedClub(ownerId);
+    const rows = await this.db
+      .select({ payment: payments, booking: bookings, court: courts, payer: users })
+      .from(payments)
+      .innerJoin(bookings, eq(bookings.id, payments.bookingId))
+      .innerJoin(courts, eq(courts.id, bookings.courtId))
+      .innerJoin(users, eq(users.id, payments.payerId))
+      .where(
+        and(
+          eq(bookings.clubId, club.id),
+          // A card that was refused only matters where the club is still waiting for money.
+          or(eq(payments.status, 'paid'), and(eq(payments.status, 'failed'), eq(bookings.paymentState, 'overdue'))),
+        ),
+      )
+      .orderBy(desc(payments.createdAt))
+      .limit(100);
+    const refundRows = await this.db
+      .select()
+      .from(refunds)
+      .where(inArray(refunds.paymentId, [...rows.map((row) => row.payment.id), '']));
+    return {
+      provider: this.providers.mode,
+      isConnected: !!club.paymentAccount && this.providers.of(club.paymentAccount) === this.providers.current,
+      canCharge: this.takesOnline(club),
+      payAtClub: club.payAtClub,
+      payments: rows.map(({ payment, booking, court, payer }): ClubPayment => {
+        const mine = refundRows.filter((refund) => refund.paymentId === payment.id);
+        const { date, start } = bookingTime(booking, club.timezone);
+        return {
+          id: payment.id,
+          kind: payment.kind,
+          status: payment.status === 'failed' ? 'failed' : 'paid',
+          amount: payment.amount,
+          refunded: mine.reduce((total, refund) => total + refund.amount, 0),
+          refundFailed: mine.some((refund) => refund.status === 'failed'),
+          payerName: fullName(payer),
+          createdAt: (payment.paidAt ?? payment.createdAt).toISOString(),
+          booking: { date, start, courtName: court.name },
+        };
+      }),
+    };
+  }
+
+  async setPayAtClub(ownerId: string, payAtClub: boolean): Promise<void> {
+    const club = await this.ownedClub(ownerId);
+    // Otherwise nobody could book any more.
+    if (!payAtClub && !this.takesOnline(club)) throw new AppError(409, 'payment_unavailable');
+    await this.db.update(clubs).set({ payAtClub }).where(eq(clubs.id, club.id));
+  }
+
+  /** Starts or continues the club's registration with the provider. */
+  async connect(owner: UserRow): Promise<string> {
+    const provider = this.providers.current;
+    if (!provider) throw new AppError(409, 'payment_unavailable');
+    const club = await this.ownedClub(owner.id);
+    let account = club.paymentAccount;
+    if (!account || this.providers.of(account) !== provider) {
+      account = await provider.createAccount({ id: club.id, name: club.name, email: owner.email });
+      await this.db.update(clubs).set({ paymentAccount: account, canCharge: false }).where(eq(clubs.id, club.id));
+    }
+    return provider.onboardingUrl(account);
+  }
+
+  async refreshClub(ownerId: string): Promise<void> {
+    const { paymentAccount } = await this.ownedClub(ownerId);
+    if (paymentAccount) await this.refreshAccount(paymentAccount);
+  }
+
+  async refreshAccount(account: string): Promise<void> {
+    const provider = this.providers.of(account);
+    if (!provider) return;
+    await this.db.update(clubs).set({ canCharge: await provider.canCharge(account) }).where(eq(clubs.paymentAccount, account));
+  }
+
+  /** From the webhook: something about this page changed. */
+  async checkSession(sessionId: string): Promise<void> {
+    const [payment] = await this.db.select().from(payments).where(eq(payments.sessionId, sessionId));
+    if (payment) await this.check(payment);
+  }
+
+  // ---- The regular check
+
+  /**
+   * Runs every few seconds and does whatever is due. Safe to run in several places
+   * at once and after any interruption: each step looks at what is true now.
+   */
+  async tick(): Promise<void> {
+    if (this.isTicking) return;
+    this.isTicking = true;
+    try {
+      const now = new Date();
+      await this.each('expired hold', () =>
+        this.db
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(and(eq(bookings.status, 'pending'), lte(bookings.holdUntil, now)))
+          .limit(BATCH),
+      (id) => this.endHold(id));
+      await this.each('forgotten payment', () =>
+        this.db
+          .select({ id: payments.id })
+          .from(payments)
+          .where(and(eq(payments.status, 'pending'), lt(payments.createdAt, new Date(now.getTime() - FORGOTTEN_AFTER_MS))))
+          .orderBy(asc(payments.createdAt))
+          .limit(BATCH),
+      (id) => this.checkById(id));
+      await this.each('amount due', () =>
+        this.db
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(and(eq(bookings.paymentState, 'open'), lte(bookings.paymentDueAt, now)))
+          .limit(BATCH),
+      (id) => this.collect(id));
+      await this.each('refund', () =>
+        this.db
+          .select({ id: refunds.id })
+          .from(refunds)
+          .where(and(eq(refunds.status, 'pending'), lte(refunds.nextAttemptAt, now)))
+          .limit(BATCH),
+      (id) => this.sendRefund(id));
+      await this.each('reminder', () =>
+        this.db
+          .select({ id: bookings.id })
+          .from(bookings)
+          .where(
+            and(
+              eq(bookings.status, 'confirmed'),
+              eq(bookings.paymentState, 'open'),
+              isNull(bookings.remindedAt),
+              gt(bookings.paymentDueAt, now),
+              lte(bookings.paymentDueAt, new Date(now.getTime() + REMINDER_BEFORE_MS)),
+              // Not right after booking: people have just read all this.
+              lt(bookings.createdAt, new Date(now.getTime() - 6 * HOUR_MS)),
+            ),
+          )
+          .limit(BATCH),
+      (id) => this.remind(id));
+    } finally {
+      this.isTicking = false;
+    }
+  }
+
+  /** One failure must not stop the others. */
+  private async each(what: string, find: () => Promise<{ id: string }[]>, work: (id: string) => Promise<void>) {
+    for (const { id } of await find()) {
+      await work(id).catch((error: unknown) => this.log.error({ err: error, id }, `Payment check failed: ${what}`));
+    }
+  }
+
+  private async endHold(bookingId: string): Promise<void> {
+    const open = await this.openPayments(bookingId);
+    for (const payment of open) await this.close(payment);
+    // A crash between writing the booking and its payment page leaves nothing to close.
+    if (open.length === 0) await transactionWithRetry(this.db, (tx) => this.expire(tx, bookingId));
+  }
+
+  /** Takes what is missing from the organiser's card. */
+  private async collect(bookingId: string): Promise<void> {
+    // Whoever is paying right now either makes it or is too late.
+    await this.closeAll(bookingId);
+    const charge = await transactionWithRetry(this.db, async (tx) => {
+      const { booking, club } = await this.lock(tx, bookingId);
+      if (booking.paymentState !== 'open' || booking.paymentDueAt! > new Date()) return null;
+      const earlier = await tx.select().from(payments).where(eq(payments.bookingId, bookingId)).orderBy(asc(payments.id));
+      // Interrupted last time, so it may or may not have gone through: asking again tells.
+      const started = earlier.find((payment) => payment.kind === 'auto' && payment.status === 'pending');
+      if (started) return { payment: started, booking, description: describe(booking, club) };
+      const amount = outstandingOf(booking, await loadLedger(tx, bookingId));
+      if (amount < MIN_ONLINE_AMOUNT) {
+        await tx.update(bookings).set({ paymentState: 'settled' }).where(eq(bookings.id, bookingId));
+        return null;
+      }
+      // The card was saved at the account that took the first payment.
+      const { account } = earlier.find((payment) => payment.status === 'paid')!;
+      const id = await this.begin(tx, { bookingId, payerId: booking.organiserId!, account, kind: 'auto', amount });
+      return { payment: { id, amount, account }, booking, description: describe(booking, club) };
+    });
+    this.changed(bookingId);
+    if (charge) await this.chargeCard(charge.payment, charge.booking, charge.description);
+  }
+
+  private async chargeCard(
+    payment: Pick<PaymentRow, 'id' | 'amount' | 'account'>,
+    booking: BookingRow,
+    description: string,
+  ): Promise<void> {
+    const provider = this.providers.of(payment.account);
+    // Not the card's fault: try again later instead of calling it refused.
+    if (!provider) throw new Error(`No provider for account ${payment.account}`);
+    const { customerId, cardId } = booking;
+    const result =
+      customerId && cardId
+        ? await provider.chargeSavedCard({
+            paymentId: payment.id,
+            bookingId: booking.id,
+            account: payment.account,
+            amount: payment.amount,
+            description,
+            customerId,
+            cardId,
+          })
+        : null;
+    if (result) {
+      await this.settle(payment.id, { status: 'paid', intentId: result.intentId, customerId, cardId });
+      return;
+    }
+    const isNew = await transactionWithRetry(this.db, async (tx) => {
+      await this.lock(tx, booking.id);
+      const [updated] = await tx
+        .update(payments)
+        .set({ status: 'failed' })
+        .where(and(eq(payments.id, payment.id), eq(payments.status, 'pending')));
+      if (updated.affectedRows === 0) return false;
+      await tx.update(bookings).set({ paymentState: 'overdue' }).where(eq(bookings.id, booking.id));
+      return true;
+    });
+    if (isNew) this.tellOrganiser(booking, 'payment_failed', payment.amount);
+    this.changed(booking.id);
+  }
+
+  private async sendRefund(refundId: string): Promise<void> {
+    const [row] = await this.db
+      .select({ refund: refunds, payment: payments })
+      .from(refunds)
+      .innerJoin(payments, eq(payments.id, refunds.paymentId))
+      .where(eq(refunds.id, refundId));
+    if (row?.refund.status !== 'pending') return;
+    const { refund, payment } = row;
+    const provider = this.providers.of(payment.account);
+    try {
+      if (!provider) throw new Error(`No provider for account ${payment.account}`);
+      await provider.refund({
+        refundId,
+        account: payment.account,
+        intentId: payment.intentId!,
+        amount: refund.amount,
+      });
+      const [updated] = await this.db
+        .update(refunds)
+        .set({ status: 'done' })
+        .where(and(eq(refunds.id, refundId), eq(refunds.status, 'pending')));
+      if (updated.affectedRows === 0) return;
+      const [booking] = await this.db.select().from(bookings).where(eq(bookings.id, payment.bookingId));
+      await this.tell(booking!, payment.payerId, 'payment_refunded', refund.amount).catch((error: unknown) =>
+        this.log.error({ err: error, refundId }, 'Could not announce a refund'),
+      );
+    } catch (error) {
+      const attempts = refund.attempts + 1;
+      // From a minute to about a day and a half: an empty balance fills up with the next payments.
+      const wait = Math.min(2 ** attempts, 36 * 60) * MINUTE_MS;
+      const hasGivenUp = attempts >= MAX_REFUND_ATTEMPTS;
+      this.log.error({ err: error, refundId, attempts }, 'Refund failed');
+      await this.db
+        .update(refunds)
+        .set({ attempts, nextAttemptAt: new Date(Date.now() + wait), ...(hasGivenUp && { status: 'failed' as const }) })
+        .where(eq(refunds.id, refundId));
+    }
+  }
+
+  /** Once, a day before the deadline, to whoever has not paid and to the organiser. */
+  private async remind(bookingId: string): Promise<void> {
+    const todo = await transactionWithRetry(this.db, async (tx) => {
+      const { booking, capacity } = await this.lock(tx, bookingId);
+      if (booking.remindedAt) return null;
+      await tx.update(bookings).set({ remindedAt: new Date() }).where(eq(bookings.id, bookingId));
+      const entries = await tx.select().from(bookingPlayers).where(eq(bookingPlayers.bookingId, bookingId));
+      const ledger = await loadLedger(tx, bookingId);
+      const people = entries.flatMap(({ userId, status }) => {
+        if (!userId || status !== 'joined') return [];
+        const { myShare, rest } = dues(booking, capacity, entries, ledger, userId);
+        const amount = myShare || rest;
+        return amount > 0 ? [{ userId, amount }] : [];
+      });
+      return { booking, people };
+    });
+    for (const { userId, amount } of todo?.people ?? []) {
+      await this.tell(todo!.booking, userId, 'payment_reminder', amount);
+    }
+  }
+
+  // ---- Finding out how a payment ended
+
+  private async checkById(paymentId: string): Promise<void> {
+    const [row] = await this.db
+      .select({ payment: payments, booking: bookings, club: clubs })
+      .from(payments)
+      .innerJoin(bookings, eq(bookings.id, payments.bookingId))
+      .innerJoin(clubs, eq(clubs.id, bookings.clubId))
+      .where(eq(payments.id, paymentId));
+    if (row?.payment.status !== 'pending') return;
+    // A saved card has no page to look at. Asking again gives the answer of the first time.
+    if (row.payment.kind === 'auto') await this.chargeCard(row.payment, row.booking, describe(row.booking, row.club));
+    else await this.check(row.payment);
+  }
+
+  private async check(payment: PaymentRow): Promise<void> {
+    const provider = this.providers.of(payment.account);
+    const state: CheckoutState =
+      provider && payment.sessionId
+        ? await provider.getCheckout(payment.account, payment.sessionId)
+        : { status: isRecent(payment) ? 'open' : 'expired' };
+    await this.settle(payment.id, state);
+  }
+
+  private async close(payment: PaymentRow): Promise<void> {
+    const provider = this.providers.of(payment.account);
+    const state: CheckoutState =
+      provider && payment.sessionId
+        ? await provider.closeCheckout(payment.account, payment.sessionId)
+        : { status: 'expired' };
+    await this.settle(payment.id, state);
+  }
+
+  private openPayments(bookingId: string): Promise<PaymentRow[]> {
+    return this.db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.bookingId, bookingId), eq(payments.status, 'pending'), ne(payments.kind, 'auto')));
+  }
+
+  private async closeAll(bookingId: string): Promise<void> {
+    for (const payment of await this.openPayments(bookingId)) await this.close(payment);
+  }
+
+  /** The one place where a payment becomes paid. Repeating it changes nothing. */
+  private async settle(paymentId: string, state: CheckoutState): Promise<void> {
+    if (state.status === 'open') return;
+    const success = state.status === 'paid' ? state : null;
+    const [found] = await this.db.select().from(payments).where(eq(payments.id, paymentId));
+    const result = await transactionWithRetry(this.db, async (tx) => {
+      const { booking } = await this.lock(tx, found!.bookingId);
+      const [payment] = await tx.select().from(payments).where(eq(payments.id, paymentId)).for('update');
+      if (payment!.status !== 'pending') return null;
+      if (!success) {
+        await tx.update(payments).set({ status: 'expired' }).where(eq(payments.id, paymentId));
+        if (booking.status === 'pending') await this.expire(tx, booking.id);
+        return { booking, isConfirmed: false };
+      }
+      const owed = outstandingOf(booking, await loadLedger(tx, booking.id));
+      await tx
+        .update(payments)
+        .set({ status: 'paid', intentId: success.intentId, paidAt: new Date() })
+        .where(eq(payments.id, paymentId));
+      const paid = { ...payment!, intentId: success.intentId };
+      if (booking.status === 'pending') {
+        await this.confirm(tx, booking, paid, success);
+        return { booking: { ...booking, status: 'confirmed' as const }, isConfirmed: true };
+      }
+      await this.credit(tx, booking, paid, owed);
+      return { booking, isConfirmed: false };
+    });
+    if (!result) return;
+    if (result.isConfirmed) this.events?.onConfirmed(result.booking);
+    this.changed(result.booking.id);
+    this.followUp(result.booking.id);
+    if (found!.kind === 'auto' && success) {
+      this.tellOrganiser(result.booking, 'payment_charged', found!.amount);
+    }
+  }
+
+  private async confirm(
+    tx: Transaction,
+    booking: BookingRow,
+    payment: PaymentRow,
+    state: Extract<CheckoutState, { status: 'paid' }>,
+  ): Promise<void> {
+    const isSplit = booking.paymentMode === 'split';
+    await tx
+      .update(bookings)
+      .set({
+        status: 'confirmed',
+        holdUntil: null,
+        paymentState: isSplit ? 'open' : 'settled',
+        ...(isSplit && { customerId: state.customerId, cardId: state.cardId }),
+      })
+      .where(eq(bookings.id, booking.id));
+    await this.markPaid(tx, booking.id, payment);
+    await this.events?.onConfirm(tx, booking);
+  }
+
+  /** A payment for a booking that already exists, or no longer does. */
+  private async credit(tx: Transaction, booking: BookingRow, payment: PaymentRow, owed: number) {
+    const isDue = booking.status === 'confirmed' || (booking.status === 'cancelled' && booking.paymentState !== 'settled');
+    const isOrganisers = payment.kind === 'rest' || payment.kind === 'auto';
+    const isWelcome =
+      isDue && (isOrganisers || (booking.status === 'confirmed' && (await this.markPaid(tx, booking.id, payment))));
+    // Too late, no longer in the match, or someone else was faster: what is not owed goes back.
+    const excess = isWelcome ? Math.max(0, payment.amount - owed) : payment.amount;
+    if (excess > 0) {
+      await this.refund(tx, payment, excess);
+      if (excess === payment.amount) {
+        await tx.update(bookingPlayers).set({ paymentId: null }).where(eq(bookingPlayers.paymentId, payment.id));
+      }
+    }
+    const isCovered = outstandingOf(booking, await loadLedger(tx, booking.id)) === 0;
+    const isPastDue = booking.paymentState === 'overdue' || (booking.paymentDueAt !== null && booking.paymentDueAt <= new Date());
+    if (isDue && isCovered && isPastDue) {
+      await tx.update(bookings).set({ paymentState: 'settled' }).where(eq(bookings.id, booking.id));
+    }
+  }
+
+  /** Returns whether the payer is in the match and had not paid yet. */
+  private async markPaid(tx: Transaction, bookingId: string, payment: PaymentRow): Promise<boolean> {
+    const [updated] = await tx
+      .update(bookingPlayers)
+      .set({ paymentId: payment.id })
+      .where(
+        and(
+          eq(bookingPlayers.bookingId, bookingId),
+          eq(bookingPlayers.userId, payment.payerId),
+          eq(bookingPlayers.status, 'joined'),
+          isNull(bookingPlayers.paymentId),
+        ),
+      );
+    return updated.affectedRows > 0;
+  }
+
+  private async refund(tx: Transaction, payment: PaymentRow, amount: number): Promise<void> {
+    const earlier = await tx.select().from(refunds).where(eq(refunds.paymentId, payment.id));
+    const left = payment.amount - earlier.reduce((total, refund) => total + refund.amount, 0);
+    const back = Math.min(amount, left);
+    if (back > 0) await tx.insert(refunds).values({ paymentId: payment.id, amount: back });
+  }
+
+  private async expire(tx: Transaction, bookingId: string): Promise<void> {
+    const { booking } = await this.lock(tx, bookingId);
+    if (booking.status !== 'pending') return;
+    await tx.delete(bookingSlots).where(eq(bookingSlots.bookingId, bookingId));
+    await tx.update(bookings).set({ status: 'expired', holdUntil: null }).where(eq(bookings.id, bookingId));
+  }
+
+  private async lock(tx: Transaction, bookingId: string) {
+    const [booking] = await tx.select().from(bookings).where(eq(bookings.id, bookingId)).for('update');
+    if (booking?.kind !== 'player') throw notFound();
+    const [place] = await tx
+      .select({ club: clubs, court: courts })
+      .from(courts)
+      .innerJoin(clubs, eq(clubs.id, courts.clubId))
+      .where(eq(courts.id, booking.courtId));
+    return { booking, club: place!.club, capacity: matchCapacity(place!.court.type) };
+  }
+
+  private async ownedClub(ownerId: string): Promise<ClubRow> {
+    const [club] = await this.db.select().from(clubs).where(eq(clubs.ownerId, ownerId));
+    if (!club) throw notFound();
+    return club;
+  }
+
+  // ---- Telling people
+
+  private changed(bookingId: string): void {
+    this.background.run('payment changed', async () => {
+      const entries = await this.db.select().from(bookingPlayers).where(eq(bookingPlayers.bookingId, bookingId));
+      const people = entries.flatMap((entry) => (entry.userId && entry.status === 'joined' ? entry.userId : []));
+      this.realtime.send(people, 'match', bookingId);
+    });
+  }
+
+  private tellOrganiser(booking: BookingRow, type: 'payment_charged' | 'payment_failed', amount: number): void {
+    this.background.run(type, () => this.tell(booking, booking.organiserId!, type, amount));
+  }
+
+  private async tell(
+    booking: BookingRow,
+    userId: string,
+    type: Extract<NotificationType, `payment_${string}`>,
+    amount: number,
+  ): Promise<void> {
+    const data = await loadMailData(this.db, booking.id);
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId));
+    if (!data || !user) return;
+    const { date, start } = bookingTime(booking, data.timezone);
+    await this.notifications.send([userId], type, {
+      match: { id: booking.id, clubName: data.club, date, start },
+      amount,
+    });
+    // Cancellation emails already say that money comes back.
+    if (type === 'payment_refunded') return;
+    const make = {
+      payment_charged: paymentChargedMail,
+      payment_failed: paymentFailedMail,
+      payment_reminder: paymentReminderMail,
+    }[type];
+    const details = { ...data, amount, dueAt: booking.paymentDueAt, isOrganiser: booking.organiserId === userId };
+    const link = `${this.config.APP_URL}/bookings/${booking.id}`;
+    await this.mailer.send({ to: user.email, ...make(user.locale, user.firstName, details, link) });
+  }
+}
+
+/** When a court is given back if nobody has paid. */
+export const holdUntil = (now: Date) => new Date(now.getTime() + HOLD_MINUTES * MINUTE_MS);
+
+const isRecent = (payment: PaymentRow) => payment.createdAt.getTime() > Date.now() - 25 * MINUTE_MS;
+
+function describe(booking: BookingRow, club: ClubRow): string {
+  const { date, minute } = toLocal(booking.startsAt, club.timezone);
+  return `Padel, ${club.name}, ${date.split('-').reverse().join('.')} ${formatTime(minute)}`;
+}
+
+/** What one person can pay right now. */
+function dues(
+  booking: BookingRow,
+  capacity: number,
+  entries: EntryRow[],
+  ledger: Ledger,
+  userId: string,
+): { myShare: number; rest: number } {
+  const nothing = { myShare: 0, rest: 0 };
+  if (booking.paymentMode !== 'split' || !booking.paymentState || booking.paymentState === 'settled') return nothing;
+  const outstanding = outstandingOf(booking, ledger);
+  const isOrganiser = booking.organiserId === userId;
+  const rest = isOrganiser ? outstanding : 0;
+  const mine = entries.find((entry) => entry.userId === userId && entry.status === 'joined');
+  const canStillPay = booking.status === 'confirmed' && booking.paymentState === 'open' && booking.paymentDueAt! > new Date();
+  if (!mine || mine.paymentId || !canStillPay) return { myShare: 0, rest };
+  const share = (isOrganiser ? organiserShareOf : shareOf)(booking.price ?? 0, capacity);
+  return { myShare: Math.min(share, outstanding), rest };
+}

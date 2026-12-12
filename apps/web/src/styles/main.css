@@ -1,0 +1,229 @@
+@import '@fontsource-variable/archivo/wdth.css';
+@import 'vuetify/styles/core';
+/* No Tailwind preflight: Vuetify already resets the page. */
+@import 'tailwindcss/theme.css' layer(theme);
+@import 'tailwindcss/utilities.css' layer(utilities);
+
+@theme {
+  --font-sans: 'Archivo Variable', 'Helvetica Neue', Arial, sans-serif;
+  --color-court: #0d5238;
+  --color-court-deep: #083725;
+  --color-turf: #17704d;
+  --color-ball: #d8f03f;
+  --color-ink: #12251c;
+  --color-muted: #4d6157;
+  --color-line: #cfdcd4;
+  --color-ground: #f1f6f2;
+}
+
+/* In Vuetify's own reset layer, so its components still win. */
+@layer vuetify-core.reset {
+  button {
+    padding: 0;
+    border: 0;
+    background: none;
+    color: inherit;
+    font: inherit;
+  }
+
+  legend {
+    padding: 0;
+  }
+}
+
+@layer app {
+  body {
+    background: var(--color-ground);
+  }
+
+  html {
+    --v-font-body: var(--font-sans);
+    --v-font-heading: var(--font-sans);
+    font-family: var(--font-sans);
+  }
+
+  h1,
+  h2,
+  h3,
+  p,
+  fieldset {
+    margin: 0;
+  }
+
+  fieldset {
+    padding: 0;
+    border: 0;
+    min-width: 0;
+  }
+
+  h1,
+  h2 {
+    color: var(--color-court-deep);
+    font-stretch: 116%;
+    font-weight: 750;
+    letter-spacing: -0.015em;
+    line-height: 1.1;
+    text-wrap: balance;
+  }
+
+  h1 {
+    font-size: clamp(1.75rem, 1.4rem + 1.5vw, 2.25rem);
+  }
+
+  h2 {
+    font-size: 1.25rem;
+  }
+
+  .link {
+    color: var(--color-court);
+    font-weight: 600;
+    text-decoration: underline;
+    text-underline-offset: 3px;
+  }
+
+  .link:focus-visible {
+    outline: 3px solid var(--color-turf);
+    outline-offset: 3px;
+  }
+
+  /*
+   * Placeholders take their colour from the text they stand for, so they work on
+   * any background. They hold their space from the start but only become visible
+   * after 200 ms: on a fast connection nothing flashes.
+   */
+  .skel {
+    display: inline-block;
+    max-width: 100%;
+    height: 0.75em;
+    border-radius: 4px;
+    background: color-mix(in srgb, currentColor 15%, transparent);
+    vertical-align: baseline;
+    animation: skel-appear 200ms 200ms both;
+  }
+
+  @media (prefers-reduced-motion: no-preference) {
+    .skel {
+      animation:
+        skel-appear 200ms 200ms both,
+        skel-pulse 1.6s 400ms ease-in-out infinite;
+    }
+  }
+
+  @media (forced-colors: active) {
+    .skel {
+      background: GrayText;
+      forced-color-adjust: none;
+    }
+  }
+
+  @keyframes skel-appear {
+    from {
+      opacity: 0;
+    }
+  }
+
+  @keyframes skel-pulse {
+    50% {
+      opacity: 0.45;
+    }
+  }
+
+  .badge {
+    position: absolute;
+    top: -6px;
+    left: calc(100% - 10px);
+    min-width: 18px;
+    padding: 0 5px;
+    border-radius: 99px;
+    background: #b3261e;
+    color: #fff;
+    font-size: 0.6875rem;
+    font-weight: 700;
+    line-height: 18px;
+    text-align: center;
+  }
+
+  /* Content that is about to be replaced: still there, but clearly not current. */
+  .stale {
+    opacity: 0.4;
+    transition: opacity 150ms 200ms;
+  }
+
+  /* One option out of a few, shown as a card with a hidden radio button inside. */
+  .choice {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    justify-content: center;
+    min-height: 48px;
+    padding: 10px 12px;
+    border: 2px solid var(--color-line);
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+  }
+
+  .choice:hover {
+    border-color: var(--color-turf);
+  }
+
+  .choice:has(:checked) {
+    border-color: var(--color-court-deep);
+    background: var(--color-court-deep);
+    color: #fff;
+  }
+
+  .choice:has(:focus-visible) {
+    outline: 3px solid var(--color-turf);
+    outline-offset: 2px;
+  }
+
+  .v-card-title {
+    color: var(--color-court-deep);
+    font-stretch: 112%;
+    font-weight: 750;
+  }
+
+  .select,
+  .number-input {
+    height: 44px;
+    padding: 0 10px;
+    border: 1px solid #8ba396;
+    border-radius: 8px;
+    background: #fff;
+    color: inherit;
+    font: inherit;
+    font-variant-numeric: tabular-nums;
+  }
+
+  .select {
+    max-width: 100%;
+    cursor: pointer;
+  }
+
+  .select:focus-visible,
+  .number-input:focus-visible {
+    outline: 3px solid var(--color-turf);
+    outline-offset: 1px;
+  }
+
+  .select[aria-invalid],
+  .number-input[aria-invalid] {
+    border: 2px solid rgb(var(--v-theme-error));
+  }
+
+  .row-error {
+    flex-basis: 100%;
+    color: rgb(var(--v-theme-error));
+    font-size: 0.875rem;
+  }
+
+  .visually-hidden {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+    white-space: nowrap;
+  }
+}

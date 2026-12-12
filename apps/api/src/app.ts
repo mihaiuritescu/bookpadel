@@ -1,0 +1,189 @@
+import { mkdir } from 'node:fs/promises';
+import fastifyCookie from '@fastify/cookie';
+import fastifyHelmet from '@fastify/helmet';
+import fastifyMultipart from '@fastify/multipart';
+import fastifyRateLimit from '@fastify/rate-limit';
+import fastifyStatic from '@fastify/static';
+import { IMAGE_MAX_BYTES, type ApiErrorBody, type ErrorCode } from '@bookpadel/shared';
+import { sql } from 'drizzle-orm';
+import Fastify, { type FastifyError, type FastifyServerOptions } from 'fastify';
+import {
+  hasZodFastifySchemaValidationErrors,
+  serializerCompiler,
+  validatorCompiler,
+} from 'fastify-type-provider-zod';
+import type { Redis } from 'ioredis';
+import type { Config } from './config.ts';
+import type { Db } from './db/client.ts';
+import { AppError, forbidden } from './errors.ts';
+import { ImageStore } from './lib/images.ts';
+import { BackgroundTasks } from './lib/background.ts';
+import { Realtime } from './lib/realtime.ts';
+import type { Mailer } from './lib/mailer.ts';
+import { adminRoutes } from './modules/admin/routes.ts';
+import { authRoutes } from './modules/auth/routes.ts';
+import { AuthService } from './modules/auth/service.ts';
+import { bookingRoutes, calendarRoutes } from './modules/bookings/routes.ts';
+import { BookingService } from './modules/bookings/service.ts';
+import { ClubDirectory } from './modules/clubs/directory.ts';
+import { publicClubRoutes } from './modules/clubs/public-routes.ts';
+import { chatRoutes, inboxRoutes } from './modules/chat/routes.ts';
+import { ChatService } from './modules/chat/service.ts';
+import { clubRoutes } from './modules/clubs/routes.ts';
+import { ClubService } from './modules/clubs/service.ts';
+import { inviteLinkRoutes, matchRoutes } from './modules/matches/routes.ts';
+import { MatchService } from './modules/matches/service.ts';
+import { meRoutes } from './modules/me/routes.ts';
+import { NotificationService } from './modules/notifications/service.ts';
+import { clubPaymentRoutes, simulatedPaymentRoutes, stripeWebhookRoutes } from './modules/payments/routes.ts';
+import { PaymentService, type Providers } from './modules/payments/service.ts';
+import { SimulatedProvider } from './modules/payments/simulated.ts';
+import { StripeProvider } from './modules/payments/stripe.ts';
+import { socialRoutes } from './modules/social/routes.ts';
+import { SocialService } from './modules/social/service.ts';
+import { sessionPlugin } from './plugins/session.ts';
+
+export interface AppDeps {
+  config: Config;
+  db: Db;
+  redis: Redis;
+  mailer: Mailer;
+  logger?: FastifyServerOptions['logger'];
+}
+
+declare module 'fastify' {
+  interface FastifyInstance {
+    background: BackgroundTasks;
+    payments: PaymentService;
+    /** Lets tests break a payment on purpose. */
+    simulatedPayments: SimulatedProvider;
+  }
+}
+
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function isSameOrigin(origin: string, host: string): boolean {
+  return URL.canParse(origin) && new URL(origin).host === host;
+}
+
+function toErrorBody(error: FastifyError | AppError): { status: number; body: ApiErrorBody } {
+  const respond = (status: number, code: ErrorCode, fields?: Record<string, string>) => ({
+    status,
+    body: { error: { code, ...(fields && { fields }) } },
+  });
+  if (error instanceof AppError) return respond(error.statusCode, error.code, error.fields);
+  if (hasZodFastifySchemaValidationErrors(error)) {
+    const fields: Record<string, string> = {};
+    for (const issue of error.validation) {
+      // Keep the first problem per field; it is the most basic one.
+      fields[issue.instancePath.slice(1).replaceAll('/', '.')] ??= issue.message ?? 'invalid';
+    }
+    return respond(400, 'validation_failed', fields);
+  }
+  if (error.code === 'FST_REQ_FILE_TOO_LARGE') return respond(413, 'image_too_large');
+  const status = error.statusCode ?? 500;
+  if (status === 429) return respond(429, 'rate_limited');
+  if (status >= 400 && status < 500) return respond(status, 'validation_failed');
+  return respond(500, 'internal');
+}
+
+export async function buildApp({ config, db, redis, mailer, logger = true }: AppDeps) {
+  const app = Fastify({ logger, trustProxy: config.TRUSTED_PROXIES || false });
+  app.setValidatorCompiler(validatorCompiler);
+  app.setSerializerCompiler(serializerCompiler);
+
+  app.setErrorHandler((error: FastifyError | AppError, request, reply) => {
+    const { status, body } = toErrorBody(error);
+    if (status >= 500) request.log.error({ err: error }, 'Request failed');
+    return reply.code(status).send(body);
+  });
+  app.setNotFoundHandler((_request, reply) =>
+    reply.code(404).send({ error: { code: 'not_found' } } satisfies ApiErrorBody),
+  );
+
+  await app.register(fastifyHelmet);
+  await app.register(fastifyCookie);
+  await app.register(fastifyRateLimit, { redis, nameSpace: 'rate-limit:', max: 300, timeWindow: '1 minute' });
+  await app.register(fastifyMultipart, { limits: { fileSize: IMAGE_MAX_BYTES, files: 1, fields: 0 } });
+
+  // Browsers always send Origin with state-changing requests. Together with the
+  // SameSite cookie this blocks requests forged by other websites.
+  app.addHook('onRequest', async (request) => {
+    const { origin } = request.headers;
+    if (!SAFE_METHODS.has(request.method) && origin && !isSameOrigin(origin, request.host)) {
+      throw forbidden();
+    }
+  });
+
+  await mkdir(config.UPLOADS_DIR, { recursive: true });
+  await app.register(fastifyStatic, {
+    root: config.UPLOADS_DIR,
+    prefix: '/api/uploads/',
+    index: false,
+    // File names are random and never reused.
+    immutable: true,
+    maxAge: '365d',
+  });
+
+  await app.register(sessionPlugin, { db, redis, config });
+
+  app.get('/api/health', { logLevel: 'warn' }, async () => {
+    await Promise.all([db.execute(sql`select 1`), redis.ping()]);
+    return { status: 'ok' };
+  });
+
+  const background = new BackgroundTasks(app.log);
+  app.decorate('background', background);
+  app.addHook('onClose', () => background.idle());
+
+  const images = new ImageStore(config.UPLOADS_DIR);
+  const clubs = new ClubService(db, mailer, config, background);
+  const realtime = new Realtime();
+  realtime.attach(app);
+  const notifications = new NotificationService(db, realtime);
+  const chat = new ChatService(db, realtime);
+  const social = new SocialService(db, chat, notifications, realtime, background);
+  const simulated = new SimulatedProvider(redis, config.APP_URL);
+  const stripe = config.STRIPE_SECRET_KEY
+    ? new StripeProvider(config.STRIPE_SECRET_KEY, config.APP_URL, config.STRIPE_API_URL)
+    : null;
+  // Pretend payments must never be offered to real people.
+  const canSimulate = !stripe && config.NODE_ENV !== 'production';
+  const providers: Providers = {
+    current: stripe ?? (canSimulate ? simulated : null),
+    mode: stripe ? 'stripe' : canSimulate ? 'simulated' : 'off',
+    of: (account) => (account.startsWith('sim_') ? simulated : stripe),
+  };
+  const payments = new PaymentService(
+    db, providers, mailer, config, background, realtime, notifications, app.log,
+  );
+  app.decorate('payments', payments);
+  app.decorate('simulatedPayments', simulated);
+  const matches = new MatchService(db, mailer, config, background, realtime, notifications, chat, payments);
+  const bookings = new BookingService(db, mailer, config, background, matches, payments);
+  const auth = new AuthService(db, mailer, config);
+  await app.register(authRoutes, { prefix: '/api/auth', db, auth, background, realtime });
+  await app.register(meRoutes, { prefix: '/api/me', db, images });
+  await app.register(clubRoutes, { prefix: '/api/club', clubs, images });
+  await app.register(publicClubRoutes, { prefix: '/api/clubs', directory: new ClubDirectory(db, payments) });
+  await app.register(bookingRoutes, { prefix: '/api/bookings', bookings, matches, payments });
+  await app.register(calendarRoutes, { prefix: '/api/club', bookings });
+  await app.register(adminRoutes, { prefix: '/api/admin', clubs, social });
+  await app.register(matchRoutes, { prefix: '/api/matches', matches });
+  await app.register(inviteLinkRoutes, { prefix: '/api/invite-links', matches });
+  await app.register(socialRoutes, { prefix: '/api/players', social });
+  await app.register(chatRoutes, { prefix: '/api/conversations', chat });
+  await app.register(inboxRoutes, { prefix: '/api/inbox', db, chat, notifications, payments });
+  await app.register(clubPaymentRoutes, { prefix: '/api/club/payments', payments });
+  if (canSimulate) await app.register(simulatedPaymentRoutes, { prefix: '/api/simulated-payments', simulated });
+  if (stripe && config.STRIPE_WEBHOOK_SECRET) {
+    await app.register(stripeWebhookRoutes, {
+      prefix: '/api/stripe',
+      stripe,
+      payments,
+      secret: config.STRIPE_WEBHOOK_SECRET,
+    });
+  }
+
+  return app;
+}

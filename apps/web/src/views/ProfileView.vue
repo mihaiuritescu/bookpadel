@@ -1,0 +1,160 @@
+<script setup lang="ts">
+import { changePasswordSchema, updateMeSchema, type PreferredSide } from '@bookpadel/shared';
+import { ref } from 'vue';
+import { useI18n } from 'vue-i18n';
+import { accountApi } from '@/api/account.ts';
+import AvatarUpload from '@/components/AvatarUpload.vue';
+import LevelPicker from '@/components/LevelPicker.vue';
+import PasswordField from '@/components/PasswordField.vue';
+import SidePicker from '@/components/SidePicker.vue';
+import { useAction } from '@/composables/useAction.ts';
+import { useForm } from '@/composables/useForm.ts';
+import { useSessionStore } from '@/stores/session.ts';
+import { useToastStore } from '@/stores/toast.ts';
+
+const session = useSessionStore();
+const toast = useToastStore();
+const { t } = useI18n();
+// The router only opens this page for logged-in people.
+const user = session.user!;
+
+const details = useForm(
+  updateMeSchema.pick({ firstName: true, lastName: true }).required(),
+  { firstName: user.firstName, lastName: user.lastName },
+  async (input) => {
+    await session.update(input);
+    toast.show(t('profile.saved'));
+  },
+);
+
+const game = useForm(
+  updateMeSchema.pick({ level: true, preferredSide: true }).required(),
+  {
+    level: (user.player?.level ?? null) as number | null,
+    preferredSide: (user.player?.preferredSide ?? null) as PreferredSide | null,
+  },
+  async (input) => {
+    await session.update(input);
+    toast.show(t('profile.saved'));
+  },
+);
+
+const privacy = useAction();
+const isSearchable = ref(user.player?.isSearchable ?? true);
+/** The switch moves at once, and back if it could not be saved. */
+async function saveSearchable() {
+  const wanted = isSearchable.value;
+  if (!(await privacy.run(() => session.update({ isSearchable: wanted }), t('profile.saved')))) isSearchable.value = !wanted;
+}
+
+const password = useForm(
+  changePasswordSchema,
+  { currentPassword: '', newPassword: '' },
+  async (input) => {
+    await accountApi.changePassword(input);
+    password.reset();
+    toast.show(t('profile.passwordChanged'));
+  },
+);
+</script>
+
+<template>
+  <div v-if="session.user" class="mx-auto w-full max-w-4xl px-4 py-10 sm:px-6 sm:py-14">
+    <h1>{{ $t('profile.title') }}</h1>
+
+    <section>
+      <h2>{{ $t('profile.details') }}</h2>
+      <form novalidate class="max-w-lg" @submit.prevent="details.onSubmit">
+        <AvatarUpload :user="session.user" class="mb-7" />
+        <v-alert v-if="details.formError.value" type="error" role="alert" class="mb-4">
+          {{ details.formError.value }}
+        </v-alert>
+        <div class="grid gap-3 sm:grid-cols-2">
+          <v-text-field
+            v-model="details.values.firstName"
+            :label="$t('fields.firstName')"
+            autocomplete="given-name"
+            :error-messages="details.errors.value.firstName"
+          />
+          <v-text-field
+            v-model="details.values.lastName"
+            :label="$t('fields.lastName')"
+            autocomplete="family-name"
+            :error-messages="details.errors.value.lastName"
+          />
+        </div>
+        <v-text-field
+          :model-value="session.user.email"
+          :label="$t('fields.email')"
+          readonly
+        />
+        <v-btn type="submit" color="primary" class="mt-5" :loading="details.pending.value">
+          {{ $t('profile.save') }}
+        </v-btn>
+      </form>
+    </section>
+
+    <section v-if="session.user.role === 'player'">
+      <h2>{{ $t('profile.game') }}</h2>
+      <form novalidate class="max-w-lg" @submit.prevent="game.onSubmit">
+        <v-alert v-if="game.formError.value" type="error" role="alert" class="mb-4">{{ game.formError.value }}</v-alert>
+        <LevelPicker v-model="game.values.level" :error="game.errors.value.level" />
+        <SidePicker v-model="game.values.preferredSide" class="mt-6" :error="game.errors.value.preferredSide" />
+        <v-btn type="submit" color="primary" class="mt-6" :loading="game.pending.value">{{ $t('profile.save') }}</v-btn>
+      </form>
+    </section>
+
+    <section v-if="session.user.player">
+      <h2>{{ $t('profile.privacy') }}</h2>
+      <v-switch
+        v-model="isSearchable"
+        :label="$t('profile.searchable')"
+        :hint="$t('profile.searchableHint')"
+        :readonly="privacy.pending.value"
+        persistent-hint
+        color="primary"
+        class="max-w-lg"
+        @update:model-value="saveSearchable"
+      />
+    </section>
+
+    <section>
+      <h2>{{ $t('profile.security') }}</h2>
+      <form novalidate class="flex max-w-lg flex-col gap-3" @submit.prevent="password.onSubmit">
+        <v-alert v-if="password.formError.value" type="error" role="alert">{{ password.formError.value }}</v-alert>
+        <input type="text" hidden autocomplete="username" :value="session.user.email" />
+        <PasswordField
+          v-model="password.values.currentPassword"
+          :label="$t('fields.currentPassword')"
+          :error="password.errors.value.currentPassword"
+        />
+        <PasswordField
+          v-model="password.values.newPassword"
+          :label="$t('fields.newPassword')"
+          :error="password.errors.value.newPassword"
+          is-new
+        />
+        <div class="mt-2">
+          <v-btn type="submit" color="primary" :loading="password.pending.value">
+            {{ $t('profile.changePassword') }}
+          </v-btn>
+        </div>
+      </form>
+    </section>
+  </div>
+</template>
+
+<style scoped>
+section {
+  display: grid;
+  gap: 20px;
+  margin-top: 32px;
+  padding-top: 32px;
+  border-top: 1px solid var(--color-line);
+}
+@media (min-width: 800px) {
+  section {
+    grid-template-columns: 1fr 2fr;
+  }
+}
+</style>

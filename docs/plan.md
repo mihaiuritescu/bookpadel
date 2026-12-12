@@ -1,0 +1,71 @@
+# Plan and decisions
+
+## Decisions
+
+- Launch in Romania, prices in RON, interface in Romanian and English.
+- Booking is always free. Clubs absorb Stripe's card fee; the platform takes nothing.
+- Each club connects its own Stripe account and is paid directly (Connect, direct charges, Stripe bills the club).
+- Split payment: the organiser pays their share and saves their card. Unpaid shares are charged to it at the free-cancellation deadline, or at match start for bookings made later than that.
+- Each club sets its free-cancellation deadline, 24 h by default. No refund after it.
+- Player level is chosen by the player, from 1 to 7 in steps of 0.5.
+- Clubs register themselves and appear after an admin approves them.
+- One club per club account for now.
+- A court's own price wins over the general price; where it has none, the general price applies. Prices are whole lei per hour for the whole court. Time without a price cannot be booked.
+- Each club sets how far ahead players can book, 14 days by default. A player can have 10 upcoming bookings.
+- The price and the free-cancellation deadline are frozen when a booking is made. A booking is refused if the price changed since the player saw it.
+- Clubs can write in their own calendar outside opening hours and on closed days. Closing a day does not cancel bookings already made on it.
+- Times when the clocks change cannot be booked, because the length of the booking would be ambiguous.
+- An invitation does not hold a spot: spots go to whoever accepts first. At most 10 unanswered invitations per match.
+- Only the organiser invites, removes and cancels. Others can leave. Someone who was removed can only come back by invitation.
+- Open matches: the organiser picks the level range and whether people join directly (default) or ask first. Invitations and links ignore the level.
+- Friends and people who joined the same match can message freely. A stranger can send one message, which opens the chat when it is answered. The sender is not told about a refusal.
+- Players are found by name, with photo, level and side, never by email. They can hide from search; friends still find them.
+- Blocking works both ways and is silent. A report includes the last 20 messages between the two people.
+- A match's chat room follows its player list: leaving or being removed closes it at once.
+- Every browser has one live connection that only receives. Everything people do goes through the normal API, with its checks and limits.
+- Clubs always accept at least one of: online, at the club. Clubs without online payment keep working as before.
+- Online bookings keep the court for 10 minutes. Starting another booking gives up the one before.
+- Split: the price is divided by the spots of the court (4 or 2), free or not. The organiser pays their part first and covers whatever is unpaid at the deadline, also for guests and empty spots. They can pay the rest earlier.
+- Until the deadline, whoever leaves gets their part back. Afterwards nothing is returned, and a player who paid cannot be removed.
+- Cancelling after the deadline returns nothing and collects the rest. If the club cancels, everyone gets everything back.
+- If the organiser's card is refused, the booking stays, the club sees what is missing, and the organiser cannot book again until it is paid.
+- A day before the deadline, whoever has not paid gets one reminder.
+- Anything paid twice or too late is returned automatically. Stripe's fee for a returned payment is lost for the club.
+- Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
+- Anyone can search clubs and see free times; booking needs a player account.
+- Approved clubs can change anything without a new approval.
+- Login with email and password. Google later.
+- Registration sends an email and the account is created when its link is used, where the password is chosen. No form reveals whether an address has an account, so every account has a proven address.
+- Double booking is prevented by the database: one row per court and 30-minute block, with a unique key.
+- Times are stored in UTC, money as whole bani.
+
+## Phases
+
+1. **Foundation: done.** Docker, accounts, confirmed addresses, password reset, player profile, two languages.
+2. **Clubs: done.** Club profile, photos, courts, opening hours, closures, prices, durations, free-cancellation deadline, approval by an admin.
+3. **Booking: done.** Club search, free slots, reservation, cancelling, club calendar, manual bookings and blocks, emails. Bookings are confirmed at once and paid at the club until phase 4.
+4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Built for Stripe and checked against Stripe's mock server, but not yet tried with a real Stripe test account.
+5. **Social: done.** Invitations, guests, invite links, friends, open matches, messages, match rooms, notifications, block and report, suspending players. Built before phase 4, so payments can be split between real players.
+6. **Finish.** favourite clubs, add to calendar, full browser tests, mobile polish.
+
+## Later
+
+Waitlist, match results and statistics, recurring bookings, club reviews, tournaments and lessons.
+
+## Before going public
+
+- Set `TRUSTED_PROXIES` to the load balancer's addresses, and make sure the API can only be reached through it. Rate limits depend on this.
+- With more than one API server, add the Redis adapter for Socket.IO and sticky sessions, or live messages only reach people on the same server.
+- Serve the web app with the headers from `apps/web/security-headers.ts`. Payments happen on Stripe's own pages, so no Stripe address is needed there.
+- Try all payment flows with a Stripe test account, then set live keys and a webhook for connected accounts.
+- Have a lawyer check the terms for saved cards and cancellations.
+- Independent security test before real payments.
+- Terms and privacy pages, account deletion and data export (GDPR), a real email provider, production images and hosting.
+
+## Loading states
+
+- First load: a skeleton with the size and shape of the real content (`Skel` inside the same markup, wrapped in `LoadState`). It holds its space at once and becomes visible after 200 ms, so fast loads do not flash.
+- Changing a choice on a visible page: what is known stays (`useKeyedLoad` also keeps what was loaded before); what is outdated stays in place, dimmed (`.stale`) and not clickable.
+- What may or may not exist, such as photos, goes below what people use.
+- Buttons show their own progress. Changing pages shows a thin bar at the top.
+- `e2e/loading.spec.ts` slows the API down and fails when something moves. New pages belong in it.

@@ -1,0 +1,44 @@
+import { z } from 'zod';
+
+const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
+
+const optional = z
+  .string()
+  .optional()
+  .transform((value) => value || undefined);
+
+const envSchema = z.object({
+  NODE_ENV: z.enum(['development', 'test', 'production']).default('development'),
+  HOST: z.string().default('0.0.0.0'),
+  PORT: z.coerce.number().int().default(3000),
+  /** Public address of the web app, used for links in emails. */
+  APP_URL: z.url().transform((url) => url.replace(/\/$/, '')),
+  /**
+   * Addresses of the proxies in front of the API, comma-separated IPs or CIDRs.
+   * Only they may say who the client is. Left empty behind a proxy, everyone
+   * shares one rate limit; set too wide, people can fake their IP to avoid it.
+   */
+  TRUSTED_PROXIES: z.string().default(''),
+  DATABASE_URL: z.string().min(1),
+  REDIS_URL: z.string().min(1),
+  SMTP_URL: z.string().min(1),
+  MAIL_FROM: z.string().default('BookPadel <no-reply@bookpadel.local>'),
+  UPLOADS_DIR: z.string().default('/data/uploads'),
+  COOKIE_SECURE: flag.default(true),
+  SEED_DEMO: flag.default(false),
+  /** Without it, payments are simulated in development and not offered in production. */
+  STRIPE_SECRET_KEY: optional,
+  STRIPE_WEBHOOK_SECRET: optional,
+  /** For tests against a stand-in for Stripe, such as http://stripe-mock:12111. */
+  STRIPE_API_URL: optional,
+});
+
+export type Config = z.infer<typeof envSchema>;
+
+export function loadConfig(env: NodeJS.ProcessEnv = process.env): Config {
+  const result = envSchema.safeParse(env);
+  if (!result.success) {
+    throw new Error(`Invalid environment configuration:\n${z.prettifyError(result.error)}`);
+  }
+  return result.data;
+}

@@ -1,0 +1,50 @@
+/**
+ * The API never returns text meant for people. It returns these codes and the
+ * web app translates them, so every message exists in both languages.
+ */
+export const ERROR_CODES = [
+  'validation_failed',
+  'unauthenticated',
+  'forbidden',
+  'not_found',
+  'rate_limited',
+  'internal',
+  'invalid_credentials',
+  'account_suspended',
+  'token_invalid',
+  'wrong_password',
+  'image_invalid',
+  'image_too_large',
+  'club_exists',
+  'club_incomplete',
+  'court_name_taken',
+  'limit_reached',
+  'court_has_bookings',
+  'slot_taken',
+  'slot_unavailable',
+  'price_changed',
+  'booking_limit',
+  'booking_started',
+  'payment_unavailable',
+  'payment_failed',
+  'payment_overdue',
+  'nothing_due',
+  'player_paid',
+  'match_full',
+  'match_over',
+  'already_in_match',
+  'too_many_invites',
+  'level_required',
+  'level_mismatch',
+  'cannot_contact',
+  'request_pending',
+] as const;
+export type ErrorCode = (typeof ERROR_CODES)[number];
+
+export interface ApiErrorBody {
+  error: {
+    code: ErrorCode;
+    /** Field name -> field error code, only for `validation_failed`. */
+    fields?: Record<string, string>;
+  };
+}

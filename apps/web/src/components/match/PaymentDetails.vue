@@ -1,0 +1,58 @@
+<script setup lang="ts">
+import type { Match } from '@bookpadel/shared';
+import { useI18n } from 'vue-i18n';
+import { bookingApi } from '@/api/bookings.ts';
+import { useAction } from '@/composables/useAction.ts';
+import { useFormat } from '@/composables/useFormat.ts';
+
+const props = defineProps<{ match: Match }>();
+const { t } = useI18n();
+const { price, moment } = useFormat();
+const { pending, run } = useAction();
+
+const payRest = () => run(async () => location.assign(await bookingApi.pay(props.match.id, 'rest')), t('pay.checking'));
+const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
+</script>
+
+<template>
+  <div>
+    <template v-if="match.status === 'pending' || match.status === 'expired'">{{ price(match.price ?? 0) }}</template>
+    <template v-else-if="match.payment.mode === 'club'">
+      {{ price(match.price ?? 0) }}, {{ $t('pay.atClub') }}<br />
+      <span class="text-muted">{{ $t('match.perPlayer', { price: price((match.price ?? 0) / match.capacity) }) }}</span>
+    </template>
+    <template v-else-if="match.payment.mode === 'full'">{{ price(match.price ?? 0) }}, {{ $t('pay.paidFull') }}</template>
+    <template v-else-if="match.myStatus !== 'joined'">
+      {{ price(match.price ?? 0) }}<br />
+      <span class="text-muted">{{ $t('pay.split') }}: {{ price(Math.floor((match.price ?? 0) / match.capacity)) }}</span>
+    </template>
+    <template v-else-if="match.status === 'confirmed'">
+      {{ $t('pay.progress', { paid: price(match.payment.paid), total: price(match.price ?? 0) }) }}
+      <div class="bar" aria-hidden="true"><span :style="{ width: `${(match.payment.paid / (match.price || 1)) * 100}%` }" /></div>
+      <p v-if="match.payment.outstanding === 0" class="text-muted">{{ $t('pay.settled') }}</p>
+      <p v-else-if="match.payment.state === 'open'" class="text-muted">
+        {{ match.isOrganiser ? $t('pay.restFromCard', { rest: price(match.payment.outstanding), due: due() }) : $t('pay.until', { due: due() }) }}
+      </p>
+      <v-btn v-if="match.payment.state === 'open' && match.payment.rest > 0" variant="outlined" color="primary" class="mt-3" :loading="pending" @click="payRest">
+        {{ $t('pay.payRest') }} · {{ price(match.payment.rest) }}
+      </v-btn>
+    </template>
+    <template v-else>{{ price(match.price ?? 0) }}</template>
+    <p v-if="match.payment.refunded > 0 && match.status === 'cancelled'" class="text-muted">{{ $t('pay.refunded', { amount: price(match.payment.refunded) }) }}</p>
+  </div>
+</template>
+
+<style scoped>
+.bar {
+  overflow: hidden;
+  height: 8px;
+  margin-block: 8px;
+  border-radius: 4px;
+  background: var(--color-line);
+}
+.bar span {
+  display: block;
+  height: 100%;
+  background: var(--color-turf);
+}
+</style>

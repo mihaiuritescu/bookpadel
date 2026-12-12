@@ -1,0 +1,345 @@
+import type { Locale, PaymentMode } from '@bookpadel/shared';
+import { renderMail } from './email-templates.ts';
+
+export interface BookingMailData {
+  club: string;
+  address: string;
+  court: string;
+  player: string;
+  startsAt: Date;
+  endsAt: Date;
+  timezone: string;
+  /** In bani. */
+  price: number | null;
+  freeCancelUntil: Date | null;
+  reason?: string | null;
+  paymentMode: PaymentMode;
+  /** For cancelled bookings: what was paid online comes back. */
+  isRefunded: boolean;
+}
+
+const languageTag: Record<Locale, string> = { ro: 'ro-RO', en: 'en-GB' };
+
+function texts(locale: Locale, data: BookingMailData) {
+  const format = (moment: Date, options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat(languageTag[locale], { timeZone: data.timezone, ...options }).format(moment);
+  const day = (moment: Date) => format(moment, { weekday: 'long', day: 'numeric', month: 'long' });
+  const time = (moment: Date) => format(moment, { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' });
+  return {
+    when: `${day(data.startsAt)}, ${time(data.startsAt)}–${time(data.endsAt)}`,
+    price:
+      data.price === null ? '' : `${new Intl.NumberFormat(languageTag[locale]).format(data.price / 100)} lei`,
+    cancelUntil: data.freeCancelUntil ? `${day(data.freeCancelUntil)}, ${time(data.freeCancelUntil)}` : '',
+  };
+}
+
+const labels = {
+  ro: { club: 'Club', court: 'Teren', when: 'Când', payment: 'Plată', price: 'Preț', priceWhole: 'Preț teren', player: 'Jucător', cancel: 'Anulare gratuită până', reason: 'Motiv' },
+  en: { club: 'Club', court: 'Court', when: 'When', payment: 'Payment', price: 'Price', priceWhole: 'Court price', player: 'Player', cancel: 'Free cancellation until', reason: 'Reason' },
+};
+
+type Rows = [string, string][];
+
+const paymentText: Record<Locale, Record<PaymentMode, string>> = {
+  ro: { club: 'La club', full: 'Plătit online', split: 'Online, împărțit între jucători' },
+  en: { club: 'At the club', full: 'Paid online', split: 'Online, split between the players' },
+};
+
+/** What happens to the money when a booking is cancelled. Empty when none was paid online. */
+function refundText(locale: Locale, data: BookingMailData): string {
+  if (data.paymentMode === 'club') return '';
+  if (data.isRefunded) {
+    return locale === 'ro'
+      ? ' Ce ai plătit online se întoarce pe card, de obicei în 5–10 zile lucrătoare.'
+      : ' What you paid online goes back to your card, usually within 5–10 working days.';
+  }
+  return locale === 'ro'
+    ? ' Termenul de anulare gratuită trecuse, așa că plățile nu se returnează.'
+    : ' The free cancellation deadline had passed, so payments are not returned.';
+}
+
+export function bookingConfirmedMail(locale: Locale, name: string, data: BookingMailData, link: string) {
+  const { when, price, cancelUntil } = texts(locale, data);
+  const label = labels[locale];
+  const details: Rows = [
+    [label.when, when],
+    [label.club, `${data.club}, ${data.address}`],
+    [label.court, data.court],
+    [label.price, price],
+    [label.payment, paymentText[locale][data.paymentMode]],
+    [label.cancel, cancelUntil],
+  ];
+  return renderMail(
+    locale,
+    locale === 'ro'
+      ? {
+          subject: `Rezervare confirmată: ${when}`,
+          greeting: `Salut, ${name}!`,
+          body: 'Terenul este rezervat.',
+          details,
+          button: 'Vezi rezervarea',
+          footer: 'Dacă nu mai poți ajunge, anulează din timp, ca terenul să fie liber pentru alții.',
+        }
+      : {
+          subject: `Booking confirmed: ${when}`,
+          greeting: `Hi ${name},`,
+          body: 'The court is booked.',
+          details,
+          button: 'View booking',
+          footer: 'If you cannot make it, cancel early so that others can use the court.',
+        },
+    link,
+  );
+}
+
+export function bookingCancelledByClubMail(locale: Locale, name: string, data: BookingMailData, link: string) {
+  const { when } = texts(locale, data);
+  const label = labels[locale];
+  const details: Rows = [
+    [label.when, when],
+    [label.club, data.club],
+    [label.court, data.court],
+    ...(data.reason ? ([[label.reason, data.reason]] as Rows) : []),
+  ];
+  return renderMail(
+    locale,
+    locale === 'ro'
+      ? {
+          subject: `Rezervare anulată de club: ${when}`,
+          greeting: `Salut, ${name}!`,
+          body: `Din păcate, ${data.club} a anulat rezervarea.${refundText(locale, data)}`,
+          details,
+          button: 'Vezi rezervarea',
+          footer: 'Pentru detalii, vorbește direct cu clubul.',
+        }
+      : {
+          subject: `Booking cancelled by the club: ${when}`,
+          greeting: `Hi ${name},`,
+          body: `Unfortunately ${data.club} cancelled the booking.${refundText(locale, data)}`,
+          details,
+          button: 'View booking',
+          footer: 'For details, talk to the club directly.',
+        },
+    link,
+  );
+}
+
+export function clubBookingMail(
+  locale: Locale,
+  event: 'created' | 'cancelled',
+  name: string,
+  data: BookingMailData,
+  link: string,
+) {
+  const { when, price } = texts(locale, data);
+  const label = labels[locale];
+  const details: Rows = [
+    [label.when, when],
+    [label.court, data.court],
+    [label.player, data.player],
+    [label.price, price],
+    [label.payment, paymentText[locale][data.paymentMode]],
+  ];
+  const copy = {
+    ro: {
+      created: { subject: `Rezervare nouă: ${data.court}, ${when}`, body: 'Ai o rezervare nouă.' },
+      cancelled: { subject: `Rezervare anulată: ${data.court}, ${when}`, body: 'Un jucător a anulat rezervarea. Terenul este din nou liber.' },
+      greeting: `Salut, ${name}!`,
+      button: 'Deschide calendarul',
+      footer: `Primești acest mesaj pentru că administrezi ${data.club}.`,
+    },
+    en: {
+      created: { subject: `New booking: ${data.court}, ${when}`, body: 'You have a new booking.' },
+      cancelled: { subject: `Booking cancelled: ${data.court}, ${when}`, body: 'A player cancelled their booking. The court is free again.' },
+      greeting: `Hi ${name},`,
+      button: 'Open calendar',
+      footer: `You get this message because you manage ${data.club}.`,
+    },
+  }[locale];
+  const { greeting, button, footer } = copy;
+  return renderMail(locale, { ...copy[event], greeting, details, button, footer }, link);
+}
+
+export function matchInviteMail(locale: Locale, name: string, data: BookingMailData, link: string) {
+  const { when, price } = texts(locale, data);
+  const label = labels[locale];
+  const details: Rows = [
+    [label.when, when],
+    [label.club, `${data.club}, ${data.address}`],
+    [label.court, data.court],
+    [label.priceWhole, price],
+  ];
+  return renderMail(
+    locale,
+    locale === 'ro'
+      ? {
+          subject: `${data.player} te invită la padel: ${when}`,
+          greeting: `Salut, ${name}!`,
+          body: `${data.player} te invită la un meci.`,
+          details,
+          button: 'Răspunde la invitație',
+          footer: 'Locurile se ocupă în ordinea răspunsurilor.',
+        }
+      : {
+          subject: `${data.player} invites you to play padel: ${when}`,
+          greeting: `Hi ${name},`,
+          body: `${data.player} invites you to a match.`,
+          details,
+          button: 'Answer the invitation',
+          footer: 'Spots go to whoever accepts first.',
+        },
+    link,
+  );
+}
+
+export function matchAcceptedMail(locale: Locale, name: string, data: BookingMailData, link: string) {
+  const { when } = texts(locale, data);
+  const label = labels[locale];
+  const details: Rows = [
+    [label.when, when],
+    [label.club, `${data.club}, ${data.address}`],
+    [label.court, data.court],
+  ];
+  return renderMail(
+    locale,
+    locale === 'ro'
+      ? {
+          subject: `Ai fost acceptat la meci: ${when}`,
+          greeting: `Salut, ${name}!`,
+          body: `${data.player} ți-a acceptat cererea. Joci!`,
+          details,
+          button: 'Vezi meciul',
+          footer: 'Dacă nu mai poți ajunge, ieși din meci din timp, ca altcineva să îți ia locul.',
+        }
+      : {
+          subject: `You are in: ${when}`,
+          greeting: `Hi ${name},`,
+          body: `${data.player} accepted your request. You are playing!`,
+          details,
+          button: 'View match',
+          footer: 'If you cannot make it, leave the match early so someone else can take your spot.',
+        },
+    link,
+  );
+}
+
+export function matchCancelledMail(locale: Locale, name: string, data: BookingMailData, link: string) {
+  const { when } = texts(locale, data);
+  const label = labels[locale];
+  const details: Rows = [
+    [label.when, when],
+    [label.club, data.club],
+    [label.court, data.court],
+  ];
+  return renderMail(
+    locale,
+    locale === 'ro'
+      ? {
+          subject: `Meci anulat: ${when}`,
+          greeting: `Salut, ${name}!`,
+          body: `${data.player} a anulat meciul.${refundText(locale, data)}`,
+          details,
+          button: 'Vezi detaliile',
+          footer: 'Poți găsi alt meci în aplicație.',
+        }
+      : {
+          subject: `Match cancelled: ${when}`,
+          greeting: `Hi ${name},`,
+          body: `${data.player} cancelled the match.${refundText(locale, data)}`,
+          details,
+          button: 'View details',
+          footer: 'You can find another match in the app.',
+        },
+    link,
+  );
+}
+
+interface PaymentMailData extends BookingMailData {
+  /** In bani. */
+  amount: number;
+  dueAt: Date | null;
+  isOrganiser: boolean;
+}
+
+function paymentMail(
+  locale: Locale,
+  name: string,
+  data: PaymentMailData,
+  link: string,
+  copy: Record<Locale, (amount: string, due: string) => { subject: string; body: string; button: string; footer: string }>,
+) {
+  const { when } = texts(locale, data);
+  // Reuses the booking's formatting for the other amount and moment.
+  const { price: amount, cancelUntil: due } = texts(locale, { ...data, price: data.amount, freeCancelUntil: data.dueAt });
+  const label = labels[locale];
+  const details: Rows = [
+    [label.when, when],
+    [label.club, data.club],
+  ];
+  const greeting = locale === 'ro' ? `Salut, ${name}!` : `Hi ${name},`;
+  return renderMail(locale, { greeting, details, ...copy[locale](amount, due) }, link);
+}
+
+export const paymentChargedMail = (locale: Locale, name: string, data: PaymentMailData, link: string) =>
+  paymentMail(locale, name, data, link, {
+    ro: (amount) => ({
+      subject: `Am luat ${amount} de pe card pentru meciul tău`,
+      body: `Nu toți jucătorii și-au plătit partea până la termen, așa că am luat restul de ${amount} de pe cardul cu care ai rezervat.`,
+      button: 'Vezi meciul',
+      footer: 'Terenul este plătit integral. Ceilalți îți pot da partea lor direct.',
+    }),
+    en: (amount) => ({
+      subject: `We charged ${amount} to your card for your match`,
+      body: `Not every player paid their part in time, so we charged the remaining ${amount} to the card you booked with.`,
+      button: 'View match',
+      footer: 'The court is fully paid. The others can settle their part with you directly.',
+    }),
+  });
+
+export const paymentFailedMail = (locale: Locale, name: string, data: PaymentMailData, link: string) =>
+  paymentMail(locale, name, data, link, {
+    ro: (amount) => ({
+      subject: `Mai ai de plătit ${amount} pentru teren`,
+      body: `Am încercat să luăm restul de ${amount} de pe cardul tău, dar banca a refuzat plata. Plătește suma din pagina meciului, cu același card sau cu altul.`,
+      button: `Plătește ${amount}`,
+      footer: 'Până plătești, nu poți face rezervări noi.',
+    }),
+    en: (amount) => ({
+      subject: `You still have ${amount} to pay for the court`,
+      body: `We tried to charge the remaining ${amount} to your card, but the bank refused. Pay it from the match page, with the same card or another one.`,
+      button: `Pay ${amount}`,
+      footer: 'You cannot make new bookings until this is paid.',
+    }),
+  });
+
+export const paymentReminderMail = (locale: Locale, name: string, data: PaymentMailData, link: string) =>
+  paymentMail(locale, name, data, link, {
+    ro: (amount, due) =>
+      data.isOrganiser
+        ? {
+            subject: `${amount} încă neplătiți pentru meciul tău`,
+            body: `Mai sunt de plătit ${amount}. Ce nu se plătește până ${due} se ia de pe cardul tău.`,
+            button: 'Vezi cine a plătit',
+            footer: 'Scrie-le în conversația meciului ca să le amintești.',
+          }
+        : {
+            subject: `Plătește partea ta de teren: ${amount}`,
+            body: `Poți plăti ${amount} în aplicație până ${due}. După aceea, partea ta se ia de pe cardul organizatorului.`,
+            button: `Plătește ${amount}`,
+            footer: 'Dacă nu mai poți ajunge, ieși din meci până la termen.',
+          },
+    en: (amount, due) =>
+      data.isOrganiser
+        ? {
+            subject: `${amount} still unpaid for your match`,
+            body: `${amount} is still missing. What is not paid by ${due} will be charged to your card.`,
+            button: 'See who paid',
+            footer: 'Write in the match chat to remind them.',
+          }
+        : {
+            subject: `Pay your part of the court: ${amount}`,
+            body: `You can pay ${amount} in the app until ${due}. After that your part is charged to the organiser.`,
+            button: `Pay ${amount}`,
+            footer: 'If you cannot make it, leave the match before then.',
+          },
+  });
