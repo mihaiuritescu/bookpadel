@@ -129,7 +129,8 @@ export class PaymentService {
     } catch (error) {
       this.log.error({ err: error, paymentId }, 'Could not open a payment page');
       await this.settle(paymentId, { status: 'expired' });
-      throw new AppError(502, 'payment_failed');
+      // No card was involved yet, so the message must not blame one.
+      throw new AppError(502, 'payment_provider_failed');
     }
   }
 
