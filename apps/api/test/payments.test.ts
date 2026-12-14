@@ -1,7 +1,7 @@
 import type { Match, SimulatedCard } from '@bookpadel/shared';
-import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
-import { bookings, bookingSlots, payments, refunds } from '../src/db/schema.ts';
+import { and, eq } from 'drizzle-orm';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { bookings, bookingSlots, payments, refunds, users } from '../src/db/schema.ts';
 import { SimulatedProvider } from '../src/modules/payments/simulated.ts';
 import { at, createClub } from './club-helpers.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
@@ -58,6 +58,11 @@ const setDue = (id: string, when: Date) =>
 async function tick() {
   await t.app.payments.tick();
   await idle();
+}
+/** As if the pause before the next attempt were over. */
+async function retryNow(id: string) {
+  await t.db.update(payments).set({ nextAttemptAt: ago(1) }).where(and(eq(payments.bookingId, id), eq(payments.kind, 'auto')));
+  await tick();
 }
 /** Every bani that moved, for a booking. */
 async function money(id: string) {
@@ -339,12 +344,78 @@ describe('when the organiser’s card is refused later', () => {
       asked.push(charge.paymentId);
       return real.call(simulated, charge);
     };
+    // Not at once, but after a pause.
     await tick();
+    expect(asked).toHaveLength(1);
+    await retryNow(booking.id);
     simulated.chargeSavedCard = real;
     expect(asked).toHaveLength(2);
     // The same id both times: that is what makes Stripe answer instead of charging again.
     expect(new Set(asked).size).toBe(1);
     expect(await money(booking.id)).toMatchObject({ kept: 24_000, kinds: ['share:paid', 'auto:paid'] });
+  });
+});
+
+describe('when a saved card cannot be charged for another reason', () => {
+  const broken = () => vi.spyOn(t.simulated, 'chargeSavedCard').mockRejectedValue(new Error('No permission'));
+  afterEach(() => vi.restoreAllMocks());
+  const alerts = (admin: Player, id: string) =>
+    t.mails.filter((mail) => mail.to === admin.email && mail.subject.startsWith('Nu putem lua') && mail.text.includes(id));
+  async function dueBooking() {
+    const club = await onlineClub();
+    const [ana, admin] = [await newPlayer('Ana'), await newPlayer('Admin')];
+    await t.db.update(users).set({ role: 'admin' }).where(eq(users.id, admin.id));
+    const booking = await book(ana, club, 'split');
+    await setDue(booking.id, ago(1));
+    const charge = async () => (await t.db.select().from(payments).where(eq(payments.bookingId, booking.id))).find((p) => p.kind === 'auto')!;
+    return { club, ana, admin, booking, charge };
+  }
+
+  it('waits longer each time, tells the admins once and then asks the organiser', async () => {
+    const { ana, admin, booking, charge } = await dueBooking();
+    const asked = broken();
+    await tick();
+    const first = await charge();
+    expect(first).toMatchObject({ status: 'pending', attempts: 1 });
+    expect(first.nextAttemptAt!.getTime()).toBeGreaterThan(ahead(1).getTime());
+    for (let i = 2; i <= 4; i++) await retryNow(booking.id);
+    expect((await charge()).nextAttemptAt!.getTime()).toBeGreaterThan(ahead(15).getTime());
+    expect(alerts(admin, first.id)).toHaveLength(0);
+    await retryNow(booking.id);
+    expect(alerts(admin, first.id)).toHaveLength(1);
+    expect((await view(ana, booking.id)).payment.state).toBe('open');
+
+    for (let i = 6; i <= 13; i++) await retryNow(booking.id);
+    expect(asked).toHaveBeenCalledTimes(10);
+    expect(alerts(admin, first.id)).toHaveLength(1);
+    expect((await money(booking.id)).kinds).toEqual(['share:paid', 'auto:failed']);
+    expect((await view(ana, booking.id)).payment).toMatchObject({ state: 'overdue', rest: 18_000 });
+    expect(lastMail(ana)?.subject).toBe('Mai ai de plătit 180 lei pentru teren');
+    expect((await payNow(ana, booking.id, 'rest')).payment).toMatchObject({ state: 'settled', outstanding: 0 });
+  });
+
+  it('never asks again after a day, when Stripe would take it for a new charge', async () => {
+    const { ana, admin, booking, charge } = await dueBooking();
+    const asked = broken();
+    await tick();
+    await t.db.update(payments).set({ createdAt: ago(24 * 60) }).where(eq(payments.id, (await charge()).id));
+    await retryNow(booking.id);
+    expect(asked).toHaveBeenCalledTimes(1);
+    expect((await view(ana, booking.id)).payment.state).toBe('overdue');
+    expect(alerts(admin, (await charge()).id)).toHaveLength(1);
+  });
+
+  it('asks nobody for money when the club cancelled in the meantime', async () => {
+    const { club, ana, booking, charge } = await dueBooking();
+    broken();
+    await tick();
+    expect((await club.send('POST', `/api/club/calendar/${booking.id}/cancel`, { reason: 'Ploaie' })).statusCode).toBeLessThan(300);
+    await idle();
+    await t.db.update(payments).set({ createdAt: ago(24 * 60) }).where(eq(payments.id, (await charge()).id));
+    await retryNow(booking.id);
+    expect((await charge()).status).toBe('failed');
+    expect((await view(ana, booking.id)).payment).toMatchObject({ state: 'settled', outstanding: 0 });
+    expect((await ana.send('GET', '/api/inbox')).json().overdueBookingId).toBeNull();
   });
 });
 

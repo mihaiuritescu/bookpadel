@@ -12,14 +12,14 @@ import {
   type NotificationType,
   type PaymentKind,
 } from '@bookpadel/shared';
-import { and, asc, desc, eq, inArray, isNull, lt, lte, ne, or, gt } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNull, lt, lte, ne, notExists, or } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Config } from '../../config.ts';
 import { transactionWithRetry, type Db, type Transaction } from '../../db/client.ts';
 import { bookingPlayers, bookings, bookingSlots, clubs, courts, payments, refunds, users } from '../../db/schema.ts';
 import { AppError, notFound } from '../../errors.ts';
 import type { BackgroundTasks } from '../../lib/background.ts';
-import { paymentChargedMail, paymentFailedMail, paymentReminderMail } from '../../lib/booking-emails.ts';
+import { chargeStuckMail, paymentChargedMail, paymentFailedMail, paymentReminderMail } from '../../lib/booking-emails.ts';
 import type { Mailer } from '../../lib/mailer.ts';
 import type { Realtime } from '../../lib/realtime.ts';
 import type { UserRow } from '../../plugins/session.ts';
@@ -31,6 +31,8 @@ import { loadLedger, loadLedgers, type Ledger } from './ledger.ts';
 import type { CheckoutState, PaymentProvider } from './provider.ts';
 
 type PaymentRow = typeof payments.$inferSelect;
+/** A payment from a saved card. */
+type Charge = Pick<PaymentRow, 'id' | 'amount' | 'account' | 'attempts' | 'createdAt'>;
 type EntryRow = typeof bookingPlayers.$inferSelect;
 type ClubRow = typeof clubs.$inferSelect;
 
@@ -40,6 +42,15 @@ const HOUR_MS = 60 * MINUTE_MS;
 const FORGOTTEN_AFTER_MS = 35 * MINUTE_MS;
 const REMINDER_BEFORE_MS = 24 * HOUR_MS;
 const MAX_REFUND_ATTEMPTS = 12;
+/** Waiting 2, 4, 8… minutes in between, this takes about 17 hours. */
+const MAX_CHARGE_ATTEMPTS = 10;
+/** About half an hour after the first one. */
+const TELL_ADMINS_AFTER_ATTEMPTS = 5;
+/**
+ * Stripe recognises a repeated charge for 24 hours. Later it would be a new one, and if
+ * the first went through without us hearing about it, the card would be charged twice.
+ */
+const CHARGE_REPEATABLE_MS = 23 * HOUR_MS;
 const BATCH = 50;
 
 const outstandingOf = (booking: BookingRow, ledger: Ledger) => Math.max(0, (booking.price ?? 0) - ledger.paid);
@@ -395,7 +406,13 @@ export class PaymentService {
         this.db
           .select({ id: payments.id })
           .from(payments)
-          .where(and(eq(payments.status, 'pending'), lt(payments.createdAt, new Date(now.getTime() - FORGOTTEN_AFTER_MS))))
+          .where(
+            and(
+              eq(payments.status, 'pending'),
+              lt(payments.createdAt, new Date(now.getTime() - FORGOTTEN_AFTER_MS)),
+              or(isNull(payments.nextAttemptAt), lte(payments.nextAttemptAt, now)),
+            ),
+          )
           .orderBy(asc(payments.createdAt))
           .limit(BATCH),
       (id) => this.checkById(id));
@@ -403,7 +420,19 @@ export class PaymentService {
         this.db
           .select({ id: bookings.id })
           .from(bookings)
-          .where(and(eq(bookings.paymentState, 'open'), lte(bookings.paymentDueAt, now)))
+          .where(
+            and(
+              eq(bookings.paymentState, 'open'),
+              lte(bookings.paymentDueAt, now),
+              // Those waiting for their next attempt must not keep others out of the batch.
+              notExists(
+                this.db
+                  .select({ id: payments.id })
+                  .from(payments)
+                  .where(and(eq(payments.bookingId, bookings.id), eq(payments.status, 'pending'), gt(payments.nextAttemptAt, now))),
+              ),
+            ),
+          )
           .limit(BATCH),
       (id) => this.collect(id));
       await this.each('refund', () =>
@@ -459,7 +488,10 @@ export class PaymentService {
       const earlier = await tx.select().from(payments).where(eq(payments.bookingId, bookingId)).orderBy(asc(payments.id));
       // Interrupted last time, so it may or may not have gone through: asking again tells.
       const started = earlier.find((payment) => payment.kind === 'auto' && payment.status === 'pending');
-      if (started) return { payment: started, booking, description: describe(booking, club) };
+      if (started) {
+        const isWaiting = started.nextAttemptAt !== null && started.nextAttemptAt > new Date();
+        return isWaiting ? null : { payment: started, booking, description: describe(booking, club) };
+      }
       const amount = outstandingOf(booking, await loadLedger(tx, bookingId));
       if (amount < MIN_ONLINE_AMOUNT) {
         await tx.update(bookings).set({ paymentState: 'settled' }).where(eq(bookings.id, bookingId));
@@ -468,48 +500,72 @@ export class PaymentService {
       // The card was saved at the account that took the first payment.
       const { account } = earlier.find((payment) => payment.status === 'paid')!;
       const id = await this.begin(tx, { bookingId, payerId: booking.organiserId!, account, kind: 'auto', amount });
-      return { payment: { id, amount, account }, booking, description: describe(booking, club) };
+      const payment = { id, amount, account, attempts: 0, createdAt: new Date() };
+      return { payment, booking, description: describe(booking, club) };
     });
     this.changed(bookingId);
     if (charge) await this.chargeCard(charge.payment, charge.booking, charge.description);
   }
 
-  private async chargeCard(
-    payment: Pick<PaymentRow, 'id' | 'amount' | 'account'>,
-    booking: BookingRow,
-    description: string,
-  ): Promise<void> {
-    const provider = this.providers.of(payment.account);
-    // Not the card's fault: try again later instead of calling it refused.
-    if (!provider) throw new Error(`No provider for account ${payment.account}`);
-    const { customerId, cardId } = booking;
-    const result =
-      customerId && cardId
-        ? await provider.chargeSavedCard({
-            paymentId: payment.id,
-            bookingId: booking.id,
-            account: payment.account,
-            amount: payment.amount,
-            description,
-            customerId,
-            cardId,
-          })
-        : null;
-    if (result) {
-      await this.settle(payment.id, { status: 'paid', intentId: result.intentId, customerId, cardId });
+  private async chargeCard(payment: Charge, booking: BookingRow, description: string): Promise<void> {
+    if (payment.createdAt.getTime() < Date.now() - CHARGE_REPEATABLE_MS) {
+      this.log.error({ paymentId: payment.id, attempts: payment.attempts }, 'Gave up charging a saved card');
+      await this.chargeFailed(payment, booking);
+      if (payment.attempts < TELL_ADMINS_AFTER_ATTEMPTS) this.tellAdmins(payment, booking);
       return;
     }
-    const isNew = await transactionWithRetry(this.db, async (tx) => {
-      await this.lock(tx, booking.id);
+    const { customerId, cardId } = booking;
+    let result: { intentId: string } | null = null;
+    try {
+      const provider = this.providers.of(payment.account);
+      if (!provider) throw new Error(`No provider for account ${payment.account}`);
+      if (customerId && cardId) {
+        result = await provider.chargeSavedCard({
+          paymentId: payment.id,
+          bookingId: booking.id,
+          account: payment.account,
+          amount: payment.amount,
+          description,
+          customerId,
+          cardId,
+        });
+      }
+    } catch (error) {
+      // Not the card's fault, and perhaps it even went through: ask again later.
+      await this.chargeUnanswered(payment, booking, error);
+      return;
+    }
+    if (result) await this.settle(payment.id, { status: 'paid', intentId: result.intentId, customerId, cardId });
+    else await this.chargeFailed(payment, booking);
+  }
+
+  private async chargeUnanswered(payment: Charge, booking: BookingRow, error: unknown): Promise<void> {
+    const attempts = payment.attempts + 1;
+    this.log.error({ err: error, paymentId: payment.id, attempts }, 'Could not charge a saved card');
+    const [updated] = await this.db
+      .update(payments)
+      .set({ attempts, nextAttemptAt: new Date(Date.now() + 2 ** attempts * MINUTE_MS) })
+      .where(and(eq(payments.id, payment.id), eq(payments.status, 'pending'), eq(payments.attempts, payment.attempts)));
+    // Another server asked at the same moment and has written it down.
+    if (updated.affectedRows === 0) return;
+    if (attempts === TELL_ADMINS_AFTER_ATTEMPTS) this.tellAdmins(payment, booking);
+    if (attempts >= MAX_CHARGE_ATTEMPTS) await this.chargeFailed(payment, booking);
+  }
+
+  /** The organiser has to pay by hand. */
+  private async chargeFailed(payment: Charge, booking: BookingRow): Promise<void> {
+    const isOwed = await transactionWithRetry(this.db, async (tx) => {
+      const { booking: current } = await this.lock(tx, booking.id);
       const [updated] = await tx
         .update(payments)
         .set({ status: 'failed' })
         .where(and(eq(payments.id, payment.id), eq(payments.status, 'pending')));
-      if (updated.affectedRows === 0) return false;
+      // The club may have cancelled in the meantime, and then nothing is owed any more.
+      if (updated.affectedRows === 0 || current.paymentState !== 'open') return false;
       await tx.update(bookings).set({ paymentState: 'overdue' }).where(eq(bookings.id, booking.id));
       return true;
     });
-    if (isNew) this.tellOrganiser(booking, 'payment_failed', payment.amount);
+    if (isOwed) this.tellOrganiser(booking, 'payment_failed', payment.amount);
     this.changed(booking.id);
   }
 
@@ -753,6 +809,23 @@ export class PaymentService {
 
   private tellOrganiser(booking: BookingRow, type: 'payment_charged' | 'payment_failed', amount: number): void {
     this.background.run(type, () => this.tell(booking, booking.organiserId!, type, amount));
+  }
+
+  /** Usually a problem with our own access to Stripe, which nobody else can solve. */
+  private tellAdmins(payment: Charge, booking: BookingRow): void {
+    this.background.run('charge stuck email', async () => {
+      const data = await loadMailData(this.db, booking.id);
+      if (!data) return;
+      const admins = await this.db
+        .select()
+        .from(users)
+        .where(and(eq(users.role, 'admin'), eq(users.status, 'active')));
+      const details = { ...data, amount: payment.amount, dueAt: booking.paymentDueAt, isOrganiser: false };
+      for (const admin of admins) {
+        const mail = chargeStuckMail(admin.locale, admin.firstName, details, payment.id);
+        await this.mailer.send({ to: admin.email, ...mail });
+      }
+    });
   }
 
   private async tell(
