@@ -329,6 +329,59 @@ export const chargeStuckMail = (locale: Locale, name: string, data: PaymentMailD
     }),
   });
 
+export const refundFailedMail = (
+  locale: Locale,
+  name: string,
+  data: PaymentMailData,
+  link: string,
+  reader: 'player' | 'club' | 'admin',
+  { payer, phone }: { payer: string; phone: string },
+) =>
+  paymentMail(locale, name, data, link, {
+    ro: (amount) =>
+      ({
+        player: {
+          subject: `${amount} nu au ajuns înapoi pe cardul tău`,
+          body: `Trebuia să primești înapoi ${amount}, dar banii nu au putut fi trimiși pe cardul cu care ai plătit. Am anunțat clubul, care trebuie să ți-i returneze altfel.`,
+          button: 'Vezi rezervarea',
+          footer: `Dacă nu te contactează clubul în câteva zile, sună la ${phone}.`,
+        },
+        club: {
+          subject: `De returnat: ${amount} pentru ${payer}`,
+          body: `${payer} trebuie să primească înapoi ${amount}, dar banii nu au putut fi trimiși pe card. Verifică în contul tău Stripe dacă îi poți returna de acolo. Dacă nu, returnează-i altfel, de exemplu prin transfer bancar.`,
+          button: 'Vezi plățile',
+          footer: 'Aplicația nu mai încearcă singură. Jucătorul știe că urmează să îl contactezi.',
+        },
+        admin: {
+          subject: `Returnare eșuată: ${amount}, ${data.club}`,
+          body: `${amount} nu au ajuns înapoi la ${payer}. Am anunțat jucătorul și clubul, care trebuie să returneze banii altfel.`,
+          button: 'Vezi clubul',
+          footer: 'Motivul este în Stripe, în contul clubului, sau în jurnalul API-ului.',
+        },
+      })[reader],
+    en: (amount) =>
+      ({
+        player: {
+          subject: `${amount} did not get back to your card`,
+          body: `You should have received ${amount} back, but the money could not be sent to the card you paid with. We told the club, which has to return it another way.`,
+          button: 'View booking',
+          footer: `If the club does not contact you within a few days, call ${phone}.`,
+        },
+        club: {
+          subject: `To be returned: ${amount} for ${payer}`,
+          body: `${payer} should get ${amount} back, but the money could not be sent to the card. Check in your Stripe account whether you can refund it there. If not, return it another way, for example by bank transfer.`,
+          button: 'View payments',
+          footer: 'The app does not try again by itself. The player knows that you will contact them.',
+        },
+        admin: {
+          subject: `Refund failed: ${amount}, ${data.club}`,
+          body: `${amount} did not get back to ${payer}. We told the player and the club, which has to return the money another way.`,
+          button: 'View club',
+          footer: 'The reason is in Stripe, in the club’s account, or in the API log.',
+        },
+      })[reader],
+  });
+
 export const paymentReminderMail = (locale: Locale, name: string, data: PaymentMailData, link: string) =>
   paymentMail(locale, name, data, link, {
     ro: (amount, due) =>

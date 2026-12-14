@@ -146,17 +146,24 @@ export class StripeProvider implements PaymentProvider {
     }
   }
 
-  async refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<void> {
+  async refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<boolean> {
     try {
-      await this.stripe.refunds.create(
+      const { status } = await this.stripe.refunds.create(
         { payment_intent: refund.intentId, amount: refund.amount, metadata: { refundId: refund.refundId } },
         { stripeAccount: refund.account, idempotencyKey: `refund-${refund.refundId}` },
       );
+      return !hasFailed(status);
     } catch (error) {
       // The club was faster, in its own Stripe dashboard.
-      if (error instanceof Stripe.errors.StripeError && error.code === 'charge_already_refunded') return;
+      if (error instanceof Stripe.errors.StripeError && error.code === 'charge_already_refunded') return true;
       throw error;
     }
+  }
+
+  /** Our id of a refund that did not reach the card. Null when it did, or when the club made it in its dashboard. */
+  async failedRefund(account: string, stripeRefundId: string): Promise<string | null> {
+    const { status, metadata } = await this.stripe.refunds.retrieve(stripeRefundId, {}, { stripeAccount: account });
+    return hasFailed(status) ? (metadata?.refundId ?? null) : null;
   }
 
   /** Throws when the signature is wrong. */
@@ -164,6 +171,8 @@ export class StripeProvider implements PaymentProvider {
     return this.stripe.webhooks.constructEvent(body, signature, secret);
   }
 }
+
+const hasFailed = (refundStatus: string | null) => refundStatus === 'failed' || refundStatus === 'canceled';
 
 const idOf = (value: string | { id: string } | null | undefined) =>
   typeof value === 'string' ? value : (value?.id ?? null);

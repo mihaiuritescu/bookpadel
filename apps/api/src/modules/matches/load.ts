@@ -82,7 +82,7 @@ export async function loadMatches(
       payment:
         mine === 'joined'
           ? money.get(booking.id)!
-          : { ...money.get(booking.id)!, paid: 0, refunded: 0, outstanding: 0, myShare: 0, rest: 0 },
+          : { ...money.get(booking.id)!, paid: 0, refunded: 0, refundFailed: 0, outstanding: 0, myShare: 0, rest: 0 },
       holdUntil: booking.holdUntil?.toISOString() ?? null,
       isOrganiser,
       myStatus: mine,

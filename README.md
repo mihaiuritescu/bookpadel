@@ -39,7 +39,16 @@ To use a Stripe sandbox:
 
 A restricted key needs these permissions for connected accounts: write for Checkout Sessions, Payment Intents, and Charges and Refunds; read for Customers and Payment Methods. Without Payment Intents, saved cards cannot be charged, and without Charges and Refunds no money can be returned, although paying works. It must also be allowed to create and read connected accounts and their onboarding links through Accounts v2. When Stripe refuses something, the app says that online payments did not work just now, and the reason is in `docker compose logs api`.
 
-Webhooks are optional on your computer, because the app also asks Stripe itself. To try them, run `stripe listen --forward-connect-to localhost:5173/api/stripe/webhook` and put the secret it prints in `STRIPE_WEBHOOK_SECRET`. The app uses `checkout.session.completed`, `checkout.session.expired` and `account.updated`, all from connected accounts.
+Webhooks are optional on your computer, because the app also asks Stripe itself. Only with them does it hear about a refund that fails later, or about changes to a club's Stripe account after it has left the registration. To try them, log in once to the sandbox the key belongs to, and keep the second command running:
+
+```sh
+docker run --rm -it -v bookpadel-stripe-cli:/root/.config/stripe stripe/stripe-cli login
+docker run --rm -it --network bookpadel_default -v bookpadel-stripe-cli:/root/.config/stripe stripe/stripe-cli listen \
+  --events checkout.session.completed,checkout.session.expired,refund.failed,account.updated \
+  --events-from @accounts --forward-connect-to http://api:3000/api/stripe/webhook
+```
+
+Put the secret it prints in `STRIPE_WEBHOOK_SECRET` and run `docker compose up -d`. A live webhook needs the same four events, from connected accounts. To see a refund fail, pay with `4000 0000 0000 5126` and cancel in time: Stripe reports the failure a few minutes later.
 
 Accounts connected while payments were simulated do not work with Stripe: clubs connect again.
 

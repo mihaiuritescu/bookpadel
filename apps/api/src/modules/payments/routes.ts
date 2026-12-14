@@ -88,6 +88,13 @@ export const stripeWebhookRoutes: FastifyPluginAsync<{
       case 'checkout.session.expired':
         await payments.checkSession(event.data.object.id);
         break;
+      case 'refund.failed': {
+        // Always there, because refunds are made on the club's account.
+        const account = event.account ?? '';
+        const refundId = await stripe.failedRefund(account, event.data.object.id);
+        if (refundId) await payments.refundFailed(refundId, account);
+        break;
+      }
       case 'account.updated':
         await payments.refreshAccount(event.data.object.id);
         break;

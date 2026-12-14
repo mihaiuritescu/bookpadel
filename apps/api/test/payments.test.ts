@@ -534,9 +534,52 @@ describe('giving money back', () => {
       await tick();
     }
     expect(attempts).toBe(12);
+    expect((await notes(ana))[0]).toEqual(['payment_refund_failed', 24_000]);
+    expect(lastMail(ana)?.subject).toBe('240 lei nu au ajuns înapoi pe cardul tău');
     expect((await money(booking.id)).refunds).toEqual([[24_000, 'failed']]);
     expect((await club.send('GET', '/api/club/payments')).json().payments[0].refundFailed).toBe(true);
     t.simulated.refund = real;
+  });
+
+  it('tells the player, the club and the admins once when the bank sends the money back later', async () => {
+    const club = await onlineClub();
+    const [ana, admin] = [await newPlayer('Ana'), await newPlayer('Admin')];
+    await t.db.update(users).set({ role: 'admin' }).where(eq(users.id, admin.id));
+    const booking = await book(ana, club, 'full');
+    await ana.send('POST', `/api/bookings/${booking.id}/cancel`);
+    await idle();
+    expect((await view(ana, booking.id)).payment).toMatchObject({ refunded: 24_000, refundFailed: 0 });
+    const [row] = await t.db.select({ refund: refunds, payment: payments }).from(refunds).innerJoin(payments, eq(payments.id, refunds.paymentId)).where(eq(payments.bookingId, booking.id));
+
+    // Another club cannot say anything about this refund.
+    await t.app.payments.refundFailed(row!.refund.id, 'sim_another_club');
+    expect((await money(booking.id)).refunds).toEqual([[24_000, 'done']]);
+
+    const before = t.mails.length;
+    for (let i = 0; i < 2; i++) await t.app.payments.refundFailed(row!.refund.id, row!.payment.account);
+    await idle();
+    expect(await money(booking.id)).toMatchObject({ kept: 0, refunds: [[24_000, 'failed']] });
+    expect((await view(ana, booking.id)).payment).toMatchObject({ paid: 0, refunded: 0, refundFailed: 24_000, outstanding: 0 });
+    expect((await notes(ana))[0]).toEqual(['payment_refund_failed', 24_000]);
+    const subjects = (email: string) => t.mails.slice(before).filter((mail) => mail.to === email).map((mail) => mail.subject);
+    expect(subjects(ana.email)).toEqual(['240 lei nu au ajuns înapoi pe cardul tău']);
+    expect(subjects(club.email)).toEqual(['De returnat: 240 lei pentru Ana Test']);
+    expect(subjects(admin.email)).toEqual([expect.stringMatching(/^Returnare eșuată: 240 lei/)]);
+    expect((await club.send('GET', '/api/club/payments')).json().payments[0]).toMatchObject({ refunded: 0, refundFailed: true });
+  });
+
+  it('does not try again when Stripe says at once that it is impossible', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const booking = await book(ana, club, 'full');
+    const refused = vi.spyOn(t.simulated, 'refund').mockResolvedValue(false);
+    await ana.send('POST', `/api/bookings/${booking.id}/cancel`);
+    await idle();
+    await tick();
+    expect(refused).toHaveBeenCalledTimes(1);
+    refused.mockRestore();
+    expect((await money(booking.id)).refunds).toEqual([[24_000, 'failed']]);
+    expect((await notes(ana)).map(([type]: [string]) => type)).not.toContain('payment_refunded');
   });
 });
 
