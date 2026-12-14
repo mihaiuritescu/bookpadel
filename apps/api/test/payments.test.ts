@@ -1,7 +1,8 @@
 import type { Match, SimulatedCard } from '@bookpadel/shared';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bookings, bookingSlots, payments, refunds } from '../src/db/schema.ts';
+import { SimulatedProvider } from '../src/modules/payments/simulated.ts';
 import { at, createClub } from './club-helpers.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
@@ -143,6 +144,21 @@ describe('paying for a booking', () => {
     const third = (await start(ana, club, 'full')).json().booking;
     expect((await start(ana, club, 'split', { start: 20 * 60 })).statusCode).toBe(201);
     expect((await view(ana, third.id)).status).toBe('expired');
+    expect((await start(vlad, club, 'full')).statusCode).toBe(201);
+  });
+
+  it('does not blame the card when the payment page cannot be opened', async () => {
+    const club = await onlineClub();
+    const [ana, vlad] = [await newPlayer('Ana'), await newPlayer('Vlad')];
+    const broken = vi.spyOn(SimulatedProvider.prototype, 'createCheckout').mockRejectedValueOnce(new Error('No permission'));
+    try {
+      const response = await start(ana, club, 'full');
+      expect(response.statusCode).toBe(502);
+      expect(code(response)).toBe('payment_provider_failed');
+    } finally {
+      broken.mockRestore();
+    }
+    // The court is free again at once.
     expect((await start(vlad, club, 'full')).statusCode).toBe(201);
   });
 

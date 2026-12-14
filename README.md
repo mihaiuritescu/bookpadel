@@ -31,11 +31,14 @@ If a port is taken, choose another: `WEB_PORT=8080 MAILPIT_PORT=8026 docker comp
 
 Without any setup, online payments are **simulated**: a test page lets you choose whether the payment works, and no money moves. The demo club in Bucharest already accepts them.
 
-To use Stripe's test mode:
+To use a Stripe sandbox:
 
 1. Create a Stripe account, turn on Connect, and copy `.env.example` to `.env`.
-2. Put the test secret key (`sk_test_…`) in `STRIPE_SECRET_KEY` and run `docker compose up`.
-3. In a club account open **Plăți** and connect a Stripe account. Pay with Stripe's test card `4242 4242 4242 4242`.
+2. In the Stripe dashboard turn on "Accounts v1 support" (Settings → Developers → API policies). Without it Stripe refuses to create club accounts, until the app moves to Accounts v2.
+3. Put the test key (`sk_test_…`, or a restricted `rk_test_…`) in `STRIPE_SECRET_KEY` and run `docker compose up`.
+4. In a club account open **Plăți** and connect a Stripe account. Pay with Stripe's test card `4242 4242 4242 4242`.
+
+A restricted key needs these permissions for connected accounts: write for Checkout Sessions, PaymentIntents and Refunds, read for Customers and PaymentMethods. It must also be allowed to create and read connected accounts and their onboarding links. When Stripe refuses something, the app says that online payments did not work just now, and the reason is in `docker compose logs api`.
 
 Webhooks are optional on your computer, because the app also asks Stripe itself. To try them, run `stripe listen --forward-connect-to localhost:5173/api/stripe/webhook` and put the secret it prints in `STRIPE_WEBHOOK_SECRET`. The app uses `checkout.session.completed`, `checkout.session.expired` and `account.updated`, all from connected accounts.
 
