@@ -20,6 +20,7 @@ import { ImageStore } from './lib/images.ts';
 import { BackgroundTasks } from './lib/background.ts';
 import { Realtime } from './lib/realtime.ts';
 import type { Mailer } from './lib/mailer.ts';
+import { PdfFiles } from './lib/pdf-files.ts';
 import { adminRoutes } from './modules/admin/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { AuthService } from './modules/auth/service.ts';
@@ -35,9 +36,10 @@ import { inviteLinkRoutes, matchRoutes } from './modules/matches/routes.ts';
 import { MatchService } from './modules/matches/service.ts';
 import { meRoutes } from './modules/me/routes.ts';
 import { NotificationService } from './modules/notifications/service.ts';
+import { BillingService } from './modules/invoices/billing.ts';
 import { CompanyRegister } from './modules/invoices/company-register.ts';
-import { InvoiceDetails } from './modules/invoices/details.ts';
-import { billingRoutes, clubInvoicingRoutes, companyRoutes } from './modules/invoices/routes.ts';
+import { InvoiceRequests } from './modules/invoices/requests.ts';
+import { billingRoutes, clubInvoiceRoutes, invoiceRoutes } from './modules/invoices/routes.ts';
 import { clubPaymentRoutes, simulatedPaymentRoutes, stripeWebhookRoutes } from './modules/payments/routes.ts';
 import { PaymentService, type Providers } from './modules/payments/service.ts';
 import { SimulatedProvider } from './modules/payments/simulated.ts';
@@ -58,6 +60,7 @@ declare module 'fastify' {
   interface FastifyInstance {
     background: BackgroundTasks;
     payments: PaymentService;
+    invoices: InvoiceRequests;
     /** Lets tests break a payment on purpose. */
     simulatedPayments: SimulatedProvider;
   }
@@ -164,19 +167,23 @@ export async function buildApp({ config, db, redis, mailer, logger = true }: App
     mode: stripe ? 'stripe' : canSimulate ? 'simulated' : 'off',
     of: (account) => (account.startsWith('sim_') ? simulated : stripe),
   };
-  const invoiceDetails = new InvoiceDetails(db);
+  const billing = new BillingService(db);
   const payments = new PaymentService(
-    db, providers, mailer, config, background, realtime, notifications, invoiceDetails, app.log,
+    db, providers, mailer, config, background, realtime, notifications, billing, app.log,
   );
   app.decorate('payments', payments);
   app.decorate('simulatedPayments', simulated);
+  const invoices = new InvoiceRequests(
+    db, billing, new PdfFiles(config.PRIVATE_DIR), mailer, config, background, realtime, notifications, app.log,
+  );
+  app.decorate('invoices', invoices);
   const matches = new MatchService(db, mailer, config, background, realtime, notifications, chat, payments);
-  const bookings = new BookingService(db, mailer, config, background, matches, payments, invoiceDetails);
+  const bookings = new BookingService(db, mailer, config, background, matches, payments, billing);
   const auth = new AuthService(db, mailer, config);
   await app.register(authRoutes, { prefix: '/api/auth', db, auth, background, realtime });
   await app.register(meRoutes, { prefix: '/api/me', db, images });
   await app.register(clubRoutes, { prefix: '/api/club', clubs, images });
-  await app.register(publicClubRoutes, { prefix: '/api/clubs', directory: new ClubDirectory(db, payments, invoiceDetails) });
+  await app.register(publicClubRoutes, { prefix: '/api/clubs', directory: new ClubDirectory(db, payments) });
   await app.register(bookingRoutes, { prefix: '/api/bookings', bookings, matches, payments });
   await app.register(calendarRoutes, { prefix: '/api/club', bookings });
   await app.register(adminRoutes, { prefix: '/api/admin', clubs, social });
@@ -186,10 +193,11 @@ export async function buildApp({ config, db, redis, mailer, logger = true }: App
   await app.register(chatRoutes, { prefix: '/api/conversations', chat });
   await app.register(inboxRoutes, { prefix: '/api/inbox', db, chat, notifications, payments });
   await app.register(clubPaymentRoutes, { prefix: '/api/club/payments', payments });
-  await app.register(clubInvoicingRoutes, { prefix: '/api/club/invoicing', details: invoiceDetails });
-  await app.register(billingRoutes, { prefix: '/api/billing', details: invoiceDetails });
-  await app.register(companyRoutes, {
-    prefix: '/api/companies',
+  await app.register(clubInvoiceRoutes, { prefix: '/api/club/invoices', invoices });
+  await app.register(invoiceRoutes, { prefix: '/api/invoices', invoices });
+  await app.register(billingRoutes, {
+    prefix: '/api/billing',
+    billing,
     register: new CompanyRegister(config.ANAF_PUBLIC_URL, app.log),
   });
   if (canSimulate) await app.register(simulatedPaymentRoutes, { prefix: '/api/simulated-payments', simulated });

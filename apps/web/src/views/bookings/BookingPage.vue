@@ -8,6 +8,7 @@ import { matchApi } from '@/api/social.ts';
 import AddToCalendar from '@/components/booking/AddToCalendar.vue';
 import LoadState from '@/components/LoadState.vue';
 import InviteDialog from '@/components/match/InviteDialog.vue';
+import MatchInvoices from '@/components/match/MatchInvoices.vue';
 import MatchPlayers from '@/components/match/MatchPlayers.vue';
 import PaymentDetails from '@/components/match/PaymentDetails.vue';
 import PaymentDue from '@/components/match/PaymentDue.vue';
@@ -105,6 +106,13 @@ onMounted(async () => {
   if (route.query.paid !== '1') return;
   const updated = await bookingApi.refreshPayment(props.id).catch(() => null);
   if (updated && updated.status !== 'pending') onPaid(updated);
+});
+
+/** People who paid online can have an invoice. */
+const hasPaid = computed(() => {
+  const current = match.value;
+  if (!current || current.payment.mode === 'club' || !isBooked.value) return false;
+  return current.isOrganiser || current.players.some((entry) => entry.player?.id === session.user?.id && entry.hasPaid);
 });
 
 const dialog = ref<'invite' | 'publish' | 'cancel' | 'leave' | null>(null);
@@ -234,6 +242,10 @@ async function cancel() {
             <template v-if="canChange">
               <dt>{{ $t('bookings.cancelUntil') }}</dt>
               <dd>{{ moment(match.freeCancelUntil, match.club.timezone) }}</dd>
+            </template>
+            <template v-if="hasPaid">
+              <dt>{{ $t('billing.title') }}</dt>
+              <dd><MatchInvoices :match="match" /></dd>
             </template>
           </dl>
           <div class="buttons">

@@ -23,7 +23,10 @@ const envSchema = z.object({
   REDIS_URL: z.string().min(1),
   SMTP_URL: z.string().min(1),
   MAIL_FROM: z.string().default('BookPadel <no-reply@bookpadel.local>'),
+  /** Pictures. Anyone can open these files. */
   UPLOADS_DIR: z.string().default('/data/uploads'),
+  /** Invoices. Must never be inside UPLOADS_DIR. */
+  PRIVATE_DIR: z.string().default('/data/private'),
   COOKIE_SECURE: flag.default(true),
   SEED_DEMO: flag.default(false),
   /** Without it, payments are simulated in development and not offered in production. */

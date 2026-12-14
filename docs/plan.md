@@ -32,9 +32,12 @@
 - If the saved card cannot be charged for another reason (Stripe does not answer or refuses our key), the app tries again after 2, 4, 8… minutes, at most 10 times in about 17 hours. Admins get one email after about half an hour. Then it counts as a refused card. It never tries again after 23 hours: Stripe recognises a repeated charge for only 24, so a later one could take the money twice.
 - A refund that Stripe refuses is tried again for almost three days. If it still fails, or the player's bank sends the money back later (up to a month), the player, the club and the admins get an email. The app does not try again: the club has to return the money another way.
 - A day before the deadline, whoever has not paid gets one reminder.
-- Invoices for online payments are made by the app itself, in the club's name, right after each payment: one per payment, to whoever paid, as a private person or a company. Each club turns them on; clubs that invoice in their own software leave them off. Payments at the club are not included.
-- The buyer is frozen when a payment starts. The rest taken from the saved card has the same buyer as the organiser's first payment.
-- Private buyers give an address once, never their CNP. Company details are filled in from the tax office's public register and can be corrected.
+- The app issues no invoices. The club is the seller: it makes them in its own software, which can also send them to e-Factura, and notes the number here. Otherwise one payment could get two invoices.
+- An invoice for an online payment is made only when the player asks, while paying or up to 30 days later, as a private person or a company. This rests on online payments getting a fiscal receipt from the club's cash register; an accountant has to confirm it before launch.
+- Everyone who pays asks for their own part. The rest taken from the saved card has the same buyer as the organiser's first payment.
+- Money returned before the invoice makes it smaller or unnecessary; money returned afterwards needs a credit note. The club gets one email for each and one reminder after 3 days.
+- Private buyers give their county and place, the street if they want, and never their CNP. Company details are filled in from the tax office's public register and can be corrected.
+- Invoice PDFs are private: only the player who paid and the club can download them.
 - Anything paid twice or too late is returned automatically. Stripe's fee for a returned payment is lost for the club.
 - Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
 - Anyone can search clubs and see free times; booking needs a player account.
@@ -49,14 +52,14 @@
 1. **Foundation: done.** Docker, accounts, confirmed addresses, password reset, player profile, two languages.
 2. **Clubs: done.** Club profile, photos, courts, opening hours, closures, prices, durations, free-cancellation deadline, approval by an admin.
 3. **Booking: done.** Club search, free slots, reservation, cancelling, club calendar, manual bookings and blocks, emails. Bookings are confirmed at once and paid at the club until phase 4.
-4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Checked against Stripe's mock server. Clubs are connected through Stripe Accounts v2. In a real Stripe sandbox, connecting a club, a full payment, a player's part of a split payment, a refund (also after Stripe first refused it) and the webhook for payments worked with it. Charging the saved card after the deadline worked with a club connected through v1.
+4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Checked against Stripe's mock server. Clubs are connected through Stripe Accounts v2. In a real Stripe sandbox, connecting a club, a full payment, a player's part of a split payment, a refund (also after Stripe first refused it), a refund that failed later, charging the saved card at the deadline, a refused card, a saved card refused later, and the webhooks for payments, failed refunds and account changes all worked with it.
 5. **Social: done.** Invitations, guests, invite links, friends, open matches, messages, match rooms, notifications, block and report, suspending players. Built before phase 4, so payments can be split between real players.
 6. **Finish: done.** Favourite clubs, add to calendar, full browser tests, mobile polish.
 7. **Invoices.** One step at a time:
-   - **Details: done.** What clubs and players have on invoices. Clubs cannot turn invoices on yet, so players are not asked.
-   - **Invoices.** Numbers without gaps, corrections for refunds, PDF, email, lists. First an accountant has to answer: may the app issue invoices in a club's name, and does the club have to announce that to the tax office; does a fully prepaid court need a final invoice after the advance one; which VAT rate applies to courts and to money kept after a late cancellation; is a fiscal receipt needed too; what must an invoice and a correction contain.
-   - **e-Factura.** Each club connects with a digital certificate, the app sends every invoice and correction and keeps the signed answer. First the app has to be registered with ANAF, which needs a certificate and an HTTPS address.
-   - **Refunds made in Stripe's dashboard.** Not noticed today, so they would have no correction.
+   - **On request: done.** Players ask, clubs make the invoice in their own software and note the number, with the PDF if they want. Credit notes in the same way.
+   - **Receipts.** Online payments and refunds by day for the club's cash register, with a CSV export.
+   - **Refunds made in Stripe's dashboard.** Not noticed today, so they would be missing from both.
+   - Later, if clubs get many requests: a connection to SmartBill or Oblio.
 
 ## Later
 
@@ -68,7 +71,8 @@ Waitlist, match results and statistics, recurring bookings, club reviews, tourna
 - With more than one API server, add the Redis adapter for Socket.IO and sticky sessions, or live messages only reach people on the same server.
 - Serve the web app with the headers from `apps/web/security-headers.ts`. Payments happen on Stripe's own pages, so no Stripe address is needed there.
 - Check that Accounts v2 is available for the live Stripe account: some of Stripe's guides still show a preview version.
-- Try the rest in the Stripe sandbox with a club connected through Accounts v2: charging the saved card for unpaid parts at the deadline, a refused card (also a saved one), a refund that fails later and the webhook for account changes. Then set live keys and a webhook for connected accounts; without the webhook, failed refunds and restricted club accounts go unnoticed.
+- Set live Stripe keys and a webhook for connected accounts. Without the webhook, failed refunds and restricted club accounts go unnoticed.
+- Have an accountant confirm: a private buyer gets an invoice only on request; whether a payment with an invoice needs a receipt too; that county and place are enough for a private buyer; how a returned payment is recorded on the cash register.
 - Have a lawyer check the terms for saved cards and cancellations.
 - Independent security test before real payments.
 - Terms and privacy pages, account deletion and data export (GDPR), a real email provider, production images and hosting.

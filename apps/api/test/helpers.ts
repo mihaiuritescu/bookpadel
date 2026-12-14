@@ -13,6 +13,7 @@ export const PASSWORD = 'correct horse battery';
 
 export async function createTestApp(env: Record<string, string> = {}) {
   const uploadsDir = await mkdtemp(join(tmpdir(), 'bookpadel-'));
+  const privateDir = await mkdtemp(join(tmpdir(), 'bookpadel-private-'));
   const config = loadConfig({
     NODE_ENV: 'test',
     APP_URL: 'http://localhost:5173',
@@ -20,6 +21,7 @@ export async function createTestApp(env: Record<string, string> = {}) {
     REDIS_URL: TEST_REDIS_URL,
     SMTP_URL: 'smtp://unused',
     UPLOADS_DIR: uploadsDir,
+    PRIVATE_DIR: privateDir,
     COOKIE_SECURE: 'false',
     TRUSTED_PROXIES: '10.0.0.1',
     // Nothing listens here: tests never ask the real tax office.
@@ -90,6 +92,7 @@ export async function createTestApp(env: Record<string, string> = {}) {
     db,
     mails,
     uploadsDir,
+    privateDir,
     client,
     requestRegistration,
     register,
@@ -99,6 +102,7 @@ export async function createTestApp(env: Record<string, string> = {}) {
       await close();
       redis.disconnect();
       await rm(uploadsDir, { recursive: true, force: true });
+      await rm(privateDir, { recursive: true, force: true });
     },
   };
 }

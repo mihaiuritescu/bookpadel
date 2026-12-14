@@ -9,7 +9,7 @@ export const useBillingStore = defineStore('billing', () => {
   const details = shallowRef<BillingDetails>();
   const failed = ref(false);
   /** Who the next payment is for. */
-  const billTo = ref<BillTo>('person');
+  const billTo = ref<BillTo>('none');
   const session = useSessionStore();
 
   // Never show one player's address to the next one on the same device.
@@ -17,12 +17,14 @@ export const useBillingStore = defineStore('billing', () => {
     () => session.user?.id,
     () => {
       details.value = undefined;
-      billTo.value = 'person';
+      billTo.value = 'none';
     },
     { flush: 'sync' },
   );
 
-  const isReady = computed(() => !!details.value?.[billTo.value]);
+  /** Whether everything is saved that this choice needs. */
+  const has = (choice: BillTo) => choice === 'none' || !!details.value?.[choice];
+  const isReady = computed(() => has(billTo.value));
 
   async function load() {
     failed.value = false;
@@ -40,5 +42,5 @@ export const useBillingStore = defineStore('billing', () => {
     details.value = await request;
   }
 
-  return { details, failed, billTo, isReady, load, apply };
+  return { details, failed, billTo, isReady, has, load, apply };
 });

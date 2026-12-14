@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import type { Match } from '@bookpadel/shared';
-import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { bookingApi } from '@/api/bookings.ts';
 import BillingChoice from '@/components/billing/BillingChoice.vue';
@@ -13,7 +12,6 @@ const { t } = useI18n();
 const { price, moment } = useFormat();
 const { pending, run } = useAction();
 const billing = useBillingStore();
-const canPay = computed(() => !props.match.payment.givesInvoices || billing.isReady);
 
 const payRest = () => run(async () => location.assign(await bookingApi.pay(props.match.id, 'rest', billing.billTo)), t('pay.checking'));
 const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
@@ -39,8 +37,8 @@ const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
         {{ match.isOrganiser ? $t('pay.restFromCard', { rest: price(match.payment.outstanding), due: due() }) : $t('pay.until', { due: due() }) }}
       </p>
       <template v-if="match.payment.state === 'open' && match.payment.rest > 0">
-        <BillingChoice v-if="match.payment.givesInvoices" class="mt-4 max-w-md" />
-        <v-btn variant="outlined" color="primary" class="mt-3" :loading="pending" :disabled="!canPay" @click="payRest">
+        <BillingChoice v-model="billing.billTo" class="mt-4 max-w-md" />
+        <v-btn variant="outlined" color="primary" class="mt-3" :loading="pending" :disabled="!billing.isReady" @click="payRest">
           {{ $t('pay.payRest') }} · {{ price(match.payment.rest) }}
         </v-btn>
       </template>

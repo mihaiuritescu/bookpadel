@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { billingCompanySchema, billingPersonSchema, clubInvoicingSchema, cuiSchema } from './invoices.ts';
+import { billingCompanySchema, billingPersonSchema, cuiSchema } from './invoices.ts';
 
 describe('company number', () => {
   it.each(['14399840', 'RO14399840', 'ro 14399840', ' RO 143.998.40 '])('reads %s', (value) =>
@@ -22,26 +22,14 @@ describe('address', () => {
     expect(billingPersonSchema.safeParse({ ...address, county: 'B', city: 'Sector 3' }).success).toBe(true);
   });
 
+  it('needs a street from companies only', () => {
+    expect(billingPersonSchema.parse({ ...address, address: ' ' })).toMatchObject({ address: null });
+    const company = { ...address, address: '', cui: '14399840', name: 'Firma SRL', regNumber: null };
+    expect(fieldsOf(billingCompanySchema.safeParse(company))).toEqual({ address: 'required' });
+  });
+
   it('works without a trade register number', () => {
     const company = { ...address, cui: 'RO14399840', name: 'Firma SRL', regNumber: ' ' };
     expect(billingCompanySchema.parse(company)).toMatchObject({ cui: '14399840', regNumber: null });
   });
-});
-
-describe('invoicing of a club', () => {
-  const club = {
-    cui: '14399840', name: 'Club SRL', regNumber: null, county: 'CJ', city: 'Cluj-Napoca', address: 'Str. 1',
-    paysVat: true, vatRate: 21, series: 'bp', nextNumber: 1,
-  };
-
-  it('needs a VAT rate only from those who pay VAT', () => {
-    expect(clubInvoicingSchema.parse(club)).toMatchObject({ series: 'BP', vatRate: 21 });
-    expect(fieldsOf(clubInvoicingSchema.safeParse({ ...club, vatRate: null }))).toEqual({ vatRate: 'required' });
-    expect(clubInvoicingSchema.safeParse({ ...club, paysVat: false, vatRate: null }).success).toBe(true);
-    expect(clubInvoicingSchema.safeParse({ ...club, vatRate: 19 }).success).toBe(false);
-  });
-
-  it.each(['', 'A B', 'SERIEPREALUNGA', 'ȘT'])('refuses the series "%s"', (series) =>
-    expect(clubInvoicingSchema.safeParse({ ...club, series }).success).toBe(false),
-  );
 });

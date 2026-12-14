@@ -18,7 +18,7 @@ const { values, errors, formError, pending, onSubmit } = useForm(
   {
     county: (props.person?.county ?? null) as County | null,
     city: props.person?.city ?? '',
-    address: props.person?.address ?? '',
+    address: (props.person?.address ?? '') as string | null,
   },
   async (input) => {
     await store.apply(billingApi.savePerson(input));
@@ -31,7 +31,7 @@ const { values, errors, formError, pending, onSubmit } = useForm(
 <template>
   <form novalidate class="flex flex-col gap-3" @submit.prevent="onSubmit">
     <v-alert v-if="formError" type="error" role="alert">{{ formError }}</v-alert>
-    <AddressFields :values="values" :errors="errors" />
+    <AddressFields :values="values" :errors="errors" is-street-optional />
     <div><v-btn type="submit" color="primary" :loading="pending">{{ $t('billing.savePerson') }}</v-btn></div>
   </form>
 </template>

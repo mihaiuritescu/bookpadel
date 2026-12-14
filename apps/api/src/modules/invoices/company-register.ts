@@ -8,7 +8,6 @@ const answerSchema = z.object({
   found: z.array(
     z.object({
       date_generale: z.object({ denumire: text, nrRegCom: text }),
-      inregistrare_scop_Tva: z.object({ scpTVA: z.boolean() }),
       adresa_sediu_social: z.object({
         sdenumire_Strada: text,
         snumar_Strada: text,
@@ -64,7 +63,6 @@ export class CompanyRegister {
       // "Sector 6 Mun. București"
       city: county === 'B' ? (SECTORS.find((sector) => place.startsWith(sector)) ?? '') : place.replace(/^Mun\. /, ''),
       address: [seat.sdenumire_Strada, seat.snumar_Strada && `nr. ${seat.snumar_Strada}`, seat.sdetalii_Adresa].filter(Boolean).join(', '),
-      paysVat: found.inregistrare_scop_Tva.scpTVA,
     };
   }
 }

@@ -19,7 +19,6 @@ import { bookingSlots, clubPhotos, clubs, courts, favouriteClubs } from '../../d
 import { notFound } from '../../errors.ts';
 import { imageUrl } from '../../lib/images.ts';
 import type { UserRow } from '../../plugins/session.ts';
-import type { InvoiceDetails } from '../invoices/details.ts';
 import type { PaymentService } from '../payments/service.ts';
 import { loadClubDetails } from './details.ts';
 import { loadSchedules } from './schedules.ts';
@@ -37,7 +36,6 @@ export class ClubDirectory {
   constructor(
     private readonly db: Db,
     private readonly payments: PaymentService,
-    private readonly invoices: InvoiceDetails,
   ) {}
 
   /** `playerId` marks the player's favourites; the `favourites` filter needs it. */
@@ -114,14 +112,12 @@ export class ClubDirectory {
   async get(clubId: string, playerId: string | null): Promise<PublicClub> {
     const club = await this.approvedClub(clubId);
     const favourites = await this.favouritesAmong(playerId, [club.id]);
-    const invoicing = await this.invoices.activeAmong([club.id]);
     const details = await loadClubDetails(this.db, club);
     const { status: _status, statusNote: _note, priceRules: _prices, ...visible } = details;
     return {
       ...visible,
       courts: visible.courts.filter((court) => court.isActive),
       accepts: { online: this.payments.takesOnline(club), atClub: club.payAtClub },
-      givesInvoices: invoicing.has(club.id),
       isFavourite: favourites.has(club.id),
     };
   }

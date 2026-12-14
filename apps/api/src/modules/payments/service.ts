@@ -33,7 +33,7 @@ import type { Realtime } from '../../lib/realtime.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import { loadMailData } from '../bookings/mail-data.ts';
 import { bookingTime, type BookingRow } from '../bookings/time.ts';
-import type { InvoiceDetails } from '../invoices/details.ts';
+import type { BillingService } from '../invoices/billing.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import { fullName } from '../social/players.ts';
 import { loadLedger, loadLedgers, type Ledger } from './ledger.ts';
@@ -97,7 +97,7 @@ export class PaymentService {
     private readonly background: BackgroundTasks,
     private readonly realtime: Realtime,
     private readonly notifications: NotificationService,
-    private readonly invoices: InvoiceDetails,
+    private readonly billing: BillingService,
     private readonly log: FastifyBaseLogger,
   ) {}
 
@@ -184,7 +184,7 @@ export class PaymentService {
         );
       // Coming back to a page that is still right continues there.
       const same = open.find((payment) => payment.amount === amount && payment.sessionUrl && isRecent(payment));
-      const buyer = await this.invoices.buyerFor(tx, club.id, user, billTo);
+      const buyer = await this.billing.buyer(tx, user, billTo);
       if (same) await tx.update(payments).set({ buyer }).where(eq(payments.id, same.id));
       const id = same?.id ?? (await this.begin(tx, { bookingId, payerId: user.id, account, kind: what, amount, buyer }));
       return { paymentId: id, url: same?.sessionUrl ?? null, outdated: open.filter((payment) => payment !== same) };
@@ -287,7 +287,6 @@ export class PaymentService {
 
   async view(userId: string, rows: { booking: BookingRow; capacity: number; entries: EntryRow[] }[]) {
     const ledgers = await loadLedgers(this.db, rows.map((row) => row.booking.id));
-    const invoicing = await this.invoices.activeAmong(rows.map((row) => row.booking.clubId));
     return new Map(
       rows.map(({ booking, capacity, entries }) => {
         const ledger = ledgers.get(booking.id)!;
@@ -299,7 +298,6 @@ export class PaymentService {
           ...ledger,
           outstanding: booking.paymentMode !== 'club' && isOwed ? outstandingOf(booking, ledger) : 0,
           ...dues(booking, capacity, entries, ledger, userId),
-          givesInvoices: invoicing.has(booking.clubId),
         };
         return [booking.id, payment];
       }),

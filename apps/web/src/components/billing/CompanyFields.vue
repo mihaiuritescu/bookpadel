@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { cuiSchema, type CompanyInfo, type County } from '@bookpadel/shared';
+import { cuiSchema, type County } from '@bookpadel/shared';
 import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { billingApi } from '@/api/billing.ts';
@@ -11,7 +11,6 @@ const props = defineProps<{
   values: { cui: string; name: string; regNumber: string | null; county: County | null; city: string; address: string };
   errors: Record<string, string>;
 }>();
-const emit = defineEmits<{ found: [company: CompanyInfo] }>();
 const { t } = useI18n();
 const { pending, run } = useAction();
 
@@ -19,10 +18,8 @@ const cui = computed(() => cuiSchema.safeParse(props.values.cui).data);
 
 const find = () =>
   run(async () => {
-    const company = await billingApi.findCompany(cui.value!);
-    const { name, regNumber, county, city, address } = company;
+    const { name, regNumber, county, city, address } = await billingApi.findCompany(cui.value!);
     Object.assign(props.values, { name, regNumber, county, city, address });
-    emit('found', company);
   }, t('billing.found'));
 </script>
 
