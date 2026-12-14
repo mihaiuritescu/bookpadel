@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { BILL_TO } from './invoices.ts';
 
 /** Pay at the club, everything online now, or each player their part. */
 export const PAYMENT_MODES = ['split', 'full', 'club'] as const;
@@ -57,9 +58,11 @@ export interface MatchPayment {
   myShare: number;
   /** What the organiser can pay for everyone else right now. */
   rest: number;
+  /** The club gives invoices for online payments. */
+  givesInvoices: boolean;
 }
 
-export const payBookingSchema = z.object({ what: z.enum(['share', 'rest']) });
+export const payBookingSchema = z.object({ what: z.enum(['share', 'rest']), billTo: z.enum(BILL_TO).default('person') });
 
 export interface CheckoutResponse {
   /** Where to send the browser to pay. */

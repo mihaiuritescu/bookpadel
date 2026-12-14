@@ -32,6 +32,9 @@
 - If the saved card cannot be charged for another reason (Stripe does not answer or refuses our key), the app tries again after 2, 4, 8… minutes, at most 10 times in about 17 hours. Admins get one email after about half an hour. Then it counts as a refused card. It never tries again after 23 hours: Stripe recognises a repeated charge for only 24, so a later one could take the money twice.
 - A refund that Stripe refuses is tried again for almost three days. If it still fails, or the player's bank sends the money back later (up to a month), the player, the club and the admins get an email. The app does not try again: the club has to return the money another way.
 - A day before the deadline, whoever has not paid gets one reminder.
+- Invoices for online payments are made by the app itself, in the club's name, right after each payment: one per payment, to whoever paid, as a private person or a company. Each club turns them on; clubs that invoice in their own software leave them off. Payments at the club are not included.
+- The buyer is frozen when a payment starts. The rest taken from the saved card has the same buyer as the organiser's first payment.
+- Private buyers give an address once, never their CNP. Company details are filled in from the tax office's public register and can be corrected.
 - Anything paid twice or too late is returned automatically. Stripe's fee for a returned payment is lost for the club.
 - Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
 - Anyone can search clubs and see free times; booking needs a player account.
@@ -49,6 +52,11 @@
 4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Checked against Stripe's mock server. Clubs are connected through Stripe Accounts v2. In a real Stripe sandbox, connecting a club, a full payment, a player's part of a split payment, a refund (also after Stripe first refused it) and the webhook for payments worked with it. Charging the saved card after the deadline worked with a club connected through v1.
 5. **Social: done.** Invitations, guests, invite links, friends, open matches, messages, match rooms, notifications, block and report, suspending players. Built before phase 4, so payments can be split between real players.
 6. **Finish: done.** Favourite clubs, add to calendar, full browser tests, mobile polish.
+7. **Invoices.** One step at a time:
+   - **Details: done.** What clubs and players have on invoices. Clubs cannot turn invoices on yet, so players are not asked.
+   - **Invoices.** Numbers without gaps, corrections for refunds, PDF, email, lists. First an accountant has to answer: may the app issue invoices in a club's name, and does the club have to announce that to the tax office; does a fully prepaid court need a final invoice after the advance one; which VAT rate applies to courts and to money kept after a late cancellation; is a fiscal receipt needed too; what must an invoice and a correction contain.
+   - **e-Factura.** Each club connects with a digital certificate, the app sends every invoice and correction and keeps the signed answer. First the app has to be registered with ANAF, which needs a certificate and an HTTPS address.
+   - **Refunds made in Stripe's dashboard.** Not noticed today, so they would have no correction.
 
 ## Later
 

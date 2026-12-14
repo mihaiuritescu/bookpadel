@@ -24,9 +24,13 @@ import {
   VISIBILITIES,
   type AdminReport,
   type Amenity,
+  type BillingCompany,
+  type BillingPerson,
   type County,
   type Duration,
+  type InvoiceBuyer,
   type NotificationData,
+  type VAT_RATES,
 } from '@bookpadel/shared';
 import {
   type AnyMySqlColumn,
@@ -419,6 +423,42 @@ export const notifications = mysqlTable(
   (table) => [index('notifications_user_idx').on(table.userId, table.id)],
 );
 
+/** What a club has on its invoices. They exist for payments since `activeSince`. */
+export const clubInvoicing = mysqlTable(
+  'club_invoicing',
+  {
+    clubId: varchar('club_id', { length: 36 })
+      .primaryKey()
+      .references(() => clubs.id),
+    cui: varchar('cui', { length: 10 }).notNull(),
+    name: varchar('name', { length: 150 }).notNull(),
+    regNumber: varchar('reg_number', { length: 40 }),
+    county: varchar('county', { length: 2 }).notNull().$type<County>(),
+    city: varchar('city', { length: 80 }).notNull(),
+    address: varchar('address', { length: 200 }).notNull(),
+    paysVat: boolean('pays_vat').notNull(),
+    vatRate: tinyint('vat_rate').$type<(typeof VAT_RATES)[number]>(),
+    series: varchar('series', { length: 10 }).notNull(),
+    nextNumber: int('next_number').notNull(),
+    activeSince: date('active_since'),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  // Two clubs of one company must not give the same number twice.
+  (table) => [uniqueIndex('club_invoicing_series_idx').on(table.cui, table.series)],
+);
+
+/** What a player wants on their invoices. */
+export const billingDetails = mysqlTable('billing_details', {
+  userId: varchar('user_id', { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  person: json('person').$type<BillingPerson>(),
+  company: json('company').$type<BillingCompany>(),
+  createdAt: createdAt(),
+  updatedAt: updatedAt(),
+});
+
 /**
  * Every attempt to take money. What is owed for a booking is always worked out
  * from these rows and `refunds`, never stored on its own.
@@ -445,6 +485,8 @@ export const payments = mysqlTable(
     /** Only for saved cards: how often there was no answer, and when to ask again. */
     attempts: int('attempts').notNull().default(0),
     nextAttemptAt: date('next_attempt_at'),
+    /** Who the invoice is for, as it was when the payment started. Empty where the club gives none. */
+    buyer: json('buyer').$type<InvoiceBuyer>(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

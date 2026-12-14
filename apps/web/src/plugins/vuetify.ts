@@ -36,6 +36,7 @@ export const vuetify = createVuetify({
     VTextField: field,
     VTextarea: field,
     VAutocomplete: field,
+    VSelect: field,
     VCard: { rounded: 'lg', VCardActions: { VBtn: { slim: false } } },
     VAlert: { variant: 'tonal', rounded: 'lg' },
   },

@@ -22,6 +22,8 @@ export async function createTestApp(env: Record<string, string> = {}) {
     UPLOADS_DIR: uploadsDir,
     COOKIE_SECURE: 'false',
     TRUSTED_PROXIES: '10.0.0.1',
+    // Nothing listens here: tests never ask the real tax office.
+    ANAF_PUBLIC_URL: 'http://127.0.0.1:9',
     ...env,
   });
   const { db, close } = createDb(config.DATABASE_URL);
