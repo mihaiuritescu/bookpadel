@@ -442,6 +442,9 @@ export const payments = mysqlTable(
     sessionUrl: varchar('session_url', { length: 2000 }),
     intentId: varchar('intent_id', { length: 64 }).unique(),
     paidAt: date('paid_at'),
+    /** Only for saved cards: how often there was no answer, and when to ask again. */
+    attempts: int('attempts').notNull().default(0),
+    nextAttemptAt: date('next_attempt_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

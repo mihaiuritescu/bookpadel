@@ -300,15 +300,32 @@ export const paymentFailedMail = (locale: Locale, name: string, data: PaymentMai
   paymentMail(locale, name, data, link, {
     ro: (amount) => ({
       subject: `Mai ai de plătit ${amount} pentru teren`,
-      body: `Am încercat să luăm restul de ${amount} de pe cardul tău, dar banca a refuzat plata. Plătește suma din pagina meciului, cu același card sau cu altul.`,
+      body: `Am încercat să luăm restul de ${amount} de pe cardul tău, dar plata nu a reușit. Plătește suma din pagina meciului, cu același card sau cu altul.`,
       button: `Plătește ${amount}`,
       footer: 'Până plătești, nu poți face rezervări noi.',
     }),
     en: (amount) => ({
       subject: `You still have ${amount} to pay for the court`,
-      body: `We tried to charge the remaining ${amount} to your card, but the bank refused. Pay it from the match page, with the same card or another one.`,
+      body: `We tried to charge the remaining ${amount} to your card, but the payment did not go through. Pay it from the match page, with the same card or another one.`,
       button: `Pay ${amount}`,
       footer: 'You cannot make new bookings until this is paid.',
+    }),
+  });
+
+/** For admins. Goes to Stripe, because only there one can see whether the money was taken. */
+export const chargeStuckMail = (locale: Locale, name: string, data: PaymentMailData, paymentId: string) =>
+  paymentMail(locale, name, data, 'https://dashboard.stripe.com', {
+    ro: (amount) => ({
+      subject: `Nu putem lua ${amount} de pe un card salvat`,
+      body: `Stripe nu acceptă cererea sau nu răspunde, deci nu pare să fie o problemă cu cardul. Verifică permisiunile cheii Stripe și jurnalul API-ului, unde plata are id-ul ${paymentId}.`,
+      button: 'Deschide Stripe',
+      footer: 'Cât timp se poate, încercăm din nou singuri, cel mult o zi. Apoi organizatorul este rugat să plătească el; verifică înainte în Stripe dacă banii nu au fost luați deja.',
+    }),
+    en: (amount) => ({
+      subject: `We cannot charge ${amount} to a saved card`,
+      body: `Stripe does not accept the request or does not answer, so it does not look like a problem with the card. Check the permissions of the Stripe key and the API log, where the payment has the id ${paymentId}.`,
+      button: 'Open Stripe',
+      footer: 'We keep trying for as long as we can, at most a day. Then the organiser is asked to pay; check in Stripe before that whether the money was already taken.',
     }),
   });
 
