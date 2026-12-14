@@ -44,7 +44,7 @@
 1. **Foundation: done.** Docker, accounts, confirmed addresses, password reset, player profile, two languages.
 2. **Clubs: done.** Club profile, photos, courts, opening hours, closures, prices, durations, free-cancellation deadline, approval by an admin.
 3. **Booking: done.** Club search, free slots, reservation, cancelling, club calendar, manual bookings and blocks, emails. Bookings are confirmed at once and paid at the club until phase 4.
-4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Checked against Stripe's mock server and tested in a real Stripe sandbox, with club accounts created through Accounts v1.
+4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Checked against Stripe's mock server. In a real Stripe sandbox, connecting a club (through Accounts v1) and a player paying for a court with split payment both worked.
 5. **Social: done.** Invitations, guests, invite links, friends, open matches, messages, match rooms, notifications, block and report, suspending players. Built before phase 4, so payments can be split between real players.
 6. **Finish: done.** Favourite clubs, add to calendar, full browser tests, mobile polish.
 
@@ -58,7 +58,7 @@ Waitlist, match results and statistics, recurring bookings, club reviews, tourna
 - With more than one API server, add the Redis adapter for Socket.IO and sticky sessions, or live messages only reach people on the same server.
 - Serve the web app with the headers from `apps/web/security-headers.ts`. Payments happen on Stripe's own pages, so no Stripe address is needed there.
 - Move club accounts to Stripe Accounts v2. Stripe refuses v1 for new Connect platforms unless "Accounts v1 support" is turned on, which is only meant for testing here. It changes how accounts are created, the onboarding link and the check that a club can take payments.
-- Repeat the payment flows in the Stripe sandbox after that move, then set live keys and a webhook for connected accounts.
+- After that move, repeat connecting a club and split payment in the Stripe sandbox, and try what was not tried there yet: full payment, charging the saved card for unpaid parts at the deadline, a refused card, refunds and webhooks. Then set live keys and a webhook for connected accounts.
 - Have a lawyer check the terms for saved cards and cancellations.
 - Independent security test before real payments.
 - Terms and privacy pages, account deletion and data export (GDPR), a real email provider, production images and hosting.
