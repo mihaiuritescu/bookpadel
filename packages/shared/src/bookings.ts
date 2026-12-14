@@ -38,8 +38,8 @@ export const createBookingSchema = z.object({
   /** What the player saw. The booking is refused if it costs something else by now. */
   expectedPrice: z.number().int().min(0),
   payment: z.enum(PAYMENT_MODES),
-  /** Only matters where the club gives invoices. */
-  billTo: z.enum(BILL_TO).default('person'),
+  /** Only for online payments. */
+  billTo: z.enum(BILL_TO).default('none'),
   /** An earlier match whose players should be invited again. */
   inviteFrom: z.string().max(36).optional(),
 });
@@ -100,8 +100,6 @@ export interface ClubSearchResponse {
 /** What anyone can see about an approved club. */
 export type PublicClub = Omit<ClubDetails, 'status' | 'statusNote' | 'priceRules'> & {
   accepts: { online: boolean; atClub: boolean };
-  /** For online payments. Players then have to say who the invoice is for. */
-  givesInvoices: boolean;
   isFavourite: boolean;
 };
 

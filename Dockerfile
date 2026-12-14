@@ -2,7 +2,7 @@
 # by docker-compose.yml; rebuild only when dependencies change.
 FROM node:24-bookworm-slim
 WORKDIR /app
-RUN mkdir -p /data/uploads && chown -R node:node /app /data
+RUN mkdir -p /data/uploads /data/private && chown -R node:node /app /data
 USER node
 COPY --chown=node:node package.json package-lock.json tsconfig.base.json ./
 COPY --chown=node:node apps/api/package.json apps/api/

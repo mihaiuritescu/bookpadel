@@ -7,6 +7,7 @@ import {
   COURT_ENVIRONMENTS,
   COURT_TYPES,
   DEFAULT_TIMEZONE,
+  INVOICE_KINDS,
   JOIN_MODES,
   LOCALES,
   MATCH_PLAYER_STATUSES,
@@ -30,7 +31,6 @@ import {
   type Duration,
   type InvoiceBuyer,
   type NotificationData,
-  type VAT_RATES,
 } from '@bookpadel/shared';
 import {
   type AnyMySqlColumn,
@@ -423,31 +423,6 @@ export const notifications = mysqlTable(
   (table) => [index('notifications_user_idx').on(table.userId, table.id)],
 );
 
-/** What a club has on its invoices. They exist for payments since `activeSince`. */
-export const clubInvoicing = mysqlTable(
-  'club_invoicing',
-  {
-    clubId: varchar('club_id', { length: 36 })
-      .primaryKey()
-      .references(() => clubs.id),
-    cui: varchar('cui', { length: 10 }).notNull(),
-    name: varchar('name', { length: 150 }).notNull(),
-    regNumber: varchar('reg_number', { length: 40 }),
-    county: varchar('county', { length: 2 }).notNull().$type<County>(),
-    city: varchar('city', { length: 80 }).notNull(),
-    address: varchar('address', { length: 200 }).notNull(),
-    paysVat: boolean('pays_vat').notNull(),
-    vatRate: tinyint('vat_rate').$type<(typeof VAT_RATES)[number]>(),
-    series: varchar('series', { length: 10 }).notNull(),
-    nextNumber: int('next_number').notNull(),
-    activeSince: date('active_since'),
-    createdAt: createdAt(),
-    updatedAt: updatedAt(),
-  },
-  // Two clubs of one company must not give the same number twice.
-  (table) => [uniqueIndex('club_invoicing_series_idx').on(table.cui, table.series)],
-);
-
 /** What a player wants on their invoices. */
 export const billingDetails = mysqlTable('billing_details', {
   userId: varchar('user_id', { length: 36 })
@@ -457,6 +432,12 @@ export const billingDetails = mysqlTable('billing_details', {
   company: json('company').$type<BillingCompany>(),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
+});
+
+/** When the club was asked for an invoice or a credit note, and reminded. */
+const clubEmails = () => ({
+  invoiceAskedAt: date('invoice_asked_at'),
+  invoiceRemindedAt: date('invoice_reminded_at'),
 });
 
 /**
@@ -485,8 +466,9 @@ export const payments = mysqlTable(
     /** Only for saved cards: how often there was no answer, and when to ask again. */
     attempts: int('attempts').notNull().default(0),
     nextAttemptAt: date('next_attempt_at'),
-    /** Who the invoice is for, as it was when the payment started. Empty where the club gives none. */
+    /** Who the invoice is for. Empty when nobody asked for one. */
     buyer: json('buyer').$type<InvoiceBuyer>(),
+    ...clubEmails(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
@@ -505,8 +487,33 @@ export const refunds = mysqlTable(
     status: mysqlEnum('status', REFUND_STATUSES).notNull().default('pending'),
     attempts: int('attempts').notNull().default(0),
     nextAttemptAt: date('next_attempt_at').notNull().$defaultFn(() => new Date()),
+    /** Already taken off the invoice, so it needs no credit note. */
+    isBeforeInvoice: boolean('is_before_invoice').notNull().default(false),
+    ...clubEmails(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
   (table) => [index('refunds_payment_idx').on(table.paymentId), index('refunds_due_idx').on(table.status, table.nextAttemptAt)],
+);
+
+/**
+ * Invoices and credit notes that clubs made in their own software. What is still
+ * to be made is worked out from payments, refunds and these rows.
+ */
+export const invoiceDocuments = mysqlTable(
+  'invoice_documents',
+  {
+    /** The refund of a credit note, otherwise the payment. There is at most one for each. */
+    subjectId: varchar('subject_id', { length: 36 }).primaryKey(),
+    paymentId: varchar('payment_id', { length: 36 })
+      .notNull()
+      .references(() => payments.id),
+    kind: mysqlEnum('kind', INVOICE_KINDS).notNull(),
+    amount: int('amount').notNull(),
+    number: varchar('number', { length: 40 }).notNull(),
+    file: varchar('file', { length: 100 }),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index('invoice_documents_payment_idx').on(table.paymentId)],
 );

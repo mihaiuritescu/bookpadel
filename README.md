@@ -92,6 +92,6 @@ docs/plan.md      Decisions and roadmap
 - **Free times** are calculated in `packages/shared/src/availability.ts`, time zones in `time.ts`. Bookings are stored in UTC, with one `booking_slots` row per court and half hour; its primary key is what prevents double booking.
 - **Matches:** a player's booking plus the rows in `booking_players`. Every change locks the booking first, so a match can never have too many players.
 - **Payments** are in `apps/api/src/modules/payments`. What is owed is always worked out from `payments` and `refunds`. `PaymentService.settle` is the only place where a payment becomes paid, and `tick` does everything that is due.
-- **Invoices** are in `apps/api/src/modules/invoices`, for now only the details of clubs and buyers. Company details come from the tax office's public web service, which needs no account.
+- **Invoices** are made by clubs in their own software. `apps/api/src/modules/invoices` only keeps who asked for one and what the club answered; what is still to be made is worked out from `payments`, `refunds` and `invoice_documents`. PDFs are in `PRIVATE_DIR`, never in the public uploads folder. Company details come from the tax office's public web service, which needs no account.
 - **Live updates** go through `apps/api/src/lib/realtime.ts` and `apps/web/src/stores/live.ts`.
 - **Settings** for the API are listed in `apps/api/src/config.ts`. `docker-compose.yml` is for local development only.

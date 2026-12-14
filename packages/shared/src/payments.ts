@@ -58,11 +58,9 @@ export interface MatchPayment {
   myShare: number;
   /** What the organiser can pay for everyone else right now. */
   rest: number;
-  /** The club gives invoices for online payments. */
-  givesInvoices: boolean;
 }
 
-export const payBookingSchema = z.object({ what: z.enum(['share', 'rest']), billTo: z.enum(BILL_TO).default('person') });
+export const payBookingSchema = z.object({ what: z.enum(['share', 'rest']), billTo: z.enum(BILL_TO).default('none') });
 
 export interface CheckoutResponse {
   /** Where to send the browser to pay. */

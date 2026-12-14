@@ -1,4 +1,4 @@
-import type { Locale, PaymentMode } from '@bookpadel/shared';
+import type { InvoiceKind, Locale, PaymentMode } from '@bookpadel/shared';
 import { renderMail } from './email-templates.ts';
 
 export interface BookingMailData {
@@ -380,6 +380,64 @@ export const refundFailedMail = (
           footer: 'The reason is in Stripe, in the club’s account, or in the API log.',
         },
       })[reader],
+  });
+
+/** For the club. The buyer's details are only on the page, not in emails. */
+export const invoiceAskedMail = (
+  locale: Locale,
+  name: string,
+  data: PaymentMailData,
+  link: string,
+  about: { kind: InvoiceKind; buyer: string; invoiceNumber: string | null; isReminder: boolean },
+) =>
+  paymentMail(locale, name, data, link, {
+    ro: (amount) => ({
+      subject: `${about.isReminder ? 'Reamintire: ' : ''}${about.kind === 'invoice' ? 'factură' : 'storno'} de ${amount} pentru ${about.buyer}`,
+      body:
+        about.kind === 'invoice'
+          ? `${about.buyer} a plătit online ${amount} și a cerut factură. Emite-o în programul tău de facturare, apoi notează numărul ei în BookPadel.`
+          : `${amount} se întorc la ${about.buyer}, după ce ai emis factura ${about.invoiceNumber}. Emite documentul de corecție în programul tău de facturare, apoi notează numărul lui în BookPadel.`,
+      button: 'Vezi datele',
+      footer: `Primești acest mesaj pentru că administrezi ${data.club}.`,
+    }),
+    en: (amount) => ({
+      subject: `${about.isReminder ? 'Reminder: ' : ''}${about.kind === 'invoice' ? 'invoice' : 'credit note'} of ${amount} for ${about.buyer}`,
+      body:
+        about.kind === 'invoice'
+          ? `${about.buyer} paid ${amount} online and asked for an invoice. Make it in your invoicing software, then enter its number in BookPadel.`
+          : `${amount} is going back to ${about.buyer}, after you made invoice ${about.invoiceNumber}. Make the credit note in your invoicing software, then enter its number in BookPadel.`,
+      button: 'View details',
+      footer: `You get this message because you manage ${data.club}.`,
+    }),
+  });
+
+export const invoiceIssuedMail = (
+  locale: Locale,
+  name: string,
+  data: PaymentMailData,
+  link: string,
+  kind: InvoiceKind,
+  number: string,
+) =>
+  paymentMail(locale, name, data, link, {
+    ro: (amount) => ({
+      subject: kind === 'invoice' ? `Factura ta de la ${data.club}: ${number}` : `Corecția facturii tale de la ${data.club}: ${number}`,
+      body:
+        kind === 'invoice'
+          ? `Clubul a emis factura ${number}, pentru ${amount}.`
+          : `Clubul a emis documentul de corecție ${number}, pentru cei ${amount} returnați.`,
+      button: 'Vezi în BookPadel',
+      footer: 'Dacă clubul a atașat documentul, îl descarci de acolo. Altfel, cere-l direct clubului.',
+    }),
+    en: (amount) => ({
+      subject: kind === 'invoice' ? `Your invoice from ${data.club}: ${number}` : `Your credit note from ${data.club}: ${number}`,
+      body:
+        kind === 'invoice'
+          ? `The club made invoice ${number}, for ${amount}.`
+          : `The club made credit note ${number}, for the ${amount} that was returned.`,
+      button: 'View in BookPadel',
+      footer: 'If the club attached the document, you can download it there. Otherwise ask the club for it.',
+    }),
   });
 
 export const paymentReminderMail = (locale: Locale, name: string, data: PaymentMailData, link: string) =>

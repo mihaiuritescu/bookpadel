@@ -208,8 +208,7 @@ const amountNow = computed(() => {
   return payment.value === 'split' ? organiserShareOf(total, capacity) : total;
 });
 
-/** Online payments at clubs that give invoices. */
-const needsBuyer = computed(() => props.club.givesInvoices && !!payment.value && payment.value !== 'club' && session.user?.role === 'player');
+const paysOnline = computed(() => !!payment.value && payment.value !== 'club' && session.user?.role === 'player');
 
 async function book() {
   const chosen = selection.value;
@@ -320,14 +319,14 @@ async function book() {
             class="mt-5"
           />
           <p v-else class="mt-5 font-medium">{{ $t('pay.unavailable') }}</p>
-          <BillingChoice v-if="needsBuyer && !live.counts.overdueBookingId" class="mt-5" />
+          <BillingChoice v-if="paysOnline && !live.counts.overdueBookingId" v-model="billing.billTo" class="mt-5" />
           <p v-if="group" class="mt-3 font-medium">{{ $t('match.againWith', { names: group.join(', ') }) }}</p>
           <div class="mt-4">
             <template v-if="live.counts.overdueBookingId">
               <p class="mb-3 font-medium">{{ $t('errors.payment_overdue') }}</p>
               <v-btn :to="{ name: 'booking', params: { id: live.counts.overdueBookingId } }" color="error" size="large" block>{{ $t('pay.goToOverdue') }}</v-btn>
             </template>
-            <v-btn v-else-if="session.user?.role === 'player'" color="secondary" size="large" block :loading="pending" :disabled="!payment || (needsBuyer && !billing.isReady)" @click="book">
+            <v-btn v-else-if="session.user?.role === 'player'" color="secondary" size="large" block :loading="pending" :disabled="!payment || (paysOnline && !billing.isReady)" @click="book">
               {{ $t(payment === 'club' ? 'book.submit' : 'pay.continue') }} · {{ price(payment === 'club' ? selection.price : amountNow) }}
             </v-btn>
             <v-btn v-else-if="!session.user" :to="{ name: 'login', query: { redirect: route.fullPath } }" color="primary" size="large" block>

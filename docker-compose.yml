@@ -48,6 +48,7 @@ services:
       - ./apps/api/drizzle:/app/apps/api/drizzle
       - ./packages/shared/src:/app/packages/shared/src
       - uploads:/data/uploads
+      - private:/data/private
     depends_on:
       mysql:
         condition: service_healthy
@@ -122,3 +123,4 @@ volumes:
   mysql-data:
   redis-data:
   uploads:
+  private:

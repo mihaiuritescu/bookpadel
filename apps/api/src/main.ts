@@ -12,10 +12,11 @@ const mailer = createSmtpMailer(config.SMTP_URL, config.MAIL_FROM);
 const app = await buildApp({ config, db, redis, mailer });
 redis.on('error', (error) => app.log.error({ err: error }, 'Redis connection problem'));
 
-// Ends holds, collects what is due, sends refunds and reminders.
+// Ends holds, collects what is due, sends refunds and reminders, and asks clubs for invoices.
 const PAYMENT_CHECK_MS = 15_000;
 const paymentTimer = setInterval(() => {
   app.background.run('payment check', () => app.payments.tick());
+  app.background.run('invoice check', () => app.invoices.tick());
 }, PAYMENT_CHECK_MS);
 
 async function shutdown() {

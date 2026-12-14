@@ -3,6 +3,12 @@ import { COUNTIES, type County } from './constants.ts';
 
 const text = (max: number) => z.string('required').trim().min(1, 'required').max(max, 'text_too_long');
 
+const optionalText = (max: number) =>
+  z.preprocess(
+    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
+    z.string().trim().max(max, 'text_too_long').nullable(),
+  );
+
 /** The last digit of a Romanian company number is calculated from the others. */
 export function isCui(digits: string): boolean {
   if (!/^[1-9]\d{1,9}$/.test(digits)) return false;
@@ -35,14 +41,12 @@ const companyFields = {
   cui: cuiSchema,
   name: text(150),
   /** Number in the trade register. Not every organisation has one. */
-  regNumber: z.preprocess(
-    (value) => (typeof value === 'string' && value.trim() === '' ? null : value),
-    z.string().trim().max(40, 'text_too_long').nullable(),
-  ),
+  regNumber: optionalText(40),
   ...addressFields,
 };
 
-export const billingPersonSchema = z.object(addressFields).refine(hasSector, sectorIssue);
+/** The street is up to them: the place is enough for a private person. */
+export const billingPersonSchema = z.object({ ...addressFields, address: optionalText(200) }).refine(hasSector, sectorIssue);
 export type BillingPerson = z.infer<typeof billingPersonSchema>;
 
 export const billingCompanySchema = z.object(companyFields).refine(hasSector, sectorIssue);
@@ -54,37 +58,12 @@ export interface BillingDetails {
   company: BillingCompany | null;
 }
 
-export const BILL_TO = ['person', 'company'] as const;
+/** An invoice is only made when someone asks for it. */
+export const BILL_TO = ['none', 'person', 'company'] as const;
 export type BillTo = (typeof BILL_TO)[number];
 
-/** Who an invoice is for, frozen when the payment starts. */
+/** Who an invoice is for, as it was when they asked. */
 export type InvoiceBuyer = ({ type: 'person'; name: string } & BillingPerson) | ({ type: 'company' } & BillingCompany);
-
-export const VAT_RATES = [21, 11] as const;
-
-export const clubInvoicingSchema = z
-  .object({
-    ...companyFields,
-    paysVat: z.boolean(),
-    vatRate: z.literal(VAT_RATES, 'required').nullable(),
-    series: z
-      .string('required')
-      .trim()
-      .min(1, 'required')
-      .transform((value) => value.toUpperCase())
-      .pipe(z.string().regex(/^[A-Z0-9-]{1,10}$/, 'series_invalid')),
-    /** Not 1 for clubs that used the series before. */
-    nextNumber: z.number('number_invalid').int('number_invalid').min(1, 'number_invalid').max(99_999_999, 'number_invalid'),
-  })
-  .refine(hasSector, sectorIssue)
-  .refine((value) => !value.paysVat || value.vatRate !== null, { path: ['vatRate'], message: 'required' });
-export type ClubInvoicingInput = z.infer<typeof clubInvoicingSchema>;
-
-export interface ClubInvoicingResponse {
-  details: ClubInvoicingInput | null;
-  /** Payments give invoices. */
-  isActive: boolean;
-}
 
 /** From the tax office's public register. What it does not know is empty. */
 export interface CompanyInfo {
@@ -94,5 +73,56 @@ export interface CompanyInfo {
   county: County | null;
   city: string;
   address: string;
-  paysVat: boolean;
 }
+
+/** How long after paying people can still ask. Later they talk to the club. */
+export const INVOICE_REQUEST_DAYS = 30;
+export const PDF_MAX_BYTES = 5 * 1024 * 1024;
+
+export const invoiceRequestSchema = z.object({ billTo: z.enum(BILL_TO) });
+
+export const INVOICE_KINDS = ['invoice', 'credit_note'] as const;
+export type InvoiceKind = (typeof INVOICE_KINDS)[number];
+
+/** Made by the club in its own software; we only know about it. */
+export interface InvoiceDocument {
+  /** Of the payment, or of the refund for a credit note. */
+  id: string;
+  kind: InvoiceKind;
+  number: string;
+  hasFile: boolean;
+}
+
+/** One of my payments for a match, and its invoice. */
+export interface PlayerInvoice {
+  paymentId: string;
+  /** Paid and not given back. */
+  amount: number;
+  buyer: InvoiceBuyer | null;
+  /** To ask for the first time. A request can be changed until the club has made the invoice. */
+  canAsk: boolean;
+  documents: InvoiceDocument[];
+}
+
+/** Something a club has to make, or has made. */
+export interface ClubInvoice {
+  id: string;
+  kind: InvoiceKind;
+  amount: number;
+  buyer: InvoiceBuyer;
+  paidAt: string;
+  booking: { date: string; start: number; duration: number; courtName: string };
+  /** The invoice a credit note belongs to. */
+  invoiceNumber: string | null;
+  document: InvoiceDocument | null;
+  /** Changes when the buyer or the amount does, so nobody confirms what they have not seen. */
+  version: string;
+}
+
+export interface ClubInvoicesResponse {
+  todo: ClubInvoice[];
+  done: ClubInvoice[];
+}
+
+export const issueInvoiceSchema = z.object({ number: text(40), version: z.string().max(64) });
+export type IssueInvoiceInput = z.infer<typeof issueInvoiceSchema>;

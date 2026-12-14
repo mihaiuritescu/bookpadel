@@ -34,7 +34,7 @@ import {
 import type { Mailer } from '../../lib/mailer.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import { loadSchedules } from '../clubs/schedules.ts';
-import type { InvoiceDetails } from '../invoices/details.ts';
+import type { BillingService } from '../invoices/billing.ts';
 import { openRoom, type MatchService } from '../matches/service.ts';
 import { loadLedgers } from '../payments/ledger.ts';
 import { holdUntil, type PaymentService } from '../payments/service.ts';
@@ -56,7 +56,7 @@ export class BookingService {
     private readonly background: BackgroundTasks,
     private readonly matches: MatchService,
     private readonly payments: PaymentService,
-    private readonly invoices: InvoiceDetails,
+    private readonly billing: BillingService,
   ) {
     payments.events = {
       onConfirm: (tx, booking) => openRoom(tx, booking.id, booking.organiserId!),
@@ -106,7 +106,7 @@ export class BookingService {
       }
 
       const isOnline = payment !== 'club';
-      const buyer = isOnline ? await this.invoices.buyerFor(tx, club.id, player, billTo) : null;
+      const buyer = isOnline ? await this.billing.buyer(tx, player, billTo) : null;
       const startsAt = slots[0]!;
       const freeCancelUntil = new Date(startsAt.getTime() - club.cancellationHours * HOUR_MS);
       const bookingId = await this.reserve(tx, slots, {

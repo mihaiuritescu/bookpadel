@@ -78,6 +78,20 @@
       "when": 1797272113527,
       "tag": "0010_invoice_details",
       "breakpoints": true
+    },
+    {
+      "idx": 11,
+      "version": "5",
+      "when": 1797274756596,
+      "tag": "0011_drop_club_invoicing",
+      "breakpoints": true
+    },
+    {
+      "idx": 12,
+      "version": "5",
+      "when": 1797274758429,
+      "tag": "0012_invoice_requests",
+      "breakpoints": true
     }
   ]
 }
