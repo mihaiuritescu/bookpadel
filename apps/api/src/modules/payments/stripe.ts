@@ -1,12 +1,6 @@
 import Stripe from 'stripe';
 import type { CheckoutInput, CheckoutState, PaymentProvider, SavedCardCharge } from './provider.ts';
 
-function isReplayedRefusal(error: unknown): boolean {
-  if (!(error instanceof Stripe.errors.StripeError)) return false;
-  const status = error.statusCode ?? 0;
-  return status >= 400 && status < 500 && error.headers?.['idempotent-replayed'] === 'true';
-}
-
 /** Stripe does not allow less. Holds that end sooner close the page themselves. */
 const SESSION_MINUTES = 31;
 
@@ -32,30 +26,29 @@ export class StripeProvider implements PaymentProvider {
   }
 
   async createAccount(club: { id: string; name: string; email: string }): Promise<string> {
-    const key = `account-${club.id}`;
+    const key = `account-v2-${club.id}`;
     try {
       return await this.createAccountOnce(club, key);
     } catch (error) {
-      // Stripe keeps the answer to a key for a day and replays it. A replayed refusal means
-      // nothing was created, but the cause may be fixed by now, so ask again under a new key.
-      // A replayed success is still returned as before, so a club never gets two accounts.
-      if (!isReplayedRefusal(error)) throw error;
+      // Stripe remembers a key for 30 days and refuses it when the content is different, for
+      // example after the club changed its name. An account made by the earlier request was
+      // never saved, so nobody has used it.
+      if (!(error instanceof Stripe.errors.StripeIdempotencyError)) throw error;
       return this.createAccountOnce(club, `${key}-${Date.now()}`);
     }
   }
 
   private async createAccountOnce(club: { id: string; name: string; email: string }, idempotencyKey: string): Promise<string> {
-    const account = await this.stripe.accounts.create(
+    const account = await this.stripe.v2.core.accounts.create(
       {
-        country: 'RO',
-        email: club.email,
-        business_profile: { name: club.name },
-        controller: {
-          fees: { payer: 'account' },
-          losses: { payments: 'stripe' },
-          requirement_collection: 'stripe',
-          stripe_dashboard: { type: 'full' },
-        },
+        contact_email: club.email,
+        display_name: club.name,
+        dashboard: 'full',
+        // Company or sole trader is left out: Stripe asks the club.
+        identity: { country: 'ro' },
+        // The club is the seller, which is all that direct charges need.
+        configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+        defaults: { responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
         metadata: { clubId: club.id },
       },
       { idempotencyKey },
@@ -64,17 +57,18 @@ export class StripeProvider implements PaymentProvider {
   }
 
   async onboardingUrl(account: string): Promise<string> {
-    const link = await this.stripe.accountLinks.create({
+    const page = `${this.appUrl}/club/payments?returned=1`;
+    const link = await this.stripe.v2.core.accountLinks.create({
       account,
-      type: 'account_onboarding',
-      return_url: `${this.appUrl}/club/payments?returned=1`,
-      refresh_url: `${this.appUrl}/club/payments?returned=1`,
+      use_case: { type: 'account_onboarding', account_onboarding: { return_url: page, refresh_url: page } },
     });
     return link.url;
   }
 
   async canCharge(account: string): Promise<boolean> {
-    return (await this.stripe.accounts.retrieve(account)).charges_enabled;
+    // Stripe leaves the configuration out of the answer unless it is asked for.
+    const { configuration } = await this.stripe.v2.core.accounts.retrieve(account, { include: ['configuration.merchant'] });
+    return configuration?.merchant?.capabilities?.card_payments?.status === 'active';
   }
 
   async createCheckout(input: CheckoutInput): Promise<{ sessionId: string; url: string }> {

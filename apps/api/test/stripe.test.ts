@@ -1,5 +1,7 @@
+import { createServer } from 'node:http';
+import type { AddressInfo } from 'node:net';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
 import { StripeProvider } from '../src/modules/payments/stripe.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
@@ -18,10 +20,7 @@ describe('requests to Stripe', () => {
     email: 'ana@example.ro', locale: 'ro' as const, successUrl: 'http://localhost:5173/ok', cancelUrl: 'http://localhost:5173/no',
   };
 
-  it('are accepted for accounts, payment pages, saved cards and refunds', async () => {
-    expect(await provider.createAccount({ id: 'club-1', name: 'Club', email: 'club@example.ro' })).toMatch(/^acct_/);
-    expect(await provider.onboardingUrl(account)).toMatch(/^https:/);
-    expect(await provider.canCharge(account)).toEqual(expect.any(Boolean));
+  it('are accepted for payment pages, saved cards and refunds', async () => {
     for (const saveCard of [true, false]) {
       const { sessionId } = await provider.createCheckout({ ...checkout, saveCard });
       expect(sessionId).toEqual(expect.any(String));
@@ -35,6 +34,108 @@ describe('requests to Stripe', () => {
   it('would be refused if they were wrong', async () => {
     const stripe = new Stripe('sk_test_mock', { host: new URL(MOCK_URL).hostname, port: 12111, protocol: 'http' });
     await expect(stripe.refunds.create({ amount: 'much' as never })).rejects.toThrow();
+  });
+});
+
+/**
+ * stripe-mock does not know Accounts v2, so a small server writes down what we send.
+ * Whether Stripe accepts it can only be seen in a real sandbox.
+ */
+describe('club accounts', () => {
+  interface Sent { method: string; url: URL; key: unknown; body: unknown }
+  let sent: Sent[] = [];
+  let answers: { status: number; body: object }[] = [];
+  let provider: StripeProvider;
+  const server = createServer(async (request, response) => {
+    let body = '';
+    for await (const chunk of request) body += chunk;
+    sent.push({
+      method: request.method!,
+      url: new URL(request.url!, 'http://stripe'),
+      key: request.headers['idempotency-key'],
+      body: body ? JSON.parse(body) : null,
+    });
+    const answer = answers.shift() ?? { status: 404, body: { error: { code: 'not_found', message: 'Unexpected request' } } };
+    // Otherwise the library repeats some refusals by itself.
+    response.writeHead(answer.status, { 'content-type': 'application/json', 'stripe-should-retry': 'false' });
+    response.end(JSON.stringify(answer.body));
+  });
+  beforeAll(async () => {
+    await new Promise<void>((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address() as AddressInfo;
+    provider = new StripeProvider('sk_test_mock', 'http://localhost:5173', `http://127.0.0.1:${port}`);
+  });
+  afterAll(() => {
+    server.close();
+    server.closeAllConnections();
+  });
+  beforeEach(() => {
+    sent = [];
+    answers = [];
+  });
+
+  const club = { id: 'club-1', name: 'Club', email: 'club@example.ro' };
+  const ok = (body: object) => ({ status: 200, body });
+  const refusal = (status: number, type: string) => ({ status, body: { error: { type, code: type, message: 'No' } } });
+  const created = ok({ id: 'acct_1', object: 'v2.core.account' });
+
+  it('are created so that the club sells, pays the fees and has its own dashboard', async () => {
+    answers = [created];
+    expect(await provider.createAccount(club)).toBe('acct_1');
+    expect(sent).toHaveLength(1);
+    expect(sent[0]).toMatchObject({ method: 'POST', key: 'account-v2-club-1' });
+    expect(sent[0]!.url.pathname).toBe('/v2/core/accounts');
+    expect(sent[0]!.body).toEqual({
+      contact_email: 'club@example.ro',
+      display_name: 'Club',
+      dashboard: 'full',
+      identity: { country: 'ro' },
+      configuration: { merchant: { capabilities: { card_payments: { requested: true } } } },
+      defaults: { responsibilities: { fees_collector: 'stripe', losses_collector: 'stripe' } },
+      metadata: { clubId: 'club-1' },
+    });
+  });
+
+  it('are asked for under a new key only when the club changed in between', async () => {
+    answers = [refusal(409, 'idempotency_error'), created];
+    expect(await provider.createAccount({ ...club, name: 'New name' })).toBe('acct_1');
+    expect(sent.map((request) => request.key)).toEqual(['account-v2-club-1', expect.stringMatching(/^account-v2-club-1-\d+$/)]);
+
+    sent = [];
+    answers = [refusal(400, 'invalid_request_error'), created];
+    await expect(provider.createAccount(club)).rejects.toThrow(Stripe.errors.StripeError);
+    expect(sent).toHaveLength(1);
+  });
+
+  it('get a page where the club fills in its details', async () => {
+    answers = [ok({ object: 'v2.core.account_link', url: 'https://connect.stripe.com/setup/1' })];
+    expect(await provider.onboardingUrl('acct_1')).toBe('https://connect.stripe.com/setup/1');
+    const page = 'http://localhost:5173/club/payments?returned=1';
+    expect(sent).toHaveLength(1);
+    expect(sent[0]!.method).toBe('POST');
+    expect(sent[0]!.url.pathname).toBe('/v2/core/account_links');
+    expect(sent[0]!.body).toEqual({
+      account: 'acct_1',
+      use_case: { type: 'account_onboarding', account_onboarding: { return_url: page, refresh_url: page } },
+    });
+  });
+
+  it('take payments only while card payments are active', async () => {
+    const withStatus = (status: string) => ({ merchant: { capabilities: { card_payments: { status, status_details: [] } } } });
+    const cases: [object | null, boolean][] = [
+      [withStatus('active'), true],
+      [withStatus('pending'), false],
+      [withStatus('restricted'), false],
+      [{ merchant: null }, false],
+      [null, false],
+    ];
+    for (const [configuration, expected] of cases) {
+      answers = [ok({ id: 'acct_1', object: 'v2.core.account', configuration })];
+      expect(await provider.canCharge('acct_1')).toBe(expected);
+    }
+    expect(sent[0]!.method).toBe('GET');
+    expect(sent[0]!.url.pathname).toBe('/v2/core/accounts/acct_1');
+    expect([...sent[0]!.url.searchParams.values()]).toEqual(['configuration.merchant']);
   });
 });
 
