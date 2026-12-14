@@ -54,7 +54,7 @@ export const bookingRoutes: FastifyPluginAsyncZod<{
     '/:id/pay',
     { schema: { params, body: payBookingSchema }, preHandler: payLimit },
     async (request): Promise<CheckoutResponse> => ({
-      url: await payments.pay(currentUser(request), request.params.id, request.body.what),
+      url: await payments.pay(currentUser(request), request.params.id, request.body.what, request.body.billTo),
     }),
   );
 

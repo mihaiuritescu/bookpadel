@@ -1,14 +1,20 @@
 <script setup lang="ts">
 import { changePasswordSchema, updateMeSchema, type PreferredSide } from '@bookpadel/shared';
-import { ref } from 'vue';
+import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { accountApi } from '@/api/account.ts';
+import { billingApi } from '@/api/billing.ts';
 import AvatarUpload from '@/components/AvatarUpload.vue';
+import CompanyForm from '@/components/billing/CompanyForm.vue';
+import PersonForm from '@/components/billing/PersonForm.vue';
 import LevelPicker from '@/components/LevelPicker.vue';
+import LoadState from '@/components/LoadState.vue';
 import PasswordField from '@/components/PasswordField.vue';
 import SidePicker from '@/components/SidePicker.vue';
+import Skel from '@/components/Skel.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useForm } from '@/composables/useForm.ts';
+import { useBillingStore } from '@/stores/billing.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
 
@@ -46,6 +52,13 @@ async function saveSearchable() {
   const wanted = isSearchable.value;
   if (!(await privacy.run(() => session.update({ isSearchable: wanted }), t('profile.saved')))) isSearchable.value = !wanted;
 }
+
+const billing = useBillingStore();
+const removal = useAction();
+onMounted(() => {
+  if (user.role === 'player' && !billing.details) void billing.load();
+});
+const removeCompany = () => removal.run(() => billing.apply(billingApi.removeCompany()), t('billing.removed'));
 
 const password = useForm(
   changePasswordSchema,
@@ -116,6 +129,25 @@ const password = useForm(
         class="max-w-lg"
         @update:model-value="saveSearchable"
       />
+    </section>
+
+    <section v-if="session.user.role === 'player'">
+      <div>
+        <h2>{{ $t('billing.profileTitle') }}</h2>
+        <p class="mt-2 text-muted">{{ $t('billing.profileHint') }}</p>
+      </div>
+      <LoadState v-if="!billing.details" :failed="billing.failed" class="max-w-lg" @retry="billing.load">
+        <Skel v-for="row in 4" :key="row" height="56px" class="mb-3" />
+      </LoadState>
+      <div v-else class="max-w-lg">
+        <h3 class="mb-3 font-semibold">{{ $t('billing.to.person') }}</h3>
+        <PersonForm :person="billing.details.person" />
+        <h3 class="mt-8 mb-3 font-semibold">{{ $t('billing.to.company') }}</h3>
+        <!-- Starts empty again once the company is removed. -->
+        <CompanyForm :key="String(!!billing.details.company)" :company="billing.details.company">
+          <v-btn v-if="billing.details.company" variant="text" color="error" :loading="removal.pending.value" @click="removeCompany">{{ $t('billing.remove') }}</v-btn>
+        </CompanyForm>
+      </div>
     </section>
 
     <section>

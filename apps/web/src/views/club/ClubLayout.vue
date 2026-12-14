@@ -38,6 +38,7 @@ const tabs = [
   { name: 'club-schedule', label: 'schedule' },
   { name: 'club-prices', label: 'prices' },
   { name: 'club-payments', label: 'payments' },
+  { name: 'club-invoicing', label: 'invoicing' },
 ] as const;
 
 async function load() {

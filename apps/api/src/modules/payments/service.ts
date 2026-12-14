@@ -6,8 +6,10 @@ import {
   shareOf,
   toLocal,
   formatTime,
+  type BillTo,
   type ClubPayment,
   type ClubPaymentsResponse,
+  type InvoiceBuyer,
   type MatchPayment,
   type NotificationType,
   type PaymentKind,
@@ -31,6 +33,7 @@ import type { Realtime } from '../../lib/realtime.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import { loadMailData } from '../bookings/mail-data.ts';
 import { bookingTime, type BookingRow } from '../bookings/time.ts';
+import type { InvoiceDetails } from '../invoices/details.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import { fullName } from '../social/players.ts';
 import { loadLedger, loadLedgers, type Ledger } from './ledger.ts';
@@ -94,6 +97,7 @@ export class PaymentService {
     private readonly background: BackgroundTasks,
     private readonly realtime: Realtime,
     private readonly notifications: NotificationService,
+    private readonly invoices: InvoiceDetails,
     private readonly log: FastifyBaseLogger,
   ) {}
 
@@ -109,7 +113,7 @@ export class PaymentService {
   /** The first payment of a new booking, written together with it. */
   async begin(
     tx: Transaction,
-    input: { bookingId: string; payerId: string; account: string; kind: PaymentKind; amount: number },
+    input: { bookingId: string; payerId: string; account: string; kind: PaymentKind; amount: number; buyer: InvoiceBuyer | null },
   ): Promise<string> {
     const [created] = await tx.insert(payments).values(input).$returningId();
     return created!.id;
@@ -152,7 +156,7 @@ export class PaymentService {
   }
 
   /** Pays one's own part, or as the organiser everything that is missing. */
-  async pay(user: UserRow, bookingId: string, what: 'share' | 'rest'): Promise<string> {
+  async pay(user: UserRow, bookingId: string, what: 'share' | 'rest', billTo: BillTo): Promise<string> {
     const { paymentId, url, outdated } = await transactionWithRetry(this.db, async (tx) => {
       const { booking, capacity, club } = await this.lock(tx, bookingId);
       const entries = await tx.select().from(bookingPlayers).where(eq(bookingPlayers.bookingId, bookingId));
@@ -180,7 +184,9 @@ export class PaymentService {
         );
       // Coming back to a page that is still right continues there.
       const same = open.find((payment) => payment.amount === amount && payment.sessionUrl && isRecent(payment));
-      const id = same?.id ?? (await this.begin(tx, { bookingId, payerId: user.id, account, kind: what, amount }));
+      const buyer = await this.invoices.buyerFor(tx, club.id, user, billTo);
+      if (same) await tx.update(payments).set({ buyer }).where(eq(payments.id, same.id));
+      const id = same?.id ?? (await this.begin(tx, { bookingId, payerId: user.id, account, kind: what, amount, buyer }));
       return { paymentId: id, url: same?.sessionUrl ?? null, outdated: open.filter((payment) => payment !== same) };
     });
     for (const payment of outdated) await this.close(payment);
@@ -281,6 +287,7 @@ export class PaymentService {
 
   async view(userId: string, rows: { booking: BookingRow; capacity: number; entries: EntryRow[] }[]) {
     const ledgers = await loadLedgers(this.db, rows.map((row) => row.booking.id));
+    const invoicing = await this.invoices.activeAmong(rows.map((row) => row.booking.clubId));
     return new Map(
       rows.map(({ booking, capacity, entries }) => {
         const ledger = ledgers.get(booking.id)!;
@@ -292,6 +299,7 @@ export class PaymentService {
           ...ledger,
           outstanding: booking.paymentMode !== 'club' && isOwed ? outstandingOf(booking, ledger) : 0,
           ...dues(booking, capacity, entries, ledger, userId),
+          givesInvoices: invoicing.has(booking.clubId),
         };
         return [booking.id, payment];
       }),
@@ -504,8 +512,9 @@ export class PaymentService {
         return null;
       }
       // The card was saved at the account that took the first payment.
-      const { account } = earlier.find((payment) => payment.status === 'paid')!;
-      const id = await this.begin(tx, { bookingId, payerId: booking.organiserId!, account, kind: 'auto', amount });
+      // It was the organiser's, so the invoice is for the same buyer too.
+      const { account, buyer } = earlier.find((payment) => payment.status === 'paid')!;
+      const id = await this.begin(tx, { bookingId, payerId: booking.organiserId!, account, kind: 'auto', amount, buyer });
       const payment = { id, amount, account, attempts: 0, createdAt: new Date() };
       return { payment, booking, description: describe(booking, club) };
     });

@@ -34,6 +34,7 @@ import {
 import type { Mailer } from '../../lib/mailer.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import { loadSchedules } from '../clubs/schedules.ts';
+import type { InvoiceDetails } from '../invoices/details.ts';
 import { openRoom, type MatchService } from '../matches/service.ts';
 import { loadLedgers } from '../payments/ledger.ts';
 import { holdUntil, type PaymentService } from '../payments/service.ts';
@@ -55,6 +56,7 @@ export class BookingService {
     private readonly background: BackgroundTasks,
     private readonly matches: MatchService,
     private readonly payments: PaymentService,
+    private readonly invoices: InvoiceDetails,
   ) {
     payments.events = {
       onConfirm: (tx, booking) => openRoom(tx, booking.id, booking.organiserId!),
@@ -64,7 +66,7 @@ export class BookingService {
 
   /** With online payment the court is only kept for a few minutes, until the first payment arrives. */
   async create(player: UserRow, input: CreateBookingInput): Promise<{ booking: Match; checkoutUrl: string | null }> {
-    const { courtId, date, start, duration, expectedPrice, inviteFrom, payment } = input;
+    const { courtId, date, start, duration, expectedPrice, inviteFrom, payment, billTo } = input;
     // Someone who starts again does not want the court they were about to pay for.
     await this.payments.abandon(player.id);
     const { id, paymentId } = await transactionWithRetry(this.db, async (tx) => {
@@ -104,6 +106,7 @@ export class BookingService {
       }
 
       const isOnline = payment !== 'club';
+      const buyer = isOnline ? await this.invoices.buyerFor(tx, club.id, player, billTo) : null;
       const startsAt = slots[0]!;
       const freeCancelUntil = new Date(startsAt.getTime() - club.cancellationHours * HOUR_MS);
       const bookingId = await this.reserve(tx, slots, {
@@ -129,6 +132,7 @@ export class BookingService {
         account: club.paymentAccount!,
         kind: payment === 'split' ? 'share' : 'full',
         amount: payment === 'split' ? organiserShareOf(price, capacity) : price,
+        buyer,
       });
       return { id: bookingId, paymentId: started };
     });

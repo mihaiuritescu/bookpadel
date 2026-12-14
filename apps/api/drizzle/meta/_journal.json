@@ -71,6 +71,13 @@
       "when": 1797268557335,
       "tag": "0009_failed_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 10,
+      "version": "5",
+      "when": 1797272113527,
+      "tag": "0010_invoice_details",
+      "breakpoints": true
     }
   ]
 }

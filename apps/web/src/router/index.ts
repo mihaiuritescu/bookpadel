@@ -61,6 +61,7 @@ export const router = createRouter({
         { path: 'courts', name: 'club-courts', component: () => import('@/views/club/ClubCourts.vue') },
         { path: 'schedule', name: 'club-schedule', component: () => import('@/views/club/ClubSchedule.vue') },
         { path: 'payments', name: 'club-payments', component: () => import('@/views/club/ClubPayments.vue') },
+        { path: 'invoicing', name: 'club-invoicing', component: () => import('@/views/club/ClubInvoicing.vue') },
         { path: 'prices', name: 'club-prices', component: () => import('@/views/club/ClubPrices.vue') },
       ],
     },

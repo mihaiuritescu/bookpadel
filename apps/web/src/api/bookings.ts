@@ -1,5 +1,6 @@
 import type {
   AvailabilityResponse,
+  BillTo,
   CalendarEntryInput,
   CalendarResponse,
   CheckoutResponse,
@@ -26,8 +27,8 @@ export const bookingApi = {
   /** With online payment there is a page to go to before the court is really booked. */
   create: (input: CreateBookingInput) =>
     http.post<BookingReply & { checkoutUrl: string | null }>('/bookings', input).then(({ data }) => data),
-  pay: (id: string, what: 'share' | 'rest') =>
-    http.post<CheckoutResponse>(`/bookings/${id}/pay`, { what }).then(({ data }) => data.url),
+  pay: (id: string, what: 'share' | 'rest', billTo: BillTo) =>
+    http.post<CheckoutResponse>(`/bookings/${id}/pay`, { what, billTo }).then(({ data }) => data.url),
   checkout: (id: string) => http.post<CheckoutResponse>(`/bookings/${id}/checkout`).then(({ data }) => data.url),
   refreshPayment: (id: string) =>
     http.post<BookingReply>(`/bookings/${id}/refresh-payment`).then(({ data }) => data.booking),

@@ -1,16 +1,21 @@
 <script setup lang="ts">
 import type { Match } from '@bookpadel/shared';
+import { computed } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { bookingApi } from '@/api/bookings.ts';
+import BillingChoice from '@/components/billing/BillingChoice.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
+import { useBillingStore } from '@/stores/billing.ts';
 
 const props = defineProps<{ match: Match }>();
 const { t } = useI18n();
 const { price, moment } = useFormat();
 const { pending, run } = useAction();
+const billing = useBillingStore();
+const canPay = computed(() => !props.match.payment.givesInvoices || billing.isReady);
 
-const payRest = () => run(async () => location.assign(await bookingApi.pay(props.match.id, 'rest')), t('pay.checking'));
+const payRest = () => run(async () => location.assign(await bookingApi.pay(props.match.id, 'rest', billing.billTo)), t('pay.checking'));
 const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
 </script>
 
@@ -33,9 +38,12 @@ const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
       <p v-else-if="match.payment.state === 'open'" class="text-muted">
         {{ match.isOrganiser ? $t('pay.restFromCard', { rest: price(match.payment.outstanding), due: due() }) : $t('pay.until', { due: due() }) }}
       </p>
-      <v-btn v-if="match.payment.state === 'open' && match.payment.rest > 0" variant="outlined" color="primary" class="mt-3" :loading="pending" @click="payRest">
-        {{ $t('pay.payRest') }} · {{ price(match.payment.rest) }}
-      </v-btn>
+      <template v-if="match.payment.state === 'open' && match.payment.rest > 0">
+        <BillingChoice v-if="match.payment.givesInvoices" class="mt-4 max-w-md" />
+        <v-btn variant="outlined" color="primary" class="mt-3" :loading="pending" :disabled="!canPay" @click="payRest">
+          {{ $t('pay.payRest') }} · {{ price(match.payment.rest) }}
+        </v-btn>
+      </template>
     </template>
     <template v-else>{{ price(match.price ?? 0) }}</template>
     <p v-if="match.payment.refunded > 0 && match.status === 'cancelled'" class="text-muted">{{ $t('pay.refunded', { amount: price(match.payment.refunded) }) }}</p>

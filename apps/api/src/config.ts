@@ -31,6 +31,8 @@ const envSchema = z.object({
   STRIPE_WEBHOOK_SECRET: optional,
   /** For tests against a stand-in for Stripe, such as http://stripe-mock:12111. */
   STRIPE_API_URL: optional,
+  /** The tax office's open web services, for looking up companies. Needs no account. */
+  ANAF_PUBLIC_URL: z.url().default('https://webservicesp.anaf.ro'),
 });
 
 export type Config = z.infer<typeof envSchema>;

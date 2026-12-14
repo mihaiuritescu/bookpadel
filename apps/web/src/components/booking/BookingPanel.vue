@@ -19,6 +19,7 @@ import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } fro
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { bookingApi } from '@/api/bookings.ts';
+import BillingChoice from '@/components/billing/BillingChoice.vue';
 import PaymentChoice from '@/components/booking/PaymentChoice.vue';
 import CourtMark from '@/components/CourtMark.vue';
 import LoadState from '@/components/LoadState.vue';
@@ -27,6 +28,7 @@ import Skel from '@/components/Skel.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { useBillingStore } from '@/stores/billing.ts';
 import { useLiveStore } from '@/stores/live.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import DateStrip from './DateStrip.vue';
@@ -36,6 +38,7 @@ const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
 const live = useLiveStore();
+const billing = useBillingStore();
 const { t } = useI18n();
 const { day, moment, playing, price } = useFormat();
 const { pending, run } = useAction();
@@ -205,6 +208,9 @@ const amountNow = computed(() => {
   return payment.value === 'split' ? organiserShareOf(total, capacity) : total;
 });
 
+/** Online payments at clubs that give invoices. */
+const needsBuyer = computed(() => props.club.givesInvoices && !!payment.value && payment.value !== 'club' && session.user?.role === 'player');
+
 async function book() {
   const chosen = selection.value;
   const how = payment.value;
@@ -217,6 +223,7 @@ async function book() {
       duration: duration.value,
       expectedPrice: chosen.price,
       payment: how,
+      billTo: billing.billTo,
       inviteFrom: group.value ? earlierId : undefined,
     });
     if (checkoutUrl) location.assign(checkoutUrl);
@@ -313,13 +320,14 @@ async function book() {
             class="mt-5"
           />
           <p v-else class="mt-5 font-medium">{{ $t('pay.unavailable') }}</p>
+          <BillingChoice v-if="needsBuyer && !live.counts.overdueBookingId" class="mt-5" />
           <p v-if="group" class="mt-3 font-medium">{{ $t('match.againWith', { names: group.join(', ') }) }}</p>
           <div class="mt-4">
             <template v-if="live.counts.overdueBookingId">
               <p class="mb-3 font-medium">{{ $t('errors.payment_overdue') }}</p>
               <v-btn :to="{ name: 'booking', params: { id: live.counts.overdueBookingId } }" color="error" size="large" block>{{ $t('pay.goToOverdue') }}</v-btn>
             </template>
-            <v-btn v-else-if="session.user?.role === 'player'" color="secondary" size="large" block :loading="pending" :disabled="!payment" @click="book">
+            <v-btn v-else-if="session.user?.role === 'player'" color="secondary" size="large" block :loading="pending" :disabled="!payment || (needsBuyer && !billing.isReady)" @click="book">
               {{ $t(payment === 'club' ? 'book.submit' : 'pay.continue') }} · {{ price(payment === 'club' ? selection.price : amountNow) }}
             </v-btn>
             <v-btn v-else-if="!session.user" :to="{ name: 'login', query: { redirect: route.fullPath } }" color="primary" size="large" block>
