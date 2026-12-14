@@ -39,6 +39,7 @@ const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
     </template>
     <template v-else>{{ price(match.price ?? 0) }}</template>
     <p v-if="match.payment.refunded > 0 && match.status === 'cancelled'" class="text-muted">{{ $t('pay.refunded', { amount: price(match.payment.refunded) }) }}</p>
+    <p v-if="match.payment.refundFailed > 0 && match.status === 'cancelled'">{{ $t('pay.refundFailed', { amount: price(match.payment.refundFailed) }) }}</p>
   </div>
 </template>
 

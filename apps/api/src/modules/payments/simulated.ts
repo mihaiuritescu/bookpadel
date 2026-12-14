@@ -56,7 +56,9 @@ export class SimulatedProvider implements PaymentProvider {
     return charge.cardId === 'sim_fails_later' ? null : { intentId: `sim_${charge.paymentId}` };
   }
 
-  async refund(): Promise<void> {}
+  async refund(): Promise<boolean> {
+    return true;
+  }
 
   /** For the pretend payment page. */
   async find(sessionId: string): Promise<Session | null> {

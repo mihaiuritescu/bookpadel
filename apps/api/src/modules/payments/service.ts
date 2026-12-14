@@ -19,7 +19,13 @@ import { transactionWithRetry, type Db, type Transaction } from '../../db/client
 import { bookingPlayers, bookings, bookingSlots, clubs, courts, payments, refunds, users } from '../../db/schema.ts';
 import { AppError, notFound } from '../../errors.ts';
 import type { BackgroundTasks } from '../../lib/background.ts';
-import { chargeStuckMail, paymentChargedMail, paymentFailedMail, paymentReminderMail } from '../../lib/booking-emails.ts';
+import {
+  chargeStuckMail,
+  paymentChargedMail,
+  paymentFailedMail,
+  paymentReminderMail,
+  refundFailedMail,
+} from '../../lib/booking-emails.ts';
 import type { Mailer } from '../../lib/mailer.ts';
 import type { Realtime } from '../../lib/realtime.ts';
 import type { UserRow } from '../../plugins/session.ts';
@@ -337,7 +343,7 @@ export class PaymentService {
           kind: payment.kind,
           status: payment.status === 'failed' ? 'failed' : 'paid',
           amount: payment.amount,
-          refunded: mine.reduce((total, refund) => total + refund.amount, 0),
+          refunded: mine.reduce((total, refund) => total + (refund.status === 'failed' ? 0 : refund.amount), 0),
           refundFailed: mine.some((refund) => refund.status === 'failed'),
           payerName: fullName(payer),
           createdAt: (payment.paidAt ?? payment.createdAt).toISOString(),
@@ -580,12 +586,16 @@ export class PaymentService {
     const provider = this.providers.of(payment.account);
     try {
       if (!provider) throw new Error(`No provider for account ${payment.account}`);
-      await provider.refund({
+      const isAccepted = await provider.refund({
         refundId,
         account: payment.account,
         intentId: payment.intentId!,
         amount: refund.amount,
       });
+      if (!isAccepted) {
+        await this.refundFailed(refundId, payment.account);
+        return;
+      }
       const [updated] = await this.db
         .update(refunds)
         .set({ status: 'done' })
@@ -599,13 +609,36 @@ export class PaymentService {
       const attempts = refund.attempts + 1;
       // From a minute to about a day and a half: an empty balance fills up with the next payments.
       const wait = Math.min(2 ** attempts, 36 * 60) * MINUTE_MS;
-      const hasGivenUp = attempts >= MAX_REFUND_ATTEMPTS;
       this.log.error({ err: error, refundId, attempts }, 'Refund failed');
       await this.db
         .update(refunds)
-        .set({ attempts, nextAttemptAt: new Date(Date.now() + wait), ...(hasGivenUp && { status: 'failed' as const }) })
+        .set({ attempts, nextAttemptAt: new Date(Date.now() + wait) })
         .where(eq(refunds.id, refundId));
+      if (attempts >= MAX_REFUND_ATTEMPTS) await this.refundFailed(refundId, payment.account);
     }
+  }
+
+  /**
+   * The money did not reach the card: Stripe kept refusing, or the player's bank sent it
+   * back, up to a month later. Trying again does not help, so people have to sort it out.
+   */
+  async refundFailed(refundId: string, account: string): Promise<void> {
+    const [row] = await this.db
+      .select({ refund: refunds, payment: payments, booking: bookings })
+      .from(refunds)
+      .innerJoin(payments, eq(payments.id, refunds.paymentId))
+      .innerJoin(bookings, eq(bookings.id, payments.bookingId))
+      .where(eq(refunds.id, refundId));
+    // Clubs can write any id on refunds in their own dashboard, so it must be their payment.
+    if (row?.payment.account !== account) return;
+    const [updated] = await this.db
+      .update(refunds)
+      .set({ status: 'failed' })
+      .where(and(eq(refunds.id, refundId), ne(refunds.status, 'failed')));
+    if (updated.affectedRows === 0) return;
+    this.log.error({ refundId, paymentId: row.payment.id }, 'A refund did not reach the card');
+    this.changed(row.booking.id);
+    this.tellRefundFailed(row.booking, row.payment.payerId, row.refund.amount);
   }
 
   /** Once, a day before the deadline, to whoever has not paid and to the organiser. */
@@ -811,17 +844,46 @@ export class PaymentService {
     this.background.run(type, () => this.tell(booking, booking.organiserId!, type, amount));
   }
 
+  private admins(): Promise<UserRow[]> {
+    return this.db
+      .select()
+      .from(users)
+      .where(and(eq(users.role, 'admin'), eq(users.status, 'active')));
+  }
+
+  private tellRefundFailed(booking: BookingRow, payerId: string, amount: number): void {
+    this.background.run('refund failed', async () => {
+      const data = await loadMailData(this.db, booking.id);
+      const [payer] = await this.db.select().from(users).where(eq(users.id, payerId));
+      const [place] = await this.db.select().from(clubs).where(eq(clubs.id, booking.clubId));
+      if (!data || !payer || !place) return;
+      const { date, start } = bookingTime(booking, data.timezone);
+      await this.notifications.send([payerId], 'payment_refund_failed', {
+        match: { id: booking.id, clubName: data.club, date, start },
+        amount,
+      });
+      const owners = place.ownerId ? await this.db.select().from(users).where(eq(users.id, place.ownerId)) : [];
+      const details = { ...data, amount, dueAt: null, isOrganiser: booking.organiserId === payerId };
+      const about = { payer: fullName(payer), phone: place.phone };
+      const { APP_URL } = this.config;
+      const mails = [
+        { user: payer, reader: 'player' as const, link: `${APP_URL}/bookings/${booking.id}` },
+        ...owners.map((user) => ({ user, reader: 'club' as const, link: `${APP_URL}/club/payments` })),
+        ...(await this.admins()).map((user) => ({ user, reader: 'admin' as const, link: `${APP_URL}/admin/clubs/${place.id}` })),
+      ];
+      for (const { user, reader, link } of mails) {
+        await this.mailer.send({ to: user.email, ...refundFailedMail(user.locale, user.firstName, details, link, reader, about) });
+      }
+    });
+  }
+
   /** Usually a problem with our own access to Stripe, which nobody else can solve. */
   private tellAdmins(payment: Charge, booking: BookingRow): void {
     this.background.run('charge stuck email', async () => {
       const data = await loadMailData(this.db, booking.id);
       if (!data) return;
-      const admins = await this.db
-        .select()
-        .from(users)
-        .where(and(eq(users.role, 'admin'), eq(users.status, 'active')));
       const details = { ...data, amount: payment.amount, dueAt: booking.paymentDueAt, isOrganiser: false };
-      for (const admin of admins) {
+      for (const admin of await this.admins()) {
         const mail = chargeStuckMail(admin.locale, admin.firstName, details, payment.id);
         await this.mailer.send({ to: admin.email, ...mail });
       }
@@ -831,7 +893,7 @@ export class PaymentService {
   private async tell(
     booking: BookingRow,
     userId: string,
-    type: Extract<NotificationType, `payment_${string}`>,
+    type: Exclude<Extract<NotificationType, `payment_${string}`>, 'payment_refund_failed'>,
     amount: number,
   ): Promise<void> {
     const data = await loadMailData(this.db, booking.id);

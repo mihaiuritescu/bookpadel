@@ -1,7 +1,7 @@
 import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import Stripe from 'stripe';
-import { afterAll, beforeAll, beforeEach, describe, expect, it } from 'vitest';
+import { afterAll, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { StripeProvider } from '../src/modules/payments/stripe.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
 
@@ -28,7 +28,8 @@ describe('requests to Stripe', () => {
       expect(await provider.closeCheckout(account, sessionId)).toHaveProperty('status');
     }
     await provider.chargeSavedCard({ ...checkout, customerId: 'cus_1', cardId: 'pm_1' });
-    await provider.refund({ refundId: 'refund-1', account, intentId: 'pi_1', amount: 6_000 });
+    expect(await provider.refund({ refundId: 'refund-1', account, intentId: 'pi_1', amount: 6_000 })).toBe(true);
+    expect(await provider.failedRefund(account, 're_1')).toBeNull();
   });
 
   it('would be refused if they were wrong', async () => {
@@ -156,6 +157,16 @@ describe('webhook', () => {
     expect((await send(sign('whsec_someone_else'))).statusCode).toBe(400);
     expect((await send('t=1,v1=nonsense')).statusCode).toBe(400);
     expect((await send(sign(SECRET), body.replace('cs_unknown', 'cs_other'))).statusCode).toBe(400);
+  });
+
+  it('passes on a failed refund, but only with the account it came from', async () => {
+    const read = vi.spyOn(StripeProvider.prototype, 'failedRefund').mockResolvedValue('refund-1');
+    const failed = vi.spyOn(t.app.payments, 'refundFailed').mockResolvedValue();
+    const payload = JSON.stringify({ id: 'evt_2', object: 'event', type: 'refund.failed', account: 'acct_1', data: { object: { id: 're_1' } } });
+    expect((await send(Stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET }), payload)).statusCode).toBe(204);
+    expect(read).toHaveBeenCalledWith('acct_1', 're_1');
+    expect(failed).toHaveBeenCalledWith('refund-1', 'acct_1');
+    vi.restoreAllMocks();
   });
 
   it('has no pretend payments next to real ones', async () => {

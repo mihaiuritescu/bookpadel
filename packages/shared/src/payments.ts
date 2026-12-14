@@ -48,7 +48,10 @@ export interface MatchPayment {
   dueAt: string | null;
   /** Received and not given back. */
   paid: number;
+  /** Given back or on its way. */
   refunded: number;
+  /** Owed back, but it did not reach the card. The club returns it another way. */
+  refundFailed: number;
   outstanding: number;
   /** What I can pay for myself right now; 0 when there is nothing. */
   myShare: number;
@@ -77,7 +80,7 @@ export interface ClubPayment {
   status: Extract<PaymentStatus, 'paid' | 'failed'>;
   amount: number;
   refunded: number;
-  /** A refund that Stripe keeps refusing, for example because the balance is too low. */
+  /** Stripe kept refusing it, for example because the balance is too low, or the bank sent the money back. */
   refundFailed: boolean;
   payerName: string;
   createdAt: string;

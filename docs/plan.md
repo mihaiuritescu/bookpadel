@@ -30,6 +30,7 @@
 - Cancelling after the deadline returns nothing and collects the rest. If the club cancels, everyone gets everything back.
 - If the organiser's card is refused, the booking stays, the club sees what is missing, and the organiser cannot book again until it is paid.
 - If the saved card cannot be charged for another reason (Stripe does not answer or refuses our key), the app tries again after 2, 4, 8… minutes, at most 10 times in about 17 hours. Admins get one email after about half an hour. Then it counts as a refused card. It never tries again after 23 hours: Stripe recognises a repeated charge for only 24, so a later one could take the money twice.
+- A refund that Stripe refuses is tried again for almost three days. If it still fails, or the player's bank sends the money back later (up to a month), the player, the club and the admins get an email. The app does not try again: the club has to return the money another way.
 - A day before the deadline, whoever has not paid gets one reminder.
 - Anything paid twice or too late is returned automatically. Stripe's fee for a returned payment is lost for the club.
 - Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
@@ -45,7 +46,7 @@
 1. **Foundation: done.** Docker, accounts, confirmed addresses, password reset, player profile, two languages.
 2. **Clubs: done.** Club profile, photos, courts, opening hours, closures, prices, durations, free-cancellation deadline, approval by an admin.
 3. **Booking: done.** Club search, free slots, reservation, cancelling, club calendar, manual bookings and blocks, emails. Bookings are confirmed at once and paid at the club until phase 4.
-4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Checked against Stripe's mock server. Clubs are connected through Stripe Accounts v2. In a real Stripe sandbox, connecting a club, a full payment and a refund (also after Stripe first refused it) worked with it. A player's part of a split payment and charging the saved card after the deadline worked with a club connected through v1.
+4. **Payments: done.** Full and split payment, refunds, pay at the club, saved card for the rest, simulated mode without keys. Checked against Stripe's mock server. Clubs are connected through Stripe Accounts v2. In a real Stripe sandbox, connecting a club, a full payment, a player's part of a split payment, a refund (also after Stripe first refused it) and the webhook for payments worked with it. Charging the saved card after the deadline worked with a club connected through v1.
 5. **Social: done.** Invitations, guests, invite links, friends, open matches, messages, match rooms, notifications, block and report, suspending players. Built before phase 4, so payments can be split between real players.
 6. **Finish: done.** Favourite clubs, add to calendar, full browser tests, mobile polish.
 
@@ -59,7 +60,7 @@ Waitlist, match results and statistics, recurring bookings, club reviews, tourna
 - With more than one API server, add the Redis adapter for Socket.IO and sticky sessions, or live messages only reach people on the same server.
 - Serve the web app with the headers from `apps/web/security-headers.ts`. Payments happen on Stripe's own pages, so no Stripe address is needed there.
 - Check that Accounts v2 is available for the live Stripe account: some of Stripe's guides still show a preview version.
-- Try the rest in the Stripe sandbox with a club connected through Accounts v2: split payment, charging the saved card for unpaid parts at the deadline, a refused card and webhooks. Then set live keys and a webhook for connected accounts.
+- Try the rest in the Stripe sandbox with a club connected through Accounts v2: charging the saved card for unpaid parts at the deadline, a refused card (also a saved one), a refund that fails later and the webhook for account changes. Then set live keys and a webhook for connected accounts; without the webhook, failed refunds and restricted club accounts go unnoticed.
 - Have a lawyer check the terms for saved cards and cancellations.
 - Independent security test before real payments.
 - Terms and privacy pages, account deletion and data export (GDPR), a real email provider, production images and hosting.

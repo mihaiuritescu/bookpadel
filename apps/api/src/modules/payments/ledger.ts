@@ -6,14 +6,16 @@ export interface Ledger {
   /** Received and not given back. */
   paid: number;
   refunded: number;
+  /** Owed back, but it did not reach the card. */
+  refundFailed: number;
 }
 
 /**
  * The money of many bookings at once. A refund counts from the moment it is
- * decided, whether or not Stripe has sent it yet: that money is no longer the club's.
+ * decided, whether or not Stripe has sent it yet or could: that money is no longer the club's.
  */
 export async function loadLedgers(db: Db | Transaction, bookingIds: string[]): Promise<Map<string, Ledger>> {
-  const ledgers = new Map<string, Ledger>(bookingIds.map((id) => [id, { paid: 0, refunded: 0 }]));
+  const ledgers = new Map<string, Ledger>(bookingIds.map((id) => [id, { paid: 0, refunded: 0, refundFailed: 0 }]));
   if (bookingIds.length === 0) return ledgers;
   const received = await db
     .select({ bookingId: payments.bookingId, total: sum(payments.amount).mapWith(Number) })
@@ -22,14 +24,14 @@ export async function loadLedgers(db: Db | Transaction, bookingIds: string[]): P
     .groupBy(payments.bookingId);
   for (const row of received) ledgers.get(row.bookingId)!.paid = row.total;
   const returned = await db
-    .select({ bookingId: payments.bookingId, total: sum(refunds.amount).mapWith(Number) })
+    .select({ bookingId: payments.bookingId, status: refunds.status, total: sum(refunds.amount).mapWith(Number) })
     .from(refunds)
     .innerJoin(payments, eq(payments.id, refunds.paymentId))
     .where(and(inArray(payments.bookingId, bookingIds), ne(payments.status, 'failed')))
-    .groupBy(payments.bookingId);
+    .groupBy(payments.bookingId, refunds.status);
   for (const row of returned) {
     const ledger = ledgers.get(row.bookingId)!;
-    ledger.refunded = row.total;
+    ledger[row.status === 'failed' ? 'refundFailed' : 'refunded'] += row.total;
     ledger.paid -= row.total;
   }
   return ledgers;

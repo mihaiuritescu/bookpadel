@@ -45,5 +45,6 @@ export interface PaymentProvider {
   closeCheckout(account: string, sessionId: string): Promise<CheckoutState>;
   /** Null when the card was refused. */
   chargeSavedCard(charge: SavedCardCharge): Promise<{ intentId: string } | null>;
-  refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<void>;
+  /** False when it cannot be done at all. True can still turn into a failure weeks later. */
+  refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<boolean>;
 }
