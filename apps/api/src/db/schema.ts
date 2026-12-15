@@ -487,6 +487,8 @@ export const refunds = mysqlTable(
     status: mysqlEnum('status', REFUND_STATUSES).notNull().default('pending'),
     attempts: int('attempts').notNull().default(0),
     nextAttemptAt: date('next_attempt_at').notNull().$defaultFn(() => new Date()),
+    /** For money that arrived after its payment was given up. The player hears that instead of "refunded". */
+    isLate: boolean('is_late').notNull().default(false),
     /** Already taken off the invoice, so it needs no credit note. */
     isBeforeInvoice: boolean('is_before_invoice').notNull().default(false),
     ...clubEmails(),

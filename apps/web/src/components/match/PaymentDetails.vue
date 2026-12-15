@@ -7,13 +7,13 @@ import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useBillingStore } from '@/stores/billing.ts';
 
-const props = defineProps<{ match: Match }>();
+const props = defineProps<{ match: Match; checking: boolean }>();
 const { t } = useI18n();
 const { price, moment } = useFormat();
-const { pending, run } = useAction();
+const { pending, run, leaveTo } = useAction();
 const billing = useBillingStore();
 
-const payRest = () => run(async () => location.assign(await bookingApi.pay(props.match.id, 'rest', billing.billTo)), t('pay.checking'));
+const payRest = () => run(async () => leaveTo(await bookingApi.pay(props.match.id, 'rest', billing.billTo)), t('pay.checking'));
 const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
 </script>
 
@@ -36,7 +36,7 @@ const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
       <p v-else-if="match.payment.state === 'open'" class="text-muted">
         {{ match.isOrganiser ? $t('pay.restFromCard', { rest: price(match.payment.outstanding), due: due() }) : $t('pay.until', { due: due() }) }}
       </p>
-      <template v-if="match.payment.state === 'open' && match.payment.rest > 0">
+      <template v-if="!checking && match.payment.state === 'open' && match.payment.rest > 0">
         <BillingChoice v-model="billing.billTo" class="mt-4 max-w-md" />
         <v-btn variant="outlined" color="primary" class="mt-3" :loading="pending" :disabled="!billing.isReady" @click="payRest">
           {{ $t('pay.payRest') }} · {{ price(match.payment.rest) }}

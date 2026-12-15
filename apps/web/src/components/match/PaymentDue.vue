@@ -11,11 +11,11 @@ import { useBillingStore } from '@/stores/billing.ts';
 const props = defineProps<{ match: Match }>();
 const { t } = useI18n();
 const { price, moment } = useFormat();
-const { pending, run } = useAction();
+const { pending, run, leaveTo } = useAction();
 const billing = useBillingStore();
 
 const pay = (what: 'share' | 'rest') =>
-  run(async () => location.assign(await bookingApi.pay(props.match.id, what, billing.billTo)), t('pay.checking'));
+  run(async () => leaveTo(await bookingApi.pay(props.match.id, what, billing.billTo)), t('pay.checking'));
 </script>
 
 <template>

@@ -1,0 +1,2 @@
+ALTER TABLE `notifications` MODIFY COLUMN `type` enum('match_invite','match_joined','match_left','match_declined','match_request','match_accepted','match_rejected','match_removed','match_cancelled','friend_request','friend_accepted','payment_reminder','payment_charged','payment_failed','payment_refunded','payment_refund_failed','invoice_issued','payment_late') NOT NULL;--> statement-breakpoint
+ALTER TABLE `refunds` ADD `is_late` boolean DEFAULT false NOT NULL;

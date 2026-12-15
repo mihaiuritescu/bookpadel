@@ -24,7 +24,7 @@
 - A match's chat room follows its player list: leaving or being removed closes it at once.
 - Every browser has one live connection that only receives. Everything people do goes through the normal API, with its checks and limits.
 - Clubs always accept at least one of: online, at the club. Clubs without online payment keep working as before.
-- Online bookings keep the court for 10 minutes. Starting another booking gives up the one before.
+- Online bookings keep the court for 10 minutes. Starting another booking gives up the one before, except in the seconds (at most 90) while its payment page is still being made.
 - Split: the price is divided by the spots of the court (4 or 2), free or not. The organiser pays their part first and covers whatever is unpaid at the deadline, also for guests and empty spots. They can pay the rest earlier.
 - Until the deadline, whoever leaves gets their part back. Afterwards nothing is returned, and a player who paid cannot be removed.
 - Cancelling after the deadline returns nothing and collects the rest. If the club cancels, everyone gets everything back.
@@ -38,6 +38,7 @@
 - Money returned before the invoice makes it smaller or unnecessary; money returned afterwards needs a credit note. The club gets one email for each and one reminder after 3 days.
 - Private buyers give their county and place, the street if they want, and never their CNP. Company details are filled in from the tax office's public register and can be corrected.
 - Invoice PDFs are private: only the player who paid and the club can download them.
+- Money that arrives for a payment the app had given up is recorded and returned in full. The player gets one notification about it, no email. Without the webhook this is only noticed when the player comes back from paying.
 - Anything paid twice or too late is returned automatically. Stripe's fee for a returned payment is lost for the club.
 - Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
 - Anyone can search clubs and see free times; booking needs a player account.

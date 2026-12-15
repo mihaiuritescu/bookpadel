@@ -1,8 +1,8 @@
 <script setup lang="ts">
-import { shareOf, type Match } from '@bookpadel/shared';
-import { computed, onMounted, ref } from 'vue';
+import { shareOf, type Match, type PaymentOutcome } from '@bookpadel/shared';
+import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRoute, useRouter } from 'vue-router';
+import { useRouter } from 'vue-router';
 import { bookingApi } from '@/api/bookings.ts';
 import { matchApi } from '@/api/social.ts';
 import AddToCalendar from '@/components/booking/AddToCalendar.vue';
@@ -20,6 +20,7 @@ import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 import { useLive } from '@/composables/useLive.ts';
+import { usePaymentReturn } from '@/composables/usePaymentReturn.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
 
@@ -94,19 +95,19 @@ const leaveMoney = computed(() => {
 });
 
 const toast = useToastStore();
-const route = useRoute();
-function onPaid(updated: Match) {
-  set(updated);
-  // Also when paying what was left for a match that is already cancelled.
-  if (updated.status === 'confirmed' || updated.payment.state === 'settled') toast.show(t('pay.done'));
-  void router.replace({ query: {} });
+/** About this person's payment: a confirmed match says nothing about it. */
+function announce(payment: PaymentOutcome | null) {
+  if (!payment) return;
+  const amount = price(payment.amount);
+  if (payment.status === 'paid') toast.show(t('pay.done'));
+  else if (payment.status === 'late') toast.show(t('notifications.types.payment_late', { amount }));
+  else if (payment.status === 'returned') toast.show(t('pay.refunded', { amount }));
 }
-// Back from paying a part of a match that was already booked.
-onMounted(async () => {
-  if (route.query.paid !== '1') return;
-  const updated = await bookingApi.refreshPayment(props.id).catch(() => null);
-  if (updated && updated.status !== 'pending') onPaid(updated);
-});
+function onHoldEnded(updated: Match, payment: PaymentOutcome | null) {
+  set(updated);
+  announce(payment);
+}
+const { checking } = usePaymentReturn(() => props.id, set, announce);
 
 /** People who paid online can have an invoice. */
 const hasPaid = computed(() => {
@@ -204,9 +205,14 @@ async function cancel() {
         <p v-else>{{ $t('errors.match_full') }}</p>
       </section>
 
-      <PendingPayment v-if="match.status === 'pending'" :match="match" class="answer" @changed="onPaid" />
+      <PendingPayment v-if="match.status === 'pending'" :match="match" :checking="checking" class="answer" @changed="onHoldEnded" />
+      <section v-else-if="checking" class="answer">
+        <p class="text-lg font-semibold" role="status">{{ $t('pay.checking') }}</p>
+      </section>
       <section v-else-if="match.status === 'expired'" class="answer">
-        <p>{{ $t('pay.expiredText') }}</p>
+        <p v-if="match.payment.refundFailed > 0">{{ $t('pay.refundFailed', { amount: price(match.payment.refundFailed) }) }}</p>
+        <p v-else-if="match.payment.refunded > 0">{{ $t('notifications.types.payment_late', { amount: price(match.payment.refunded) }) }}</p>
+        <p v-else>{{ $t('pay.expiredText') }}</p>
         <v-btn :to="{ name: 'club-page', params: { id: match.club.id }, query: { date: match.date } }" color="primary" size="large" class="mt-3">{{ $t('pay.tryAgain') }}</v-btn>
       </section>
       <PaymentDue v-else-if="isDue" :match="match" class="answer" />
@@ -238,7 +244,7 @@ async function cancel() {
               <span class="text-muted">{{ $t(`court.type.${match.court.type}`) }} · {{ $t(`court.environment.${match.court.environment}`) }}</span>
             </dd>
             <dt>{{ $t('pay.label') }}</dt>
-            <dd><PaymentDetails :match="match" /></dd>
+            <dd><PaymentDetails :match="match" :checking="checking" /></dd>
             <template v-if="canChange">
               <dt>{{ $t('bookings.cancelUntil') }}</dt>
               <dd>{{ moment(match.freeCancelUntil, match.club.timezone) }}</dd>
