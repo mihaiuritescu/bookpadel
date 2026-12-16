@@ -6,7 +6,7 @@ import type {
   Relation,
   ReportInput,
 } from '@bookpadel/shared';
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt, ne, notInArray, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { isDuplicateKeyError, type Db } from '../../db/client.ts';
 import { blocks, bookingPlayers, bookings, friendships, playerProfiles, reports, users } from '../../db/schema.ts';
@@ -16,7 +16,7 @@ import type { Realtime } from '../../lib/realtime.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import type { ChatService } from '../chat/service.ts';
 import type { NotificationService } from '../notifications/service.ts';
-import { blockedWith, findPlayers, fullName, pairKey, sharedMatches, toPlayerSummary } from './players.ts';
+import { blockedWith, findPlayersFor, fullName, pairKey, sharedMatches, toPlayerSummary } from './players.ts';
 
 const SEARCH_RESULTS = 20;
 const REPORTED_MESSAGES = 20;
@@ -46,37 +46,31 @@ export class SocialService {
         and(
           eq(users.status, 'active'),
           ne(users.id, userId),
+          // Before the limit, as with suspended people: otherwise a block changes who else is found.
+          notInArray(users.id, [...hidden, '']),
           // Friends are found even when they hide from everyone else.
           or(eq(playerProfiles.isSearchable, true), inArray(users.id, [...friends, ''])),
           ...words.map((word) => or(like(users.firstName, contains(word)), like(users.lastName, contains(word)))),
         ),
       )
       .orderBy(users.firstName, users.lastName, users.id)
-      .limit(SEARCH_RESULTS + hidden.size);
+      .limit(SEARCH_RESULTS);
     return rows
-      .filter(({ user }) => !hidden.has(user.id))
       .map(({ user, profile }): PlayerCard => ({
         ...toPlayerSummary(user, profile),
         relation: relations.get(user.id) ?? 'none',
       }))
-      .sort((a, b) => Number(b.relation === 'friend') - Number(a.relation === 'friend'))
-      .slice(0, SEARCH_RESULTS);
+      .sort((a, b) => Number(b.relation === 'friend') - Number(a.relation === 'friend'));
   }
 
   async profile(userId: string, playerId: string): Promise<PlayerProfile> {
-    const player = (await findPlayers(this.db, [playerId])).get(playerId);
+    // Someone who blocked me does not exist for me. Someone I blocked does, so I can undo it.
+    const player = (await findPlayersFor(this.db, userId, [playerId])).get(playerId);
     if (!player) throw notFound();
-    const pair = await this.db
+    const [myBlock] = await this.db
       .select()
       .from(blocks)
-      .where(
-        or(
-          and(eq(blocks.blockerId, userId), eq(blocks.blockedId, playerId)),
-          and(eq(blocks.blockerId, playerId), eq(blocks.blockedId, userId)),
-        ),
-      );
-    // Someone who blocked me does not exist for me. Someone I blocked does, so I can undo it.
-    if (pair.some((row) => row.blockerId === playerId)) throw notFound();
+      .where(and(eq(blocks.blockerId, userId), eq(blocks.blockedId, playerId)));
     const [played] = await this.db
       .select({ total: count() })
       .from(bookingPlayers)
@@ -99,14 +93,14 @@ export class SocialService {
       relation: (await this.relations(userId)).get(playerId) ?? 'none',
       matchesPlayed: played!.total,
       matchesTogether: playerId === userId ? 0 : together!.total,
-      isBlocked: pair.length > 0,
+      isBlocked: myBlock !== undefined,
     };
   }
 
   async friends(userId: string): Promise<FriendsResponse> {
     const relations = await this.relations(userId);
     const blocked = await this.db.select().from(blocks).where(eq(blocks.blockerId, userId));
-    const players = await findPlayers(this.db, [...relations.keys(), ...blocked.map((row) => row.blockedId)]);
+    const players = await findPlayersFor(this.db, userId, [...relations.keys(), ...blocked.map((row) => row.blockedId)]);
     const byName = (a: { firstName: string }, b: { firstName: string }) => a.firstName.localeCompare(b.firstName, 'ro');
     const withRelation = (wanted: Relation) =>
       [...relations]
@@ -123,7 +117,7 @@ export class SocialService {
 
   /** Asks, or accepts when the other person already asked. */
   async addFriend(user: UserRow, otherId: string): Promise<void> {
-    if (otherId === user.id || !(await findPlayers(this.db, [otherId])).has(otherId)) throw notFound();
+    if (otherId === user.id || !(await findPlayersFor(this.db, user.id, [otherId])).has(otherId)) throw notFound();
     if ((await blockedWith(this.db, user.id)).has(otherId)) throw new AppError(403, 'cannot_contact');
     const key = pairKey(user.id, otherId);
     const [existing] = await this.db.select().from(friendships).where(eq(friendships.pairKey, key));
@@ -162,29 +156,29 @@ export class SocialService {
     this.realtime.send([userId, otherId], 'friends');
   }
 
+  /** Nothing reaches the other person, not even an event: they must not see when it happened. */
   async block(userId: string, otherId: string): Promise<void> {
-    if (otherId === userId || !(await findPlayers(this.db, [otherId])).has(otherId)) throw notFound();
+    if (otherId === userId || !(await findPlayersFor(this.db, userId, [otherId])).has(otherId)) throw notFound();
     await this.db.transaction(async (tx) => {
       await tx.insert(blocks).ignore().values({ blockerId: userId, blockedId: otherId });
       await tx.delete(friendships).where(eq(friendships.pairKey, pairKey(userId, otherId)));
-      // Invitations between them, in either direction, are gone too.
-      for (const [organiser, invited] of [[userId, otherId], [otherId, userId]] as const) {
-        const mine = await tx
-          .select({ id: bookings.id })
-          .from(bookings)
-          .where(and(eq(bookings.organiserId, organiser), gt(bookings.startsAt, new Date())));
-        await tx
-          .delete(bookingPlayers)
-          .where(
-            and(
-              inArray(bookingPlayers.bookingId, [...mine.map((row) => row.id), '']),
-              eq(bookingPlayers.userId, invited),
-              inArray(bookingPlayers.status, ['invited', 'requested']),
-            ),
-          );
-      }
+      // Only in the blocker's own matches. In the other's they are just hidden: if they vanished
+      // there, that would give the block away.
+      const mine = await tx
+        .select({ id: bookings.id })
+        .from(bookings)
+        .where(and(eq(bookings.organiserId, userId), gt(bookings.startsAt, new Date())));
+      await tx
+        .delete(bookingPlayers)
+        .where(
+          and(
+            inArray(bookingPlayers.bookingId, [...mine.map((row) => row.id), '']),
+            eq(bookingPlayers.userId, otherId),
+            inArray(bookingPlayers.status, ['invited', 'requested']),
+          ),
+        );
     });
-    this.realtime.send([userId, otherId], 'friends');
+    this.realtime.send([userId], 'friends');
   }
 
   async unblock(userId: string, otherId: string): Promise<void> {
@@ -192,8 +186,13 @@ export class SocialService {
     this.realtime.send([userId], 'friends');
   }
 
+  /** Also about someone suspended or who blocked them. */
   async report(userId: string, otherId: string, input: ReportInput): Promise<void> {
-    if (otherId === userId || !(await findPlayers(this.db, [otherId])).has(otherId)) throw notFound();
+    const [reported] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, otherId), eq(users.role, 'player')));
+    if (otherId === userId || !reported) throw notFound();
     const recent = await this.chat.recentBetween(userId, otherId, REPORTED_MESSAGES);
     await this.db.insert(reports).values({
       ...input,

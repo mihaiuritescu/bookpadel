@@ -6,7 +6,7 @@ import { AppError, notFound } from '../../errors.ts';
 import { imageUrl } from '../../lib/images.ts';
 import type { Realtime } from '../../lib/realtime.ts';
 import { bookingTime } from '../bookings/time.ts';
-import { areFriends, blockedWith, findPlayers, pairKey, sharedMatches } from '../social/players.ts';
+import { areFriends, blockedWith, findPlayers, findPlayersFor, pairKey, sharedMatches } from '../social/players.ts';
 
 type ConversationRow = typeof conversations.$inferSelect;
 type AnyDb = Db | Transaction;
@@ -60,7 +60,7 @@ export class ChatService {
   }
 
   async contact(userId: string, otherId: string): Promise<ContactResponse> {
-    const player = (await findPlayers(this.db, [otherId])).get(otherId);
+    const player = (await findPlayersFor(this.db, userId, [otherId])).get(otherId);
     if (!player || otherId === userId) throw notFound();
     const [existing] = await this.db
       .select({ id: conversations.id })
@@ -78,7 +78,7 @@ export class ChatService {
     body: string,
     beforeRequest: () => Promise<void>,
   ): Promise<ChatMessage> {
-    if (recipientId === senderId || !(await findPlayers(this.db, [recipientId])).has(recipientId)) throw notFound();
+    if (recipientId === senderId || !(await findPlayersFor(this.db, senderId, [recipientId])).has(recipientId)) throw notFound();
     const key = pairKey(senderId, recipientId);
     const [existing] = await this.db.select().from(conversations).where(eq(conversations.pairKey, key));
     if (!existing) {
@@ -154,6 +154,8 @@ export class ChatService {
   async answerRequest(userId: string, conversationId: string, accept: boolean): Promise<void> {
     const conversation = await this.forMember(this.db, userId, conversationId);
     if (conversation.status !== 'request' || conversation.requestedBy === userId) throw notFound();
+    // Turning it down is silent, accepting would reach someone who cannot be reached.
+    if (accept) await this.requireReachable(this.db, userId, conversation.requestedBy!);
     await this.db
       .update(conversations)
       .set(accept ? { status: 'open', requestedBy: null } : { status: 'declined' })
@@ -181,7 +183,7 @@ export class ChatService {
       .from(conversationMembers)
       .where(eq(conversationMembers.conversationId, conversation.id));
     const otherId = members.find((member) => member.userId !== senderId)!.userId;
-    if ((await blockedWith(tx, senderId)).has(otherId)) throw new AppError(403, 'cannot_contact');
+    await this.requireReachable(tx, senderId, otherId);
     if (conversation.status === 'open') return;
     const isMyRequest = conversation.requestedBy === senderId;
     if (isMyRequest && !(await this.knowEachOther(tx, senderId, otherId))) {
@@ -195,6 +197,12 @@ export class ChatService {
     }
     // Answering a request accepts it, and people who meet can talk.
     await tx.update(conversations).set({ status: 'open', requestedBy: null }).where(eq(conversations.id, conversation.id));
+  }
+
+  /** One answer for a block and a suspension, so that neither can be told from the other. */
+  private async requireReachable(db: AnyDb, userId: string, otherId: string): Promise<void> {
+    const [players, blocked] = [await findPlayers(db, [otherId]), await blockedWith(db, userId)];
+    if (!players.has(otherId) || blocked.has(otherId)) throw new AppError(403, 'cannot_contact');
   }
 
   private async knowEachOther(db: AnyDb, a: string, b: string): Promise<boolean> {
@@ -270,11 +278,11 @@ export class ChatService {
       .where(and(inArray(conversationMembers.conversationId, ids), ne(conversationMembers.userId, userId)));
     const directIds = new Set(rows.filter((row) => row.type === 'direct').map((row) => row.id));
     const otherIds = others.filter((member) => directIds.has(member.conversationId));
-    // Suspended people stay visible here, so a conversation does not lose its name.
+    // Suspended people, and who blocked this person, keep only their name here, so that a conversation does not lose it.
     const people = await this.db.query.users.findMany({
       where: inArray(users.id, [...otherIds.map((member) => member.userId), '']),
     });
-    const players = await findPlayers(this.db, otherIds.map((member) => member.userId));
+    const players = await findPlayersFor(this.db, userId, otherIds.map((member) => member.userId));
     const blockedIds = await blockedWith(this.db, userId);
     const bookingIds = rows.flatMap((row) => row.bookingId ?? []);
     const matches = await this.db

@@ -408,7 +408,6 @@ describe('players who blocked each other', () => {
       await blockBetween(ana, vlad);
       expect(await view(vlad, match)).toMatchObject({ myStatus: 'joined', conversationId: expect.any(String) });
       expect((await byLink(vlad, token)).statusCode).toBe(200);
-      expect((await invite(ana, match, vlad)).statusCode).toBe(200);
     });
 
     it('cannot come back after leaving', async () => {

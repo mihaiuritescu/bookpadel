@@ -29,7 +29,7 @@ import { bookingTime, type BookingRow } from '../bookings/time.ts';
 import { enterRoom, leaveRoom, type ChatService } from '../chat/service.ts';
 import type { PaymentService } from '../payments/service.ts';
 import type { NotificationService } from '../notifications/service.ts';
-import { blockedWith, findPlayers, fullName, isBlockedWithAny } from '../social/players.ts';
+import { blockedWith, findPlayers, findPlayersFor, fullName, isBlockedWithAny } from '../social/players.ts';
 import { loadMatches } from './load.ts';
 
 type EntryRow = typeof bookingPlayers.$inferSelect;
@@ -159,7 +159,7 @@ export class MatchService {
   }
 
   async invite(user: UserRow, bookingId: string, userIds: string[]): Promise<Match> {
-    const players = await findPlayers(this.db, userIds);
+    const players = await findPlayersFor(this.db, user.id, userIds);
     const invited = await this.change(bookingId, async (tx, match) => {
       this.requireOrganiser(match, user.id);
       if (userIds.some((id) => !players.has(id))) throw playerUnavailable();
@@ -167,10 +167,13 @@ export class MatchService {
         const status = match.entries.find((entry) => entry.userId === id)?.status;
         return status !== 'joined' && status !== 'invited';
       });
+      // Before the limit, where a suspended player is refused too.
+      for (const id of wanted) await this.requireNoBlock(tx, match, id, playerUnavailable);
       const open = match.entries.filter((entry) => entry.status === 'invited').length;
       if (open + wanted.length > MAX_OPEN_INVITES) throw new AppError(409, 'too_many_invites');
       const result: { id: string; wasRequested: boolean }[] = [];
       for (const id of wanted) {
+        // Again: someone earlier in the list can have come in.
         await this.requireNoBlock(tx, match, id, playerUnavailable);
         const wasRequested = match.entries.find((entry) => entry.userId === id)?.status === 'requested';
         // Inviting someone who already asked to join is a yes.
@@ -228,10 +231,10 @@ export class MatchService {
     await this.change(bookingId, async (tx, match) => {
       const entry = match.entries.find((item) => item.userId === user.id);
       if (entry?.status !== 'invited') throw notFound();
-      if (accept) {
-        await this.requireNoBlock(tx, match, user.id);
-        await this.join(tx, match, user.id);
-      } else await this.setEntry(tx, match, user.id, 'declined');
+      // Also for a no: one that was taken back cannot be declined either.
+      await this.requireNoBlock(tx, match, user.id);
+      if (accept) await this.join(tx, match, user.id);
+      else await this.setEntry(tx, match, user.id, 'declined');
     });
     if (accept) {
       this.afterJoin(bookingId, user.id, { actor: user });
@@ -342,10 +345,12 @@ export class MatchService {
 
   /** The organiser takes someone out: a player, a guest, an invitation or a request. */
   async remove(user: UserRow, bookingId: string, entryId: string): Promise<Match> {
-    const entry = await this.change(bookingId, async (tx, match) => {
+    const { entry, wasHidden } = await this.change(bookingId, async (tx, match) => {
       this.requireOrganiser(match, user.id);
       const found = match.entries.find((item) => item.id === entryId);
       if (!found || found.status === 'removed' || found.userId === user.id) throw notFound();
+      const isAsked = found.status === 'invited' || found.status === 'requested';
+      const wasHidden = isAsked && (await isBlockedWithAny(tx, found.userId!, insideOf(match.entries)));
       await this.payments.playerLeaves(tx, match.booking, found, true);
       if (!found.userId || found.status === 'invited' || found.status === 'declined') {
         await tx.delete(bookingPlayers).where(eq(bookingPlayers.id, found.id));
@@ -353,16 +358,18 @@ export class MatchService {
         await this.setEntry(tx, match, found.userId, 'removed');
         await leaveRoom(tx, bookingId, found.userId);
       }
-      return found;
+      return { entry: found, wasHidden };
     });
+    // For them it was already gone.
+    const hears = entry.userId && !wasHidden ? [entry.userId] : [];
     if (entry.userId && entry.status === 'joined') {
       this.tell([entry.userId], 'match_removed', bookingId, user);
       this.background.run('room event', () => this.chat.report(bookingId, 'removed', entry.userId!));
-    } else if (entry.userId && entry.status === 'requested') {
-      this.tell([entry.userId], 'match_rejected', bookingId, user);
+    } else if (entry.status === 'requested') {
+      this.tell(hears, 'match_rejected', bookingId, user);
     }
     this.payments.followUp(bookingId);
-    await this.broadcast(bookingId, entry.userId ? [entry.userId] : []);
+    await this.broadcast(bookingId, hears);
     return this.get(user.id, bookingId);
   }
 
@@ -372,6 +379,7 @@ export class MatchService {
       const entry = match.entries.find((item) => item.userId === user.id);
       const canLeave = entry?.status === 'joined' || entry?.status === 'requested';
       if (!entry || !canLeave || match.booking.organiserId === user.id) throw notFound();
+      if (entry.status === 'requested') await this.requireNoBlock(tx, match, user.id);
       await this.payments.playerLeaves(tx, match.booking, entry, false);
       await tx.delete(bookingPlayers).where(eq(bookingPlayers.id, entry.id));
       await leaveRoom(tx, bookingId, user.id);
@@ -387,7 +395,7 @@ export class MatchService {
 
   /** Everyone in the match hears about it, except the person who cancelled. */
   async cancelled(bookingId: string, by: UserRow | null): Promise<void> {
-    const entries = await this.db.select().from(bookingPlayers).where(eq(bookingPlayers.bookingId, bookingId));
+    const entries = await this.followers(bookingId);
     const told = entries.flatMap((entry) =>
       entry.userId && entry.userId !== by?.id && ['joined', 'invited', 'requested'].includes(entry.status) ? entry.userId : [],
     );
@@ -427,8 +435,7 @@ export class MatchService {
    * them, or that reason would show a match they should not see.
    */
   private async requireNoBlock(tx: Transaction, match: LockedMatch, userId: string, refusal = notFound) {
-    const inside = match.entries.flatMap((entry) => (entry.status === 'joined' && entry.userId ? entry.userId : []));
-    if (await isBlockedWithAny(tx, userId, inside)) throw refusal();
+    if (await isBlockedWithAny(tx, userId, insideOf(match.entries))) throw refusal();
   }
 
   private async join(tx: Transaction, match: LockedMatch, userId: string) {
@@ -533,9 +540,22 @@ export class MatchService {
     return this.get(userId, bookingId);
   }
 
+  /** Its entries, without the invitations and requests that a block hides: those hear of nothing. */
+  private async followers(bookingId: string): Promise<EntryRow[]> {
+    const entries = await this.db.select().from(bookingPlayers).where(eq(bookingPlayers.bookingId, bookingId));
+    const inside = insideOf(entries);
+    const following: EntryRow[] = [];
+    for (const entry of entries) {
+      const isAsked = entry.status === 'invited' || entry.status === 'requested';
+      if (isAsked && (await isBlockedWithAny(this.db, entry.userId!, inside))) continue;
+      following.push(entry);
+    }
+    return following;
+  }
+
   /** Tells every browser showing this match to load it again. */
   private async broadcast(bookingId: string, alsoTo: string[]): Promise<void> {
-    const entries = await this.db.select().from(bookingPlayers).where(eq(bookingPlayers.bookingId, bookingId));
+    const entries = await this.followers(bookingId);
     const people = entries.flatMap((entry) => (entry.userId && entry.status !== 'removed' ? entry.userId : []));
     this.realtime.send([...new Set([...people, ...alsoTo])], 'match', bookingId);
   }
@@ -546,3 +566,7 @@ const isOpen = (match: Match) =>
   match.status === 'confirmed' &&
   match.myStatus !== 'removed' &&
   new Date(match.startsAt) > new Date();
+
+/** The players with an account who are in it. */
+const insideOf = (entries: readonly EntryRow[]) =>
+  entries.flatMap((entry) => (entry.status === 'joined' && entry.userId ? entry.userId : []));
