@@ -4,6 +4,7 @@ import type { FastifyRequest } from 'fastify';
 import sharp, { type ResizeOptions } from 'sharp';
 import { uuidv7 } from 'uuidv7';
 import { AppError } from '../errors.ts';
+import { createQueue } from './queue.ts';
 
 const ALLOWED_FORMATS = new Set(['jpeg', 'png', 'webp']);
 
@@ -12,6 +13,12 @@ const SIZES = {
   clubs: { width: 1600, height: 1200, fit: 'inside', withoutEnlargement: true },
 } as const satisfies Record<string, ResizeOptions>;
 type ImageKind = keyof typeof SIZES;
+
+/**
+ * One big photo can need hundreds of megabytes and a thread for over a second. In turns, a few
+ * of them cannot take all the memory or all of Node's threads.
+ */
+const inTurn = createQueue(1);
 
 export const imageUrl = (kind: ImageKind, file: string) => `/api/uploads/${kind}/${file}`;
 
@@ -29,10 +36,12 @@ export class ImageStore {
     const content = await upload.toBuffer();
     let image: Buffer;
     try {
-      const source = sharp(content, { limitInputPixels: 80_000_000 });
-      const { format } = await source.metadata();
-      if (!format || !ALLOWED_FORMATS.has(format)) throw new Error(`Unsupported format: ${format}`);
-      image = await source.rotate().resize(SIZES[kind]).webp({ quality: 82 }).toBuffer();
+      image = await inTurn(async () => {
+        const source = sharp(content, { limitInputPixels: 80_000_000 });
+        const { format } = await source.metadata();
+        if (!format || !ALLOWED_FORMATS.has(format)) throw new Error(`Unsupported format: ${format}`);
+        return source.rotate().resize(SIZES[kind]).webp({ quality: 82 }).toBuffer();
+      });
     } catch {
       throw new AppError(400, 'image_invalid');
     }

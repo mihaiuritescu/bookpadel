@@ -18,9 +18,11 @@ import type { Db } from './db/client.ts';
 import { AppError, forbidden } from './errors.ts';
 import { ImageStore } from './lib/images.ts';
 import { BackgroundTasks } from './lib/background.ts';
+import { serializeError } from './lib/log-errors.ts';
 import { Realtime } from './lib/realtime.ts';
 import type { Mailer } from './lib/mailer.ts';
 import { PdfFiles } from './lib/pdf-files.ts';
+import { checkTrustedProxies } from './lib/proxies.ts';
 import { adminRoutes } from './modules/admin/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
 import { AuthService } from './modules/auth/service.ts';
@@ -76,6 +78,13 @@ function isStripeError(error: unknown): boolean {
   return typeof error === 'object' && error !== null && String((error as { type?: unknown }).type).startsWith('Stripe');
 }
 
+/** Every log goes through it: requests, background work and Fastify's own. */
+function withSafeErrors(logger: FastifyServerOptions['logger']): FastifyServerOptions['logger'] {
+  if (!logger) return false;
+  const options = logger === true ? {} : logger;
+  return { ...options, serializers: { ...options.serializers, err: serializeError } };
+}
+
 function toErrorBody(error: FastifyError | AppError): { status: number; body: ApiErrorBody } {
   const respond = (status: number, code: ErrorCode, fields?: Record<string, string>) => ({
     status,
@@ -101,7 +110,8 @@ function toErrorBody(error: FastifyError | AppError): { status: number; body: Ap
 }
 
 export async function buildApp({ config, db, redis, mailer, logger = true }: AppDeps) {
-  const app = Fastify({ logger, trustProxy: config.TRUSTED_PROXIES || false });
+  if (config.NODE_ENV === 'production') checkTrustedProxies(config.TRUSTED_PROXIES);
+  const app = Fastify({ logger: withSafeErrors(logger), trustProxy: config.TRUSTED_PROXIES || false });
   app.setValidatorCompiler(validatorCompiler);
   app.setSerializerCompiler(serializerCompiler);
 

@@ -17,6 +17,7 @@ const envSchema = z.object({
    * Addresses of the proxies in front of the API, comma-separated IPs or CIDRs.
    * Only they may say who the client is. Left empty behind a proxy, everyone
    * shares one rate limit; set too wide, people can fake their IP to avoid it.
+   * Production does not start with either: see `lib/proxies.ts`.
    */
   TRUSTED_PROXIES: z.string().default(''),
   DATABASE_URL: z.string().min(1),
