@@ -58,6 +58,12 @@ test('a match fills up by invitation, guest and link, and its players chat live'
   await expect(vlad.getByText('Ești în meci.')).toBeVisible();
   // And the organiser sees him arrive.
   await expect(page.getByText('Nu au răspuns încă')).toBeHidden();
+  // Every other player in the list can be blocked or reported from there; not me, not a guest.
+  await expect(page.getByRole('button', { name: /^Mai multe acțiuni/ })).toHaveCount(1);
+  await page.getByRole('button', { name: 'Mai multe acțiuni: Vlad Dumitru' }).click();
+  await expect(page.getByText('Raportează', { exact: true })).toBeVisible();
+  await expect(page.getByText('Blochează', { exact: true })).toBeVisible();
+  await page.keyboard.press('Escape');
 
   // Someone new opens the link, has no account, and still ends up in the match.
   const newcomer = await person(browser);
@@ -191,10 +197,21 @@ test('strangers meet through requests, and can block and report', async ({ page,
   await expect(ioana.getByText('Ai blocat acest jucător.')).toBeVisible();
   await send(page, 'Mai ești?');
   await expect(page.getByText('Nu puteți comunica.')).toBeVisible();
+  // Who was blocked can still report and block back from the conversation, as with anyone suspended.
+  await page.reload();
+  await page.getByRole('button', { name: 'Mai multe acțiuni' }).click();
+  await page.getByText('Raportează', { exact: true }).click();
+  await page.getByRole('dialog').getByLabel('Jigniri sau hărțuire').check();
+  await page.getByRole('dialog').getByRole('button', { name: 'Trimite raportarea' }).click();
+  await expect(page.getByText('Am primit raportarea.')).toBeVisible();
+  await page.getByRole('button', { name: 'Mai multe acțiuni' }).click();
+  await page.getByText('Blochează', { exact: true }).click();
+  await page.getByRole('dialog').getByRole('button', { name: 'Blochează' }).click();
+  await expect(page.getByText('Jucătorul a fost blocat.')).toBeVisible();
 
   const admin = await person(browser, 'admin@bookpadel.local');
   await admin.goto('/admin/reports');
-  const report = admin.getByRole('article').filter({ hasText: name });
+  const report = admin.getByRole('article').filter({ hasText: name }).filter({ hasText: 'Trimite reclame.' });
   await report.getByText('Mesajele dintre ei (3)').click();
   await expect(report.getByText('Cauți partener?')).toBeVisible();
   await look(admin, 'admin-reports');

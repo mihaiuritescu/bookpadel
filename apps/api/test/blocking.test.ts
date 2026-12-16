@@ -205,6 +205,33 @@ describe('who blocked me', () => {
     expect(await livedThrough(history, 'blocked me')).toEqual(await livedThrough(history, 'was suspended'));
   });
 
+  it('can be blocked back, which changes nothing I see, and keeps them away once they unblock', async () => {
+    const [me, other] = [await newPlayer(), await newPlayer()];
+    await befriend(me, other);
+    expect((await block(other, me)).statusCode).toBe(204);
+    expect((await block(me, other)).statusCode).toBe(204);
+    // Still exactly like someone suspended, whom I could block too.
+    expect((await me.send('GET', `/api/players/${other.id}`)).statusCode).toBe(404);
+    expect((await me.send('GET', '/api/players/friends')).json().blocked).toEqual([]);
+
+    expect((await other.send('DELETE', `/api/players/${me.id}/block`)).statusCode).toBe(204);
+    // Now my own block is what keeps us apart, and I can see it.
+    expect((await me.send('GET', `/api/players/${other.id}`)).json().player).toMatchObject({ id: other.id, isBlocked: true });
+    expect((await me.send('GET', '/api/players/friends')).json().blocked).toMatchObject([{ id: other.id }]);
+    expect((await other.send('GET', `/api/players/${me.id}`)).statusCode).toBe(404);
+    expect((await write(other, me)).statusCode).toBe(404);
+    expect((await other.send('PUT', `/api/players/${me.id}/friend`)).statusCode).toBe(404);
+  });
+
+  it('can only be about a player who exists, and not about myself', async () => {
+    const [me, admin] = [await newPlayer(), await newPlayer()];
+    await t.db.update(users).set({ role: 'admin' }).where(eq(users.id, admin.id));
+    for (const id of [me.id, admin.id, '01a00000-0000-7000-8000-000000000000']) {
+      expect((await me.send('PUT', `/api/players/${id}/block`)).statusCode).toBe(404);
+      expect((await me.send('POST', `/api/players/${id}/report`, { reason: 'abuse', details: '' })).statusCode).toBe(404);
+    }
+  });
+
   it('does not change who else a search finds', async () => {
     const me = await newPlayer();
     const lastName = newName();
