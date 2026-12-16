@@ -156,9 +156,13 @@ export class SocialService {
     this.realtime.send([userId, otherId], 'friends');
   }
 
-  /** Nothing reaches the other person, not even an event: they must not see when it happened. */
+  /**
+   * Nothing reaches the other person, not even an event: they must not see when it happened.
+   * Any player can be blocked, also someone suspended or who blocked this person, so that blocking
+   * back works and the answer gives nothing away.
+   */
   async block(userId: string, otherId: string): Promise<void> {
-    if (otherId === userId || !(await findPlayersFor(this.db, userId, [otherId])).has(otherId)) throw notFound();
+    if (otherId === userId || !(await this.isPlayer(otherId))) throw notFound();
     await this.db.transaction(async (tx) => {
       await tx.insert(blocks).ignore().values({ blockerId: userId, blockedId: otherId });
       await tx.delete(friendships).where(eq(friendships.pairKey, pairKey(userId, otherId)));
@@ -188,11 +192,7 @@ export class SocialService {
 
   /** Also about someone suspended or who blocked them. */
   async report(userId: string, otherId: string, input: ReportInput): Promise<void> {
-    const [reported] = await this.db
-      .select({ id: users.id })
-      .from(users)
-      .where(and(eq(users.id, otherId), eq(users.role, 'player')));
-    if (otherId === userId || !reported) throw notFound();
+    if (otherId === userId || !(await this.isPlayer(otherId))) throw notFound();
     const recent = await this.chat.recentBetween(userId, otherId, REPORTED_MESSAGES);
     await this.db.insert(reports).values({
       ...input,
@@ -204,6 +204,15 @@ export class SocialService {
         createdAt: message.createdAt.toISOString(),
       })),
     });
+  }
+
+  /** Whatever their status: whom someone may block or report does not depend on it. */
+  private async isPlayer(id: string): Promise<boolean> {
+    const [player] = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(eq(users.id, id), eq(users.role, 'player')));
+    return player !== undefined;
   }
 
   async listReports(closed: boolean): Promise<AdminReport[]> {

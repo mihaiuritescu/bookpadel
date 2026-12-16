@@ -8,6 +8,7 @@ import { ApiError } from '@/api/client.ts';
 import { chatApi } from '@/api/social.ts';
 import LoadState from '@/components/LoadState.vue';
 import Skel from '@/components/Skel.vue';
+import PlayerActions from '@/components/social/PlayerActions.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useErrorText } from '@/composables/useErrorText.ts';
@@ -208,6 +209,8 @@ const lines = computed(() =>
         <UserAvatar :user="other" :size="40" />
         <h2>{{ other.firstName }} {{ other.lastName }}</h2>
       </RouterLink>
+      <!-- Also for someone who looks suspended: a report must stay possible after they block you. -->
+      <PlayerActions v-if="state === 'ready' && other" :player-id="other.id" class="ml-auto" @blocked="load" />
       <RouterLink v-else-if="conversation?.match" :to="{ name: 'booking', params: { id: conversation.match.id } }" class="title">
         <span class="min-w-0">
           <h2>{{ conversation.match.clubName }}</h2>

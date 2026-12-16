@@ -1,6 +1,5 @@
 <script setup lang="ts">
-import { mdiDotsHorizontal } from '@mdi/js';
-import { computed, ref } from 'vue';
+import { computed } from 'vue';
 import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/api/client.ts';
@@ -8,7 +7,7 @@ import { playerApi } from '@/api/social.ts';
 import LoadState from '@/components/LoadState.vue';
 import Skel from '@/components/Skel.vue';
 import FriendButtons from '@/components/social/FriendButtons.vue';
-import ReportDialog from '@/components/social/ReportDialog.vue';
+import PlayerActions from '@/components/social/PlayerActions.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
@@ -24,16 +23,8 @@ const { pending, run } = useAction();
 useLive('friends', () => void load());
 
 const isMe = computed(() => props.id === session.user?.id);
-const dialog = ref<'block' | 'report' | null>(null);
-const dialogOpen = computed({
-  get: () => dialog.value !== null,
-  set: (open) => {
-    if (!open) dialog.value = null;
-  },
-});
-async function change(action: 'block' | 'unblock' | 'unfriend', done: string) {
+async function change(action: 'unblock' | 'unfriend', done: string) {
   await run(() => playerApi[action](props.id), t(done));
-  dialog.value = null;
   // Without our block they can be someone we cannot find.
   if (action === 'unblock' && (await isGone())) await router.replace({ name: 'friends' });
   else await load();
@@ -82,28 +73,11 @@ const isGone = () =>
         <template v-else>
           <v-btn :to="{ name: 'message-player', params: { playerId: player.id } }" color="primary">{{ $t('player.message') }}</v-btn>
           <FriendButtons :player="player" @changed="load" />
-          <v-menu>
-            <template #activator="{ props: menu }">
-              <v-btn v-bind="menu" :icon="mdiDotsHorizontal" variant="text" :aria-label="$t('player.more')" />
-            </template>
-            <v-list>
-              <v-list-item v-if="player.relation === 'friend'" :title="$t('friends.remove')" @click="change('unfriend', 'friends.removed')" />
-              <v-list-item :title="$t('player.block')" @click="dialog = 'block'" />
-              <v-list-item :title="$t('player.report')" @click="dialog = 'report'" />
-            </v-list>
-          </v-menu>
+          <PlayerActions :player-id="player.id" @blocked="load">
+            <v-list-item v-if="player.relation === 'friend'" :title="$t('friends.remove')" @click="change('unfriend', 'friends.removed')" />
+          </PlayerActions>
         </template>
       </div>
-      <v-dialog v-model="dialogOpen" max-width="480" scrollable>
-        <ReportDialog v-if="dialog === 'report'" :player-id="player.id" @close="dialog = null" />
-        <v-card v-else-if="dialog === 'block'" :title="$t('player.blockTitle')" :text="$t('player.blockText')">
-          <v-card-actions>
-            <v-spacer />
-            <v-btn variant="text" @click="dialog = null">{{ $t('common.cancel') }}</v-btn>
-            <v-btn variant="flat" color="error" :loading="pending" @click="change('block', 'player.blocked')">{{ $t('player.block') }}</v-btn>
-          </v-card-actions>
-        </v-card>
-      </v-dialog>
     </template>
   </div>
 </template>

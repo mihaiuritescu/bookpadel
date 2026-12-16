@@ -2,7 +2,9 @@
 import type { Match, MatchPlayer } from '@bookpadel/shared';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
+import { bookingApi } from '@/api/bookings.ts';
 import { matchApi } from '@/api/social.ts';
+import PlayerActions from '@/components/social/PlayerActions.vue';
 import PlayerLine from '@/components/social/PlayerLine.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
 import { useAction } from '@/composables/useAction.ts';
@@ -36,6 +38,11 @@ function noteOf(entry: MatchPlayer) {
   return [role, paid].filter(Boolean).join(' · ') || undefined;
 }
 
+/** Players other than me get the block and report menu, also someone who looks suspended. */
+const isOther = (entry: MatchPlayer) => entry.player !== null && entry.player.id !== session.user?.id;
+/** Blocking takes them out of my own matches where they were only invited or asking. */
+const reload = async () => emit('changed', await bookingApi.get(props.match.id));
+
 const update = (action: () => Promise<Match>) => run(async () => emit('changed', await action()), t('match.updated'));
 
 const asking = ref<MatchPlayer>();
@@ -58,6 +65,7 @@ async function removeAsked(entry: MatchPlayer) {
           <v-btn v-if="canChange && !entry.isOrganiser" variant="text" :aria-label="`${$t('match.remove')}: ${nameOf(entry)}`" @click="ask(entry)">
             {{ $t('match.remove') }}
           </v-btn>
+          <PlayerActions v-if="isOther(entry)" :player-id="entry.player.id" :name="nameOf(entry)" @blocked="reload" />
         </PlayerLine>
         <div v-else class="flex items-center gap-3 py-2">
           <UserAvatar :user="{ firstName: entry.guestName ?? '', lastName: '', avatarUrl: null }" :size="44" />
@@ -90,6 +98,7 @@ async function removeAsked(entry: MatchPlayer) {
             <v-btn v-else-if="canChange && group.status === 'invited'" variant="text" :disabled="pending" :aria-label="`${$t('match.takeBack')}: ${nameOf(entry)}`" @click="update(() => matchApi.remove(match.id, entry.id))">
               {{ $t('match.takeBack') }}
             </v-btn>
+            <PlayerActions v-if="isOther(entry)" :player-id="entry.player!.id" :name="nameOf(entry)" @blocked="reload" />
           </PlayerLine>
         </li>
       </ul>
