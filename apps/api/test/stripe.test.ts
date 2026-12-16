@@ -32,7 +32,7 @@ describe('requests to Stripe', () => {
     expect(await provider.findCharge({ ...lookup, intentId: null })).toBeNull();
     expect(await provider.findCharge({ ...lookup, intentId: 'pi_1' })).toHaveProperty('status');
     expect(await provider.refund({ refundId: 'refund-1', account, intentId: 'pi_1', amount: 6_000 })).toBe(true);
-    expect(await provider.failedRefund(account, 're_1')).toBeNull();
+    expect(await provider.readRefund(account, 're_1')).toMatchObject({ id: expect.any(String), ownId: null, hasFailed: false });
   });
 
   it('would be refused if they were wrong', async () => {
@@ -162,13 +162,18 @@ describe('webhook', () => {
     expect((await send(sign(SECRET), body.replace('cs_unknown', 'cs_other'))).statusCode).toBe(400);
   });
 
-  it('passes on a failed refund, but only with the account it came from', async () => {
-    const read = vi.spyOn(StripeProvider.prototype, 'failedRefund').mockResolvedValue('refund-1');
-    const failed = vi.spyOn(t.app.payments, 'refundFailed').mockResolvedValue();
-    const payload = JSON.stringify({ id: 'evt_2', object: 'event', type: 'refund.failed', account: 'acct_1', data: { object: { id: 're_1' } } });
-    expect((await send(Stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET }), payload)).statusCode).toBe(204);
+  it('passes on refunds as Stripe has them, with the account they came from', async () => {
+    const refund = { id: 're_1', intentId: 'pi_1', amount: 6_000, ownId: null, hasFailed: false };
+    const read = vi.spyOn(StripeProvider.prototype, 'readRefund').mockResolvedValue(refund);
+    const created = vi.spyOn(t.app.payments, 'clubRefunded').mockResolvedValue();
+    const failed = vi.spyOn(t.app.payments, 'providerRefundFailed').mockResolvedValue();
+    for (const type of ['refund.created', 'refund.failed']) {
+      const payload = JSON.stringify({ id: 'evt_2', object: 'event', type, account: 'acct_1', data: { object: { id: 're_1' } } });
+      expect((await send(Stripe.webhooks.generateTestHeaderString({ payload, secret: SECRET }), payload)).statusCode).toBe(204);
+    }
     expect(read).toHaveBeenCalledWith('acct_1', 're_1');
-    expect(failed).toHaveBeenCalledWith('refund-1', 'acct_1');
+    expect(created).toHaveBeenCalledExactlyOnceWith('acct_1', refund);
+    expect(failed).toHaveBeenCalledExactlyOnceWith('acct_1', refund);
     vi.restoreAllMocks();
   });
 

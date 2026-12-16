@@ -1,5 +1,14 @@
 import Stripe from 'stripe';
-import type { ChargeAnswer, ChargeLookup, ChargeState, CheckoutInput, CheckoutState, PaymentProvider, SavedCardCharge } from './provider.ts';
+import type {
+  ChargeAnswer,
+  ChargeLookup,
+  ChargeState,
+  CheckoutInput,
+  CheckoutState,
+  PaymentProvider,
+  ProviderRefund,
+  SavedCardCharge,
+} from './provider.ts';
 
 /** Stripe does not allow less. Holds that end sooner close the page themselves. */
 const SESSION_MINUTES = 31;
@@ -179,10 +188,16 @@ export class StripeProvider implements PaymentProvider {
     }
   }
 
-  /** Our id of a refund that did not reach the card. Null when it did, or when the club made it in its dashboard. */
-  async failedRefund(account: string, stripeRefundId: string): Promise<string | null> {
-    const { status, metadata } = await this.stripe.refunds.retrieve(stripeRefundId, {}, { stripeAccount: account });
-    return hasFailed(status) ? (metadata?.refundId ?? null) : null;
+  /** A message about a refund is only a hint: this is what Stripe really has. */
+  async readRefund(account: string, stripeRefundId: string): Promise<ProviderRefund> {
+    const refund = await this.stripe.refunds.retrieve(stripeRefundId, {}, { stripeAccount: account });
+    return {
+      id: refund.id,
+      intentId: idOf(refund.payment_intent),
+      amount: refund.amount,
+      ownId: refund.metadata?.refundId ?? null,
+      hasFailed: hasFailed(refund.status),
+    };
   }
 
   /** Throws when the signature is wrong. */
