@@ -76,6 +76,15 @@ Registration and password reset send at most 3 emails per address in 15 minutes 
 docker compose exec redis sh -c "redis-cli --scan --pattern 'rate-limit:*' | xargs -r redis-cli del"
 ```
 
+## Production
+
+`TRUSTED_PROXIES` says whose word the API takes for the address of a visitor, and the rate limits depend on it. In production (`NODE_ENV=production`) the API does not start without it.
+
+- List only what is in front of the API: the load balancer's addresses or subnet, or your CDN's published ranges, separated by commas, for example `10.20.0.0/16`.
+- A range wider than /8 (IPv4) or /16 (IPv6) is refused, also when IPv4 is written as IPv6.
+- `loopback` is right for a proxy on the same machine, and also when there is no proxy at all. `uniquelocal` trusts every private network, so use it only when nothing else there can reach the API.
+- The proxy must be the only way to the API.
+
 ## Layout
 
 ```

@@ -68,7 +68,7 @@ Waitlist, match results and statistics, recurring bookings, club reviews, tourna
 
 ## Before going public
 
-- Set `TRUSTED_PROXIES` to the load balancer's addresses, and make sure the API can only be reached through it. Rate limits depend on this.
+- Set `TRUSTED_PROXIES` to the load balancer's addresses (the API does not start in production without it), and make sure the API can only be reached through it. Rate limits depend on this.
 - With more than one API server, add the Redis adapter for Socket.IO and sticky sessions, or live messages only reach people on the same server.
 - Serve the web app with the headers from `apps/web/security-headers.ts`. Payments happen on Stripe's own pages, so no Stripe address is needed there.
 - Check that Accounts v2 is available for the live Stripe account: some of Stripe's guides still show a preview version.
