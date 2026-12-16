@@ -28,6 +28,9 @@ describe('requests to Stripe', () => {
       expect(await provider.closeCheckout(account, sessionId)).toHaveProperty('status');
     }
     await provider.chargeSavedCard({ ...checkout, customerId: 'cus_1', cardId: 'pm_1' });
+    const lookup = { paymentId: 'payment-1', account, customerId: 'cus_1', since: new Date() };
+    expect(await provider.findCharge({ ...lookup, intentId: null })).toBeNull();
+    expect(await provider.findCharge({ ...lookup, intentId: 'pi_1' })).toHaveProperty('status');
     expect(await provider.refund({ refundId: 'refund-1', account, intentId: 'pi_1', amount: 6_000 })).toBe(true);
     expect(await provider.failedRefund(account, 're_1')).toBeNull();
   });

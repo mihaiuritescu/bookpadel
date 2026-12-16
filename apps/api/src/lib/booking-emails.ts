@@ -319,13 +319,29 @@ export const chargeStuckMail = (locale: Locale, name: string, data: PaymentMailD
       subject: `Nu putem lua ${amount} de pe un card salvat`,
       body: `Stripe nu acceptă cererea sau nu răspunde, deci nu pare să fie o problemă cu cardul. Verifică permisiunile cheii Stripe și jurnalul API-ului, unde plata are id-ul ${paymentId}.`,
       button: 'Deschide Stripe',
-      footer: 'Cât timp se poate, încercăm din nou singuri, cel mult o zi. Apoi organizatorul este rugat să plătească el; verifică înainte în Stripe dacă banii nu au fost luați deja.',
+      footer: 'Cât timp se poate, încercăm din nou singuri, cel mult o zi. Apoi întrebăm Stripe dacă banii au fost luați și rugăm organizatorul să plătească doar dacă nu au fost.',
     }),
     en: (amount) => ({
       subject: `We cannot charge ${amount} to a saved card`,
       body: `Stripe does not accept the request or does not answer, so it does not look like a problem with the card. Check the permissions of the Stripe key and the API log, where the payment has the id ${paymentId}.`,
       button: 'Open Stripe',
-      footer: 'We keep trying for as long as we can, at most a day. Then the organiser is asked to pay; check in Stripe before that whether the money was already taken.',
+      footer: 'We keep trying for as long as we can, at most a day. Then we ask Stripe whether the money was taken, and only ask the organiser to pay if it was not.',
+    }),
+  });
+
+export const chargeUnknownMail = (locale: Locale, name: string, data: PaymentMailData, paymentId: string) =>
+  paymentMail(locale, name, data, 'https://dashboard.stripe.com', {
+    ro: (amount) => ({
+      subject: `Nu știm dacă ${amount} au fost luați de pe un card salvat`,
+      body: `Stripe nu ne spune cum s-a încheiat plata: ori nu răspunde, ori plata este încă în procesare. Caută în contul Stripe al clubului plata cu paymentId ${paymentId} în metadate și verifică jurnalul API-ului.`,
+      button: 'Deschide Stripe',
+      footer: 'Întrebăm din nou singuri, cel puțin o dată pe oră, până aflăm. Între timp organizatorul nu poate plăti restul, ca să nu plătească de două ori. Te rugăm să nu îi ceri banii până atunci.',
+    }),
+    en: (amount) => ({
+      subject: `We do not know whether ${amount} was taken from a saved card`,
+      body: `Stripe does not tell us how the payment ended: either it does not answer, or the payment is still processing. Look in the club's Stripe account for the payment with paymentId ${paymentId} in its metadata, and check the API log.`,
+      button: 'Open Stripe',
+      footer: 'We keep asking, at least once an hour, until we know. Meanwhile the organiser cannot pay the rest, so that they do not pay twice. Please do not ask them for the money until then.',
     }),
   });
 

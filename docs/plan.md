@@ -5,7 +5,7 @@
 - Launch in Romania, prices in RON, interface in Romanian and English.
 - Booking is always free. Clubs absorb Stripe's card fee; the platform takes nothing.
 - Each club connects its own Stripe account and is paid directly (Connect, direct charges, Stripe bills the club).
-- Split payment: the organiser pays their share and saves their card. Unpaid shares are charged to it at the free-cancellation deadline, or at match start for bookings made later than that.
+- Split payment: the organiser pays their share and saves their card. Unpaid shares are charged to it at the free-cancellation deadline, or at match start for bookings made or paid later than that.
 - Each club sets its free-cancellation deadline, 24 h by default. No refund after it.
 - Player level is chosen by the player, from 1 to 7 in steps of 0.5.
 - Clubs register themselves and appear after an admin approves them.
@@ -29,7 +29,8 @@
 - Until the deadline, whoever leaves gets their part back. Afterwards nothing is returned, and a player who paid cannot be removed.
 - Cancelling after the deadline returns nothing and collects the rest. If the club cancels, everyone gets everything back.
 - If the organiser's card is refused, the booking stays, the club sees what is missing, and the organiser cannot book again until it is paid.
-- If the saved card cannot be charged for another reason (Stripe does not answer or refuses our key), the app tries again after 2, 4, 8… minutes, at most 10 times in about 17 hours. Admins get one email after about half an hour. Then it counts as a refused card. It never tries again after 23 hours: Stripe recognises a repeated charge for only 24, so a later one could take the money twice.
+- If the saved card cannot be charged for another reason (Stripe does not answer or refuses our key), the app tries again after 2, 4, 8… minutes, at most 10 times in about 17 hours. Admins get one email after about half an hour. It never sends again after 23 hours: Stripe recognises a repeated charge for only 24, so a later one could take the money twice. Then it looks the charge up among the customer's payments at Stripe: if it went through it is recorded, and only if there is none does it count as a refused card.
+- A charge whose end is unknown, because Stripe does not say or it is still processing, stays open however long that takes. The app asks again at least once an hour and admins get an email. The organiser cannot pay the rest meanwhile, so that they cannot pay twice.
 - A refund that Stripe refuses is tried again for almost three days. If it still fails, or the player's bank sends the money back later (up to a month), the player, the club and the admins get an email. The app does not try again: the club has to return the money another way.
 - A day before the deadline, whoever has not paid gets one reminder.
 - The app issues no invoices. The club is the seller: it makes them in its own software, which can also send them to e-Factura, and notes the number here. Otherwise one payment could get two invoices.

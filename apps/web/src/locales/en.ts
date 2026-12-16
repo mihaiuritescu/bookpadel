@@ -877,6 +877,7 @@ export const en: MessageSchema = {
     payment_failed: 'The payment did not go through. Try again or use another card.',
     payment_overdue: 'You have an unpaid amount for a match. Pay it, then you can book again.',
     payment_in_progress: 'The payment page is still opening. Wait a little and try again.',
+    charge_in_progress: 'We are checking whether this was already taken from the saved card. Until we know, you cannot pay it again, so that you do not pay twice.',
     nothing_due: 'There is nothing left to pay here.',
     player_paid: 'The deadline has passed and this player paid their part, so they can no longer be removed.',
     billing_needed: 'Fill in the invoice details before you pay.',
