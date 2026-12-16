@@ -1,14 +1,15 @@
 <script setup lang="ts">
-import { addDays, COUNTIES, DEFAULT_TIMEZONE, todayIn, type County, type Match } from '@bookpadel/shared';
+import { addDays, COUNTIES, DEFAULT_TIMEZONE, type County, type Match } from '@bookpadel/shared';
 import { computed, ref, watch } from 'vue';
 import { matchApi } from '@/api/social.ts';
 import BookingRow from '@/components/booking/BookingRow.vue';
 import LoadState from '@/components/LoadState.vue';
 import LoadStatus from '@/components/LoadStatus.vue';
+import { useToday } from '@/composables/useToday.ts';
 import { useSessionStore } from '@/stores/session.ts';
 
 const session = useSessionStore();
-const today = todayIn(DEFAULT_TIMEZONE);
+const today = useToday(DEFAULT_TIMEZONE);
 const hasLevel = computed(() => typeof session.user?.player?.level === 'number');
 const filters = ref({ county: '' as County | '', date: '', onlyMine: true });
 

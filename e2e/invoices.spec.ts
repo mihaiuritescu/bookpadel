@@ -95,7 +95,11 @@ test('a player asks for a company invoice, the club makes it, and corrects it af
   await expect(note).toBeVisible();
   await look(club, 'club-credit-note');
   await note.getByLabel('Numărul documentului de corecție').fill('BP 102');
+  // A file the server refuses: the number is kept, and the message says what went wrong.
+  await note.locator('input[type=file]').setInputFiles({ name: 'nota.pdf', mimeType: 'application/pdf', buffer: Buffer.from('nu e un PDF') });
   await note.getByRole('button', { name: 'Am emis-o' }).click();
+  await expect(club.getByText('Numărul a fost salvat, dar PDF-ul nu: Fișierul nu este un PDF.')).toBeVisible();
+  await expect(club.getByText('Modificările au fost salvate.')).toHaveCount(0);
   await expect(club.getByRole('listitem').filter({ hasText: `BP 102 · ${company}` })).toBeVisible();
   await page.goto(url);
   await expect(page.getByText('Corecția BP 102')).toBeVisible();

@@ -6,7 +6,6 @@ import {
   daysBetween,
   formatTime,
   SLOT_MINUTES,
-  todayIn,
   weekdayOf,
   type CalendarEntry,
   type CalendarResponse,
@@ -24,6 +23,7 @@ import Skel from '@/components/Skel.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { useToday } from '@/composables/useToday.ts';
 import { useToastStore } from '@/stores/toast.ts';
 
 const props = defineProps<{ club: ClubDetails }>();
@@ -37,10 +37,11 @@ const { t } = useI18n();
 const { day, playing, price } = useFormat();
 const { pending, run } = useAction();
 
-const today = todayIn(props.club.timezone);
+// Moves on at midnight, and so does the calendar unless another day was chosen.
+const today = useToday(props.club.timezone);
 const date = computed({
-  get: () => (typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : today),
-  set: (value) => void router.replace({ query: value && value !== today ? { date: value } : {} }),
+  get: () => (typeof route.query.date === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(route.query.date) ? route.query.date : today.value),
+  set: (value) => void router.replace({ query: value && value !== today.value ? { date: value } : {} }),
 });
 // Courts and hours are known at once; only the bookings have to be fetched.
 const { data: calendar, failed, load, set } = useKeyedLoad(() => date.value, calendarApi.day);

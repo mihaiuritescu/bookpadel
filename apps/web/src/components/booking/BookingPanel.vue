@@ -8,7 +8,6 @@ import {
   paymentDueAt,
   paymentOptions,
   SLOT_MINUTES,
-  todayIn,
   toMoment,
   WEEKDAYS,
   weekdayOf,
@@ -28,6 +27,7 @@ import Skel from '@/components/Skel.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { useToday } from '@/composables/useToday.ts';
 import { useBillingStore } from '@/stores/billing.ts';
 import { useLiveStore } from '@/stores/live.ts';
 import { useSessionStore } from '@/stores/session.ts';
@@ -45,7 +45,7 @@ const { pending, run, leaveTo } = useAction();
 const name = useId();
 const side = useTemplateRef('side');
 
-const today = todayIn(props.club.timezone);
+const today = useToday(props.club.timezone);
 
 // The choices live in the address, so they survive logging in and can be shared.
 const query = (key: string) => {
@@ -58,8 +58,8 @@ const choose = (changes: Record<string, string | undefined>) =>
 const date = computed({
   get() {
     const wanted = query('date') ?? '';
-    const ahead = /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? daysBetween(today, wanted) : -1;
-    return ahead >= 0 && ahead <= props.club.bookingWindowDays ? wanted : today;
+    const ahead = /^\d{4}-\d{2}-\d{2}$/.test(wanted) ? daysBetween(today.value, wanted) : -1;
+    return ahead >= 0 && ahead <= props.club.bookingWindowDays ? wanted : today.value;
   },
   set: (value) => choose({ date: value }),
 });

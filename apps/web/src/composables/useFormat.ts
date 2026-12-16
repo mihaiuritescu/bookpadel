@@ -25,6 +25,19 @@ export function useFormat() {
       new Date(value),
     );
 
+  /**
+   * `day` in three parts, so that a heading can put the weekday on a line of its own:
+   * "sâmbătă", ", " and "12 decembrie". All of it in `rest` where the weekday is not first.
+   */
+  const dayParts = (value: string) => {
+    const parts = new Intl.DateTimeFormat(locale.value, { weekday: 'long', day: 'numeric', month: 'long', timeZone: 'UTC' }).formatToParts(
+      new Date(value),
+    );
+    const text = (from: number, to?: number) => parts.slice(from, to).map((part) => part.value).join('');
+    if (parts[0]?.type !== 'weekday' || parts[1]?.type !== 'literal') return { weekday: '', separator: '', rest: text(0) };
+    return { weekday: text(0, 1), separator: text(1, 2), rest: text(2) };
+  };
+
   /** "12 dec" */
   const shortDay = (value: string) =>
     new Intl.DateTimeFormat(locale.value, { day: 'numeric', month: 'short', timeZone: 'UTC' })
@@ -77,5 +90,5 @@ export function useFormat() {
   const cancellation = (hours: number) =>
     hours === 0 ? t('club.schedule.cancellationNone') : t('club.schedule.cancellationOption', hours);
 
-  return { weekday, date, day, shortDay, moment, price, playing, ago, clock, messageDay, period, range, cancellation };
+  return { weekday, date, day, dayParts, shortDay, moment, price, playing, ago, clock, messageDay, period, range, cancellation };
 }

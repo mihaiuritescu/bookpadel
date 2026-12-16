@@ -789,6 +789,7 @@ export const en: MessageSchema = {
     issue: 'I made it',
     attach: 'Attach PDF',
     replaceFile: 'Replace the PDF',
+    savedWithoutFile: 'The number was saved, but the PDF was not: {reason} You can upload it again from the list.',
     edit: 'Edit',
     copy: 'Copy details',
     copied: 'The details were copied.',
