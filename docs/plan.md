@@ -36,7 +36,7 @@
 - The app issues no invoices. The club is the seller: it makes them in its own software, which can also send them to e-Factura, and notes the number here. Otherwise one payment could get two invoices.
 - An invoice for an online payment is made only when the player asks, while paying or up to 30 days later, as a private person or a company. This rests on online payments getting a fiscal receipt from the club's cash register; an accountant has to confirm it before launch.
 - Everyone who pays asks for their own part. The rest taken from the saved card has the same buyer as the organiser's first payment.
-- Money returned before the invoice makes it smaller or unnecessary; money returned afterwards needs a credit note. The club gets one email for each and one reminder after 3 days.
+- Money returned before the invoice makes it smaller or unnecessary; money returned afterwards needs a credit note. The club gets one email for each and one reminder after 3 days. When a request changes or is taken back the club gets an email too, at most one an hour for each payment.
 - Private buyers give their county and place, the street if they want, and never their CNP. Company details are filled in from the tax office's public register and can be corrected.
 - Invoice PDFs are private: only the player who paid and the club can download them.
 - Money that arrives for a payment the app had given up is recorded and returned in full. The player gets one notification about it, no email. Without the webhook this is only noticed when the player comes back from paying.

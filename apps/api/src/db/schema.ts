@@ -434,7 +434,7 @@ export const billingDetails = mysqlTable('billing_details', {
   updatedAt: updatedAt(),
 });
 
-/** When the club was asked for an invoice or a credit note, and reminded. */
+/** When the club was last told about an invoice or a credit note, and when it was reminded of that. */
 const clubEmails = () => ({
   invoiceAskedAt: date('invoice_asked_at'),
   invoiceRemindedAt: date('invoice_reminded_at'),
@@ -470,6 +470,8 @@ export const payments = mysqlTable(
     nextAttemptAt: date('next_attempt_at'),
     /** Who the invoice is for. Empty when nobody asked for one. */
     buyer: json('buyer').$type<InvoiceBuyer>(),
+    /** Who the club's last email said it is for. Empty before the first, and when that said it was taken back. */
+    invoiceToldBuyer: json('invoice_told_buyer').$type<InvoiceBuyer>(),
     ...clubEmails(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

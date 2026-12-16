@@ -1,4 +1,5 @@
 import { createHash } from 'node:crypto';
+import { isDeepStrictEqual } from 'node:util';
 import {
   INVOICE_REQUEST_DAYS,
   type BillTo,
@@ -9,7 +10,7 @@ import {
   type IssueInvoiceInput,
   type PlayerInvoice,
 } from '@bookpadel/shared';
-import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, inArray, isNotNull, isNull, lt, lte, not, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import type { FastifyBaseLogger, FastifyRequest } from 'fastify';
 import type { Config } from '../../config.ts';
@@ -17,7 +18,7 @@ import { transactionWithRetry, type Db, type Transaction } from '../../db/client
 import { bookings, clubs, courts, invoiceDocuments, payments, refunds, users } from '../../db/schema.ts';
 import { AppError, notFound } from '../../errors.ts';
 import type { BackgroundTasks } from '../../lib/background.ts';
-import { invoiceAskedMail, invoiceIssuedMail } from '../../lib/booking-emails.ts';
+import { invoiceAskedMail, invoiceIssuedMail, type InvoiceNews } from '../../lib/booking-emails.ts';
 import type { Mailer } from '../../lib/mailer.ts';
 import type { PdfFiles } from '../../lib/pdf-files.ts';
 import type { Realtime } from '../../lib/realtime.ts';
@@ -29,13 +30,17 @@ import type { BillingService } from './billing.ts';
 
 type DocumentRow = typeof invoiceDocuments.$inferSelect;
 
-const DAY_MS = 24 * 60 * 60 * 1000;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+/** A player can change their mind often, the club hears of it at most this often. */
+const CHANGE_EMAIL_EVERY_MS = HOUR_MS;
 const REMIND_AFTER_MS = 3 * DAY_MS;
 const SHOWN = 100;
 const BATCH = 50;
 
 /** Paid and not given back. A refund counts from the moment it is decided. */
 const keptAmount = sql<number>`${payments.amount} - (select coalesce(sum(${refunds.amount}), 0) from ${refunds} where ${refunds.paymentId} = ${payments.id})`.mapWith(Number);
+const isRequested = isNotNull(payments.buyer);
 
 /** One invoice or credit note, with everything around it. */
 interface Item {
@@ -44,7 +49,8 @@ interface Item {
   payerId: string;
   ownerId: string;
   file: string | null;
-  isAsked: boolean;
+  /** What the club's next email about it is. */
+  news: InvoiceNews;
 }
 
 /**
@@ -112,10 +118,8 @@ export class InvoiceRequests {
       if (document) throw new AppError(409, 'invoice_issued');
       if (!payment.buyer && (kept <= 0 || !isRecent(payment.paidAt))) throw new AppError(409, 'invoice_too_late');
       const buyer = await this.billing.buyer(tx, user, billTo);
-      await tx
-        .update(payments)
-        .set({ buyer, ...(!buyer && { invoiceAskedAt: null, invoiceRemindedAt: null }) })
-        .where(eq(payments.id, paymentId));
+      // What the club was told stays: the regular check tells it what is different.
+      await tx.update(payments).set({ buyer }).where(eq(payments.id, paymentId));
     });
     return this.forPlayer(user.id, found.bookingId);
   }
@@ -179,13 +183,12 @@ export class InvoiceRequests {
 
   // ---- The regular check
 
-  /** Tells clubs what they were asked for, and reminds them once. Safe to run in several places at once. */
+  /** Tells clubs what they were asked for and what changed, and reminds them once. Safe to run in several places at once. */
   async tick(): Promise<void> {
     if (this.isTicking) return;
     this.isTicking = true;
     try {
-      const old = new Date(Date.now() - REMIND_AFTER_MS);
-      for (const item of await this.items(this.db, undefined, 'unasked', old)) {
+      for (const item of await this.untold(this.db)) {
         await this.tellClub(item).catch((error: unknown) =>
           this.log.error({ err: error, id: item.view.id }, 'Could not ask a club for an invoice'),
         );
@@ -195,20 +198,35 @@ export class InvoiceRequests {
     }
   }
 
-  private async tellClub({ view, booking, ownerId, isAsked }: Item): Promise<void> {
-    const table = view.kind === 'invoice' ? payments : refunds;
-    const column = isAsked ? table.invoiceRemindedAt : table.invoiceAskedAt;
-    // Written down first: rather one email too few than one every few seconds.
-    const [claimed] = await this.db
-      .update(table)
-      .set(isAsked ? { invoiceRemindedAt: new Date() } : { invoiceAskedAt: new Date() })
-      .where(and(eq(table.id, view.id), isNull(column)));
-    if (claimed.affectedRows === 0) return;
+  private async tellClub({ view: { id }, booking, ownerId }: Item): Promise<void> {
+    // Read first, so that the email follows right after the check under the lock.
     const data = await loadMailData(this.db, booking.id);
     const [owner] = await this.db.select().from(users).where(eq(users.id, ownerId));
     if (!data || !owner) return;
+    const told = await transactionWithRetry(this.db, async (tx) => {
+      await lockBooking(tx, booking.id);
+      // Again: since it was found it can have been made, changed, taken back, paid back or told.
+      const [item] = await this.untold(tx, id);
+      if (!item) return null;
+      const { view, news } = item;
+      const now = new Date();
+      // Written down first: rather one email too few than one every few seconds.
+      if (view.kind === 'credit_note') {
+        const changes = news === 'reminder' ? { invoiceRemindedAt: now } : { invoiceAskedAt: now };
+        await tx.update(refunds).set(changes).where(eq(refunds.id, id));
+      } else {
+        const changes =
+          news === 'reminder'
+            ? { invoiceRemindedAt: now }
+            : { invoiceAskedAt: now, invoiceRemindedAt: null, invoiceToldBuyer: news === 'withdrawn' ? null : view.buyer };
+        await tx.update(payments).set(changes).where(eq(payments.id, id));
+      }
+      return item;
+    });
+    if (!told) return;
+    const { view, news } = told;
     const details = { ...data, amount: view.amount, dueAt: null, isOrganiser: false };
-    const about = { kind: view.kind, buyer: view.buyer.name, invoiceNumber: view.invoiceNumber, isReminder: isAsked };
+    const about = { kind: view.kind, buyer: view.buyer.name, invoiceNumber: view.invoiceNumber, news };
     const mail = invoiceAskedMail(owner.locale, owner.firstName, details, `${this.config.APP_URL}/club/invoicing`, about);
     await this.mailer.send({ to: owner.email, ...mail });
   }
@@ -234,7 +252,7 @@ export class InvoiceRequests {
   private async find(db: Db | Transaction, ownerId: string, id: string): Promise<Item> {
     const mine = eq(clubs.ownerId, ownerId);
     const found =
-      (await this.invoices(db, and(mine, eq(payments.id, id), or(isNotNull(invoiceDocuments.subjectId), sql`${keptAmount} > 0`)), 1))[0] ??
+      (await this.invoices(db, and(mine, isRequested, eq(payments.id, id), or(isNotNull(invoiceDocuments.subjectId), sql`${keptAmount} > 0`)), 1))[0] ??
       (await this.creditNotes(db, and(mine, eq(refunds.id, id)), 1))[0];
     if (!found) throw notFound();
     return found;
@@ -246,31 +264,55 @@ export class InvoiceRequests {
     return refund!.paymentId;
   }
 
-  private async items(db: Db, mine: SQL | undefined, which: 'todo' | 'done' | 'unasked', old?: Date): Promise<Item[]> {
-    const isOpen = which !== 'done';
-    const limit = which === 'unasked' ? BATCH : SHOWN;
-    const unasked = (table: typeof payments | typeof refunds) =>
-      which === 'unasked'
-        ? or(isNull(table.invoiceAskedAt), and(isNull(table.invoiceRemindedAt), lt(table.invoiceAskedAt, old!)))
-        : undefined;
+  private async items(db: Db, mine: SQL, which: 'todo' | 'done'): Promise<Item[]> {
+    const isOpen = which === 'todo';
     const invoices = await this.invoices(
       db,
-      and(
-        mine,
-        unasked(payments),
-        isOpen ? and(isNull(invoiceDocuments.subjectId), sql`${keptAmount} > 0`) : isNotNull(invoiceDocuments.subjectId),
-      ),
-      limit,
+      and(mine, isRequested, isOpen ? isInvoiceOpen() : isNotNull(invoiceDocuments.subjectId)),
+      SHOWN,
       isOpen,
     );
     const notes = await this.creditNotes(
       db,
-      and(mine, unasked(refunds), isOpen ? isNull(invoiceDocuments.subjectId) : isNotNull(invoiceDocuments.subjectId)),
-      limit,
+      and(mine, isOpen ? isNull(invoiceDocuments.subjectId) : isNotNull(invoiceDocuments.subjectId)),
+      SHOWN,
       isOpen,
     );
     const order = isOpen ? 1 : -1;
     return [...invoices, ...notes].sort((a, b) => order * a.view.paidAt.localeCompare(b.view.paidAt));
+  }
+
+  /** What clubs should get an email about now: all of it, or one if it still needs one. */
+  private async untold(db: Db | Transaction, id?: string): Promise<Item[]> {
+    const now = Date.now();
+    const canHearOfChange = new Date(now - CHANGE_EMAIL_EVERY_MS);
+    const canBeReminded = new Date(now - REMIND_AFTER_MS);
+    // MySQL compares JSON by its content, and `<=>` also when one side is empty.
+    const isAsTold = sql`${payments.buyer} <=> ${payments.invoiceToldBuyer}`;
+    const invoices = await this.invoices(
+      db,
+      and(
+        id ? eq(payments.id, id) : undefined,
+        or(
+          and(isRequested, isNull(payments.invoiceAskedAt)),
+          and(lte(payments.invoiceAskedAt, canHearOfChange), not(isAsTold)),
+          and(isRequested, isAsTold, isNull(payments.invoiceRemindedAt), lt(payments.invoiceAskedAt, canBeReminded)),
+        ),
+        // Last, because it adds up the refunds of every row that gets this far.
+        isInvoiceOpen(),
+      ),
+      BATCH,
+    );
+    const notes = await this.creditNotes(
+      db,
+      and(
+        id ? eq(refunds.id, id) : undefined,
+        isNull(invoiceDocuments.subjectId),
+        or(isNull(refunds.invoiceAskedAt), and(isNull(refunds.invoiceRemindedAt), lt(refunds.invoiceAskedAt, canBeReminded))),
+      ),
+      BATCH,
+    );
+    return [...invoices, ...notes];
   }
 
   private async invoices(db: Db | Transaction, where: SQL | undefined, limit: number, oldestFirst = true): Promise<Item[]> {
@@ -281,7 +323,7 @@ export class InvoiceRequests {
       .innerJoin(courts, eq(courts.id, bookings.courtId))
       .innerJoin(clubs, eq(clubs.id, bookings.clubId))
       .leftJoin(invoiceDocuments, eq(invoiceDocuments.subjectId, payments.id))
-      .where(and(eq(payments.status, 'paid'), isNotNull(payments.buyer), where))
+      .where(and(eq(payments.status, 'paid'), where))
       .orderBy(oldestFirst ? asc(payments.paidAt) : desc(payments.paidAt))
       .limit(limit);
     return rows.map(({ payment, booking, court, club, document, kept }) =>
@@ -290,11 +332,12 @@ export class InvoiceRequests {
         kind: 'invoice',
         // What was on it stays true, also after a later refund.
         amount: document?.amount ?? kept,
-        buyer: payment.buyer!,
+        // Empty once it was taken back: then it is about who the club was told of.
+        buyer: (payment.buyer ?? payment.invoiceToldBuyer)!,
         paidAt: payment.paidAt!,
         payerId: payment.payerId,
         invoiceNumber: null,
-        isAsked: payment.invoiceAskedAt !== null,
+        news: newsOf(payment),
         booking, court, club, document,
       }),
     );
@@ -323,7 +366,7 @@ export class InvoiceRequests {
         paidAt: refund.createdAt,
         payerId: payment.payerId,
         invoiceNumber: number,
-        isAsked: refund.invoiceAskedAt !== null,
+        news: refund.invoiceAskedAt ? 'reminder' : 'asked',
         booking, court, club, document,
       }),
     );
@@ -331,6 +374,16 @@ export class InvoiceRequests {
 }
 
 const isRecent = (paidAt: Date | null) => !!paidAt && paidAt.getTime() > Date.now() - INVOICE_REQUEST_DAYS * DAY_MS;
+
+const isInvoiceOpen = () => and(isNull(invoiceDocuments.subjectId), sql`${keptAmount} > 0`);
+
+function newsOf({ buyer, invoiceAskedAt, invoiceToldBuyer }: typeof payments.$inferSelect): InvoiceNews {
+  if (!invoiceAskedAt) return 'asked';
+  if (!buyer) return 'withdrawn';
+  if (!invoiceToldBuyer) return 'asked';
+  // Not as text: MySQL stores the fields in an order of its own.
+  return isDeepStrictEqual(buyer, invoiceToldBuyer) ? 'reminder' : 'changed';
+}
 
 /** Refunds lock it too, so the amount cannot change in between. */
 const lockBooking = (tx: Transaction, id: string) =>
@@ -354,7 +407,7 @@ function toItem(row: {
   paidAt: Date;
   payerId: string;
   invoiceNumber: string | null;
-  isAsked: boolean;
+  news: InvoiceNews;
   booking: BookingRow;
   court: typeof courts.$inferSelect;
   club: typeof clubs.$inferSelect;
@@ -377,6 +430,6 @@ function toItem(row: {
     payerId: row.payerId,
     ownerId: row.club.ownerId,
     file: row.document?.file ?? null,
-    isAsked: row.isAsked,
+    news: row.news,
   };
 }

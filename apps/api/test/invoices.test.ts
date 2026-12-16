@@ -3,8 +3,8 @@ import { createServer } from 'node:http';
 import type { AddressInfo } from 'node:net';
 import type { ClubInvoice, PlayerInvoice } from '@bookpadel/shared';
 import { eq } from 'drizzle-orm';
-import { afterAll, beforeAll, describe, expect, it } from 'vitest';
-import { bookings, payments, refunds } from '../src/db/schema.ts';
+import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
+import { bookings, invoiceDocuments, payments, refunds, users } from '../src/db/schema.ts';
 import { at, createClub } from './club-helpers.ts';
 import { createTestApp, uploadForm, type TestApp } from './helpers.ts';
 
@@ -39,6 +39,7 @@ afterAll(async () => {
 });
 
 const DAY_MS = 86_400_000;
+const HOUR_MS = 3_600_000;
 const code = (response: { json(): { error: { code: string } } }) => response.json().error.code;
 const person = { county: 'CJ', city: 'Cluj-Napoca', address: null };
 const company = { county: 'CJ', city: 'Cluj-Napoca', address: 'Str. Exemplu 1', cui: '14399840', name: 'Firma SRL', regNumber: 'J12/1/2020' };
@@ -73,6 +74,25 @@ async function tick() {
   await t.app.invoices.tick();
   await t.app.background.idle();
 }
+/** As if this much time had gone by since the club was last told. */
+async function wait(bookingId: string, ms: number) {
+  const [payment] = await t.db.select().from(payments).where(eq(payments.bookingId, bookingId));
+  if (!payment?.invoiceAskedAt) return;
+  await t.db.update(payments).set({ invoiceAskedAt: new Date(payment.invoiceAskedAt.getTime() - ms) }).where(eq(payments.id, payment.id));
+}
+const invoiceMails = (club: Club) => mailsTo(club.email).filter((subject) => /factur|storno/.test(subject));
+async function askedClub() {
+  const club = await onlineClub();
+  const ana = await newPlayer();
+  const id = await book(ana, club, 'full', 'company');
+  await tick();
+  expect(invoiceMails(club)).toEqual([ASKED]);
+  return { club, ana, id };
+}
+const ASKED = 'factură de 240 lei pentru Firma SRL';
+const REMINDER = `Reamintire: ${ASKED}`;
+const WITHDRAWN = `Cerere retrasă: ${ASKED}`;
+const CHANGED_TO_ANA = 'Cerere schimbată: factură de 240 lei pentru Ana Test';
 
 describe('details for invoices', () => {
   it('are filled in from the company register, with today’s letters', async () => {
@@ -154,6 +174,248 @@ describe('asking for an invoice', () => {
       [6_000, 'Firma SRL'], [6_000, 'Vlad Test'], [12_000, 'Firma SRL'],
     ]);
     expect((await mine(vlad, id)).map((item) => item.amount)).toEqual([6_000]);
+  });
+});
+
+describe('a request that changes', () => {
+  it('is sent to the club again, once', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'person');
+    for (let i = 0; i < 3; i++) await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, CHANGED_TO_ANA]);
+  });
+
+  it('is sent again when only the address changed', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, HOUR_MS);
+    await ana.send('PUT', '/api/billing/company', { ...company, address: 'Str. Nouă 2' });
+    // Changing the profile alone changes no request.
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED]);
+    await ask(ana, id, 'company');
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, `Cerere schimbată: ${ASKED}`]);
+  });
+
+  it('is not sent again when nothing changed', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'company');
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED]);
+  });
+
+  it('is not sent again for a person without a street', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer();
+    const id = await book(ana, club, 'full', 'person');
+    await tick();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'person');
+    await tick();
+    expect(invoiceMails(club)).toEqual(['factură de 240 lei pentru Ana Test']);
+  });
+
+  it('tells the club when it is taken back, without a reminder later', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'none');
+    for (let i = 0; i < 3; i++) await tick();
+    await wait(id, 4 * DAY_MS);
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, WITHDRAWN]);
+  });
+
+  it('is asked as new after it was taken back', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'none');
+    await tick();
+    await ask(ana, id, 'company');
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, WITHDRAWN]);
+    await wait(id, HOUR_MS);
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, WITHDRAWN, ASKED]);
+  });
+
+  it('gives at most one email an hour, about where it ended', async () => {
+    const { club, ana, id } = await askedClub();
+    for (const billTo of ['none', 'company', 'none', 'person', 'company', 'none', 'person']) {
+      await ask(ana, id, billTo);
+      await tick();
+    }
+    // The page is never behind.
+    expect((await list(club)).todo).toMatchObject([{ buyer: { name: 'Ana Test' } }]);
+    await wait(id, HOUR_MS - 60_000);
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED]);
+    await wait(id, 60_000);
+    for (let i = 0; i < 3; i++) await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, CHANGED_TO_ANA]);
+  });
+
+  it('needs no email when it ends where it started', async () => {
+    const { club, ana, id } = await askedClub();
+    await ask(ana, id, 'person');
+    await ask(ana, id, 'none');
+    await ask(ana, id, 'company');
+    await wait(id, HOUR_MS);
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED]);
+  });
+
+  it('needs no email when it was taken back before the club heard of it', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer();
+    const id = await book(ana, club, 'full', 'company');
+    await ask(ana, id, 'none');
+    await tick();
+    expect(invoiceMails(club)).toEqual([]);
+  });
+
+  it('gets its own reminder, 3 days after the change', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, 4 * DAY_MS);
+    await tick();
+    await ask(ana, id, 'person');
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, REMINDER, CHANGED_TO_ANA]);
+    await wait(id, 4 * DAY_MS);
+    for (let i = 0; i < 2; i++) await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, REMINDER, CHANGED_TO_ANA, 'Reamintire: factură de 240 lei pentru Ana Test']);
+  });
+
+  it('needs no email when the money is back', async () => {
+    const { club, ana, id } = await askedClub();
+    await ask(ana, id, 'none');
+    await ana.send('POST', `/api/bookings/${id}/cancel`);
+    await wait(id, HOUR_MS);
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED]);
+  });
+
+  it('needs no email when the club has made the invoice from the page', async () => {
+    const { club, ana, id } = await askedClub();
+    await ask(ana, id, 'person');
+    await issue(club, (await list(club)).todo[0]!, '1');
+    await wait(id, HOUR_MS);
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED]);
+  });
+
+  it('is told in the language of the club', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer();
+    await t.db.update(users).set({ locale: 'en' }).where(eq(users.email, club.email));
+    const id = await book(ana, club, 'full', 'company');
+    await tick();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'person');
+    await tick();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'none');
+    await tick();
+    expect(mailsTo(club.email).filter((subject) => subject.includes('invoice'))).toEqual([
+      'invoice of 240 lei for Firma SRL', 'Request changed: invoice of 240 lei for Ana Test', 'Request withdrawn: invoice of 240 lei for Ana Test',
+    ]);
+  });
+});
+
+describe('the check for emails', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Runs the check and does `meanwhile` after it found what to send, before it sends it. */
+  async function tickWhile(id: string, meanwhile: () => Promise<unknown>) {
+    const invoices = t.app.invoices as unknown as { tellClub(item: { booking: { id: string } }): Promise<void> };
+    const tell = invoices.tellClub.bind(invoices);
+    let found = false;
+    vi.spyOn(invoices, 'tellClub').mockImplementation(async (item) => {
+      if (item.booking.id === id) {
+        found = true;
+        await meanwhile();
+      }
+      await tell(item);
+    });
+    await tick();
+    expect(found).toBe(true);
+  }
+
+  it('does not remind of an invoice that was made meanwhile', async () => {
+    const { club, id } = await askedClub();
+    await wait(id, 4 * DAY_MS);
+    await tickWhile(id, async () => issue(club, (await list(club)).todo[0]!, '1'));
+    expect(invoiceMails(club)).toEqual([ASKED]);
+  });
+
+  it('does not remind of a request that was taken back meanwhile', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, 4 * DAY_MS);
+    await tickWhile(id, () => ask(ana, id, 'none'));
+    expect(invoiceMails(club)).toEqual([ASKED, WITHDRAWN]);
+  });
+
+  it('names the buyer of that moment', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, 4 * DAY_MS);
+    await tickWhile(id, () => ask(ana, id, 'person'));
+    expect(invoiceMails(club)).toEqual([ASKED, CHANGED_TO_ANA]);
+  });
+
+  it('does not ask for money that went back meanwhile', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer();
+    const id = await book(ana, club, 'full', 'company');
+    await tickWhile(id, () => ana.send('POST', `/api/bookings/${id}/cancel`));
+    expect(invoiceMails(club)).toEqual([]);
+  });
+
+  it('names the amount of that moment', async () => {
+    const { club, id } = await askedClub();
+    await wait(id, 4 * DAY_MS);
+    const [item] = (await list(club)).todo;
+    await tickWhile(id, () => t.db.insert(refunds).values({ paymentId: item!.id, amount: 10_000, status: 'done' }));
+    expect(invoiceMails(club)).toEqual([ASKED, 'Reamintire: factură de 140 lei pentru Firma SRL']);
+  });
+
+  it('does not ask for a credit note that was made meanwhile', async () => {
+    const { club, ana, id } = await askedClub();
+    await issue(club, (await list(club)).todo[0]!, '1');
+    await ana.send('POST', `/api/bookings/${id}/cancel`);
+    await tickWhile(id, async () => issue(club, (await list(club)).todo[0]!, '2'));
+    expect(invoiceMails(club)).toEqual([ASKED]);
+  });
+
+  it('waits for an invoice that is just being saved', async () => {
+    const { club, id } = await askedClub();
+    await wait(id, 4 * DAY_MS);
+    const [item] = (await list(club)).todo;
+    let saving!: Promise<void>;
+    await tickWhile(id, async () => {
+      let locked!: () => void;
+      const hasLock = new Promise<void>((resolve) => (locked = resolve));
+      saving = t.db.transaction(async (tx) => {
+        await tx.select().from(bookings).where(eq(bookings.id, id)).for('update');
+        locked();
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        await tx.insert(invoiceDocuments).values({ subjectId: item!.id, paymentId: item!.id, kind: 'invoice', amount: item!.amount, number: '1' });
+      });
+      await hasLock;
+    });
+    await saving;
+    expect(invoiceMails(club)).toEqual([ASKED]);
+  });
+
+  it('sends one email when it runs twice at once', async () => {
+    const { club, ana, id } = await askedClub();
+    await wait(id, HOUR_MS);
+    await ask(ana, id, 'person');
+    const invoices = t.app.invoices as unknown as { tellClub(item: { booking: { id: string } }): Promise<void> };
+    const tell = invoices.tellClub.bind(invoices);
+    vi.spyOn(invoices, 'tellClub').mockImplementation(async (item) => void (await Promise.all([1, 2, 3, 4].map(() => tell(item)))));
+    await tick();
+    expect(invoiceMails(club)).toEqual([ASKED, CHANGED_TO_ANA]);
   });
 });
 
@@ -259,6 +521,20 @@ describe('money that goes back', () => {
     await ana.send('POST', `/api/bookings/${id}/cancel`);
     await t.app.background.idle();
     expect((await list(club)).todo).toMatchObject([{ kind: 'credit_note', amount: 14_000, invoiceNumber: '1' }]);
+  });
+
+  it('also when the refund failed: the club still owes it', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer();
+    const id = await book(ana, club, 'full', 'company');
+    const [seen] = (await list(club)).todo;
+    await t.db.insert(refunds).values({ paymentId: seen!.id, amount: 10_000, status: 'failed' });
+    const [item] = (await list(club)).todo;
+    expect(item!.amount).toBe(14_000);
+    expect((await mine(ana, id))[0]!.amount).toBe(14_000);
+    await issue(club, item!, '1');
+    await t.db.insert(refunds).values({ paymentId: seen!.id, amount: 5_000, status: 'failed' });
+    expect((await list(club)).todo).toMatchObject([{ kind: 'credit_note', amount: 5_000 }]);
   });
 
   it('after the invoice: a credit note, asked for and confirmed in the same way', async () => {
