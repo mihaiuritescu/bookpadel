@@ -32,7 +32,7 @@ test('a player asks for a company invoice, the club makes it, and corrects it af
   const firstName = uniqueName('Ana');
   await fakeRegister(page);
   await register(page, newEmail(), 'Jucător', firstName);
-  await expect(page).not.toHaveURL(/register/);
+  await expect(page).toHaveURL(/welcome/);
   await openBooking(page, isPhone ? 10 : 11);
   // Nothing to ask when paying at the club.
   await expect(page.getByRole('button', { name: /^Rezervă/ })).toBeEnabled();
@@ -105,7 +105,7 @@ test('a player asks for a company invoice, the club makes it, and corrects it af
 
 test('an invoice can be asked for after paying, and taken back', async ({ page }, info) => {
   await register(page, newEmail());
-  await expect(page).not.toHaveURL(/register/);
+  await expect(page).toHaveURL(/welcome/);
   await openBooking(page, info.project.name === 'phone' ? 10 : 11);
   await page.getByText('Plătesc tot terenul').click();
   await page.getByRole('button', { name: /Continuă la plată/ }).click();

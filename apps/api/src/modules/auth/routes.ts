@@ -35,6 +35,8 @@ export const authRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, auth
     createLimiter(app, 'login-account', 10, '5 minutes', (request) => `${byIp(request)}:${byEmail(request)}`),
     createLimiter(app, 'login-ip', 30, '5 minutes', byIp),
   ];
+  // For links from emails. Enough for a club's Wi-Fi, where many people share an address.
+  const linkLimit = (name: string) => createLimiter(app, name, 30, '15 minutes', byIp);
   // Shared by every form that sends email, so nobody's inbox can be flooded.
   const emailLimits = [
     createLimiter(app, 'email-ip', 30, '1 hour', byIp),
@@ -65,7 +67,7 @@ export const authRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, auth
 
   app.post(
     '/complete-registration',
-    { schema: { body: completeRegistrationSchema } },
+    { schema: { body: completeRegistrationSchema }, preHandler: linkLimit('complete-registration-ip') },
     async (request, reply): Promise<SessionResponse> => {
       const user = await auth.completeRegistration(request.body.token, request.body.password);
       await app.sessions.end(request, reply);
@@ -75,10 +77,14 @@ export const authRoutes: FastifyPluginAsyncZod<Options> = async (app, { db, auth
     },
   );
 
-  app.post('/reset-password', { schema: { body: resetPasswordSchema } }, async (request, reply) => {
-    realtime.disconnect(await auth.resetPassword(request.body.token, request.body.password));
-    return reply.code(204).send();
-  });
+  app.post(
+    '/reset-password',
+    { schema: { body: resetPasswordSchema }, preHandler: linkLimit('reset-password-ip') },
+    async (request, reply) => {
+      realtime.disconnect(await auth.resetPassword(request.body.token, request.body.password));
+      return reply.code(204).send();
+    },
+  );
 
   app.post(
     '/login',

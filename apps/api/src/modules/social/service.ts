@@ -6,7 +6,7 @@ import type {
   Relation,
   ReportInput,
 } from '@bookpadel/shared';
-import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt, ne, or } from 'drizzle-orm';
+import { and, count, desc, eq, gt, inArray, isNotNull, isNull, like, lt, ne, or, sql } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import { isDuplicateKeyError, type Db } from '../../db/client.ts';
 import { blocks, bookingPlayers, bookings, friendships, playerProfiles, reports, users } from '../../db/schema.ts';
@@ -239,11 +239,11 @@ export class SocialService {
     await this.db.update(reports).set({ closedAt: new Date() }).where(and(eq(reports.id, reportId), isNull(reports.closedAt)));
   }
 
-  /** Suspended people are logged out everywhere and cannot log in. */
+  /** Suspended people are logged out everywhere and cannot log in. Lifting it brings no session back. */
   async setSuspended(playerId: string, suspended: boolean): Promise<void> {
     const [result] = await this.db
       .update(users)
-      .set({ status: suspended ? 'suspended' : 'active' })
+      .set(suspended ? { status: 'suspended', sessionEpoch: sql`${users.sessionEpoch} + 1` } : { status: 'active' })
       .where(and(eq(users.id, playerId), eq(users.role, 'player')));
     if (result.affectedRows === 0) throw notFound();
     if (suspended) this.realtime.disconnect(playerId);

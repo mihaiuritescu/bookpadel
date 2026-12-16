@@ -48,16 +48,14 @@ export class AuthService {
   }
 
   async completeRegistration(token: string, password: string): Promise<UserRow> {
+    // Cheap, and first: hashing for made-up links would let anyone keep the server busy.
+    const [known] = await this.db.select({ id: pendingRegistrations.id }).from(pendingRegistrations).where(validRegistration(token));
+    if (!known) throw new AppError(400, 'token_invalid');
     const passwordHash = await hashPassword(password);
     try {
       return await this.db.transaction(async (tx) => {
-        const [pending] = await tx
-          .select()
-          .from(pendingRegistrations)
-          .where(
-            and(eq(pendingRegistrations.tokenHash, hashToken(token)), gt(pendingRegistrations.expiresAt, new Date())),
-          )
-          .for('update');
+        // Again, under the lock: this is the check that counts.
+        const [pending] = await tx.select().from(pendingRegistrations).where(validRegistration(token)).for('update');
         if (!pending) throw new AppError(400, 'token_invalid');
         const { email, role, firstName, lastName, locale } = pending;
         const [created] = await tx
@@ -100,19 +98,12 @@ export class AuthService {
 
   /** Returns whose password it was. */
   async resetPassword(token: string, password: string): Promise<string> {
+    const [known] = await this.db.select({ id: authTokens.id }).from(authTokens).where(validReset(token));
+    if (!known) throw new AppError(400, 'token_invalid');
     const passwordHash = await hashPassword(password);
     return this.db.transaction(async (tx) => {
-      const [row] = await tx
-        .select({ userId: authTokens.userId })
-        .from(authTokens)
-        .where(
-          and(
-            eq(authTokens.tokenHash, hashToken(token)),
-            eq(authTokens.type, 'reset_password'),
-            gt(authTokens.expiresAt, new Date()),
-          ),
-        )
-        .for('update');
+      // Again, under the lock: the link works once.
+      const [row] = await tx.select({ userId: authTokens.userId }).from(authTokens).where(validReset(token)).for('update');
       if (!row) throw new AppError(400, 'token_invalid');
       await tx.delete(authTokens).where(eq(authTokens.userId, row.userId));
       await tx
@@ -154,3 +145,9 @@ export class AuthService {
     return `${this.config.APP_URL}${path}#${new URLSearchParams({ token, email })}`;
   }
 }
+
+const validRegistration = (token: string) =>
+  and(eq(pendingRegistrations.tokenHash, hashToken(token)), gt(pendingRegistrations.expiresAt, new Date()));
+
+const validReset = (token: string) =>
+  and(eq(authTokens.tokenHash, hashToken(token)), eq(authTokens.type, 'reset_password'), gt(authTokens.expiresAt, new Date()));
