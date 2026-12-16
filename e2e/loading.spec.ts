@@ -157,6 +157,13 @@ test('a booking opens in the same shape as its placeholder', async ({ page }) =>
   const { booking } = await (await page.request.post('/api/bookings', { data })).json();
 
   await slowDown(page);
+  // Shown with the longest date name there is, which needs two lines on phones.
+  await page.route(`**/api/bookings/${booking.id}`, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, DELAY));
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({ response, json: { ...json, booking: { ...json.booking, date: '2026-09-20' } } });
+  });
   for (const [path, selector] of [['/bookings', '.row'], [`/bookings/${booking.id}`, '.ticket'], [`/bookings/${booking.id}`, 'dl'], ['/home', '.row']]) {
     await page.goto(path!);
     const before = await topOf(page, `[inert] ${selector}`);

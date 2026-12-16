@@ -3,7 +3,6 @@ import {
   addDays,
   COUNTIES,
   DEFAULT_TIMEZONE,
-  todayIn,
   type ClubCard,
   type County,
   type CourtType,
@@ -15,9 +14,10 @@ import { bookingApi } from '@/api/bookings.ts';
 import ClubResult from '@/components/booking/ClubResult.vue';
 import LoadState from '@/components/LoadState.vue';
 import LoadStatus from '@/components/LoadStatus.vue';
+import { useToday } from '@/composables/useToday.ts';
 import { useSessionStore } from '@/stores/session.ts';
 
-const today = todayIn(DEFAULT_TIMEZONE);
+const today = useToday(DEFAULT_TIMEZONE);
 const route = useRoute();
 const router = useRouter();
 const session = useSessionStore();
@@ -28,8 +28,13 @@ const filters = ref({
   q: text('q'),
   county: (text('county') in COUNTIES ? text('county') : '') as County | '',
   type: (['single', 'double'].includes(text('type')) ? text('type') : '') as CourtType | '',
-  date: text('date') >= today ? text('date') : today,
+  date: text('date') >= today.value ? text('date') : today.value,
   favourites: text('favourites') === '1',
+});
+
+// A day that has passed cannot be booked: move on with the clock.
+watch(today, (now) => {
+  if (filters.value.date < now) filters.value.date = now;
 });
 
 const clubs = ref<ClubCard[]>([]);
@@ -79,9 +84,9 @@ watch(
   filters,
   (value, previous) => {
     clearTimeout(timer);
-    if (!value.date) value.date = today;
+    if (!value.date) value.date = today.value;
     const entries = Object.entries(value)
-      .filter(([key, item]) => item && !(key === 'date' && item === today))
+      .filter(([key, item]) => item && !(key === 'date' && item === today.value))
       .map(([key, item]) => [key, item === true ? '1' : item]);
     const apply = () => {
       void router.replace({ query: Object.fromEntries(entries) });

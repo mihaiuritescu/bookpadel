@@ -787,6 +787,7 @@ export const ro = {
     issue: 'Am emis-o',
     attach: 'Atașează PDF',
     replaceFile: 'Înlocuiește PDF-ul',
+    savedWithoutFile: 'Numărul a fost salvat, dar PDF-ul nu: {reason} Îl poți încărca din nou din listă.',
     edit: 'Modifică',
     copy: 'Copiază datele',
     copied: 'Datele au fost copiate.',

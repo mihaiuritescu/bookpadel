@@ -28,7 +28,7 @@ const props = defineProps<{ id: string }>();
 const { t, n } = useI18n();
 const router = useRouter();
 const session = useSessionStore();
-const { day, moment, playing, price } = useFormat();
+const { day, dayParts, moment, playing, price } = useFormat();
 const { pending, run } = useAction();
 const { data: match, failed, load, set } = useKeyedLoad(() => props.id, bookingApi.get);
 useLive('match', (id) => {
@@ -151,7 +151,7 @@ async function cancel() {
     <LoadState v-if="!match" :failed="failed" class="mt-5" @retry="load">
       <section class="ticket mt-0!">
         <p class="font-semibold"><Skel width="6em" /></p>
-        <h1><Skel width="min(11em, 90%)" /></h1>
+        <h1><Skel width="4.5em" /><span class="separator"> </span><span class="rest"><Skel width="6.5em" /></span></h1>
         <p class="hours"><Skel width="6em" /></p>
       </section>
       <div class="columns">
@@ -175,7 +175,10 @@ async function cancel() {
         <p class="font-semibold">
           {{ $t(stateText[state]) }}<template v-if="isUpcoming && match.visibility === 'open'"> · {{ $t('match.open') }} · {{ levels }}</template>
         </p>
-        <h1>{{ day(match.date) }}</h1>
+        <!-- The label keeps the comma that narrow screens hide, for screen readers. -->
+        <h1 :aria-label="day(match.date)">
+          {{ dayParts(match.date).weekday }}<span class="separator">{{ dayParts(match.date).separator }}</span><span class="rest">{{ dayParts(match.date).rest }}</span>
+        </h1>
         <p class="hours">{{ playing(match.start, match.duration) }}</p>
       </section>
       <p v-if="match.cancelledBy" class="mt-5 text-lg">
@@ -295,9 +298,31 @@ async function cancel() {
   background: var(--color-court);
   color: #fff;
 }
+.ticket {
+  container-type: inline-size;
+}
 .ticket h1 {
   margin-top: 8px;
   color: inherit;
+}
+/*
+ * The longest dates need almost 15 times the heading's size, more than a phone has: there the
+ * weekday always gets a line of its own, in the placeholder too, so the page does not jump
+ * when a long date replaces it. Wider, every date fits on one line.
+ */
+.ticket .separator {
+  display: none;
+}
+.ticket .rest {
+  display: block;
+}
+@container (min-width: 480px) {
+  .ticket .separator {
+    display: inline;
+  }
+  .ticket .rest {
+    display: inline;
+  }
 }
 .ticket h1::first-letter {
   text-transform: uppercase;

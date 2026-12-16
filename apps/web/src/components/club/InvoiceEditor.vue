@@ -4,6 +4,7 @@ import { ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { clubInvoiceApi } from '@/api/billing.ts';
 import { ApiError } from '@/api/client.ts';
+import { useErrorText } from '@/composables/useErrorText.ts';
 import { useForm } from '@/composables/useForm.ts';
 import { useToastStore } from '@/stores/toast.ts';
 
@@ -12,6 +13,7 @@ const props = defineProps<{ invoice: ClubInvoice }>();
 const emit = defineEmits<{ saved: [invoices: ClubInvoicesResponse]; failed: [] }>();
 const toast = useToastStore();
 const { t } = useI18n();
+const { errorText } = useErrorText();
 const input = useTemplateRef('input');
 const file = ref<File>();
 
@@ -23,13 +25,16 @@ const { values, errors, formError, pending, onSubmit } = useForm(
     try {
       let saved = await clubInvoiceApi.issue(props.invoice.id, changes);
       // The number is saved by now; a problem with the file can be repeated from the list.
+      // One message says both, or "saved" would replace the error before anyone reads it.
+      let fileError: string | undefined;
       if (file.value) {
         saved = await clubInvoiceApi.attach(props.invoice.id, file.value).catch((error: unknown) => {
-          toast.show(t(`errors.${error instanceof ApiError ? error.code : 'internal'}`), 'error');
+          fileError = errorText(error);
           return saved;
         });
       }
-      toast.show(t('common.saved'));
+      if (fileError) toast.show(t('clubInvoices.savedWithoutFile', { reason: fileError }), 'error');
+      else toast.show(t('common.saved'));
       emit('saved', saved);
     } catch (error) {
       if (error instanceof ApiError && error.code === 'invoice_changed') emit('failed');
