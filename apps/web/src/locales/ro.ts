@@ -875,6 +875,7 @@ export const ro = {
     payment_failed: 'Plata nu a reușit. Încearcă din nou sau folosește alt card.',
     payment_overdue: 'Ai o sumă neplătită pentru un meci. Plătește-o, apoi poți rezerva din nou.',
     payment_in_progress: 'Pagina de plată încă se deschide. Așteaptă puțin și încearcă din nou.',
+    charge_in_progress: 'Verificăm dacă suma a fost deja luată de pe cardul salvat. Până aflăm, nu o poți plăti din nou, ca să nu plătești de două ori.',
     nothing_due: 'Nu mai este nimic de plătit aici.',
     player_paid: 'Termenul a trecut și jucătorul și-a plătit partea, așa că nu mai poate fi scos din meci.',
     billing_needed: 'Completează datele pentru factură înainte să plătești.',

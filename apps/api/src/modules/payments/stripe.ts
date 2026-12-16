@@ -1,8 +1,10 @@
 import Stripe from 'stripe';
-import type { CheckoutInput, CheckoutState, PaymentProvider, SavedCardCharge } from './provider.ts';
+import type { ChargeAnswer, ChargeLookup, ChargeState, CheckoutInput, CheckoutState, PaymentProvider, SavedCardCharge } from './provider.ts';
 
 /** Stripe does not allow less. Holds that end sooner close the page themselves. */
 const SESSION_MINUTES = 31;
+/** Our clock and Stripe's need not agree. */
+const LOOKUP_MARGIN_SECONDS = 60 * 60;
 
 /**
  * Stripe Connect with direct charges: every request runs on the club's own
@@ -122,7 +124,7 @@ export class StripeProvider implements PaymentProvider {
     return this.getCheckout(account, sessionId);
   }
 
-  async chargeSavedCard(charge: SavedCardCharge): Promise<{ intentId: string } | null> {
+  async chargeSavedCard(charge: SavedCardCharge): Promise<ChargeAnswer> {
     try {
       const intent = await this.stripe.paymentIntents.create(
         {
@@ -138,12 +140,29 @@ export class StripeProvider implements PaymentProvider {
         },
         { stripeAccount: charge.account, idempotencyKey: `charge-${charge.paymentId}` },
       );
-      return intent.status === 'succeeded' ? { intentId: intent.id } : null;
+      return toChargeState(intent);
     } catch (error) {
       // Refused, or the bank wants the person to confirm, who is not here.
-      if (error instanceof Stripe.errors.StripeCardError) return null;
+      if (error instanceof Stripe.errors.StripeCardError) return { status: 'refused' };
+      // Unlike for accounts, another key is no way out: the earlier request may have taken the money.
+      if (error instanceof Stripe.errors.StripeIdempotencyError) return { status: 'mismatch' };
       throw error;
     }
+  }
+
+  async findCharge({ paymentId, account, customerId, intentId, since }: ChargeLookup): Promise<ChargeState | null> {
+    const options = { stripeAccount: account };
+    if (intentId) return toChargeState(await this.stripe.paymentIntents.retrieve(intentId, {}, options));
+    const gte = Math.floor(since.getTime() / 1000) - LOOKUP_MARGIN_SECONDS;
+    let found: ChargeState | null = null;
+    // Listed, not searched: Stripe's search can be up to an hour behind.
+    for await (const intent of this.stripe.paymentIntents.list({ customer: customerId, created: { gte }, limit: 100 }, options)) {
+      if (intent.metadata.paymentId !== paymentId) continue;
+      const state = toChargeState(intent);
+      if (state.status === 'paid') return state;
+      if (found?.status !== 'processing') found = state;
+    }
+    return found;
   }
 
   async refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<boolean> {
@@ -176,6 +195,14 @@ const hasFailed = (refundStatus: string | null) => refundStatus === 'failed' || 
 
 const idOf = (value: string | { id: string } | null | undefined) =>
   typeof value === 'string' ? value : (value?.id ?? null);
+
+function toChargeState({ id, status }: Stripe.PaymentIntent): ChargeState {
+  if (status === 'succeeded') return { status: 'paid', intentId: id };
+  // Needing the person is a refusal too: they are not here, and never get this payment to confirm.
+  if (status === 'requires_payment_method' || status === 'requires_action' || status === 'canceled') return { status: 'refused' };
+  // Anything else is not known to have failed, so nobody may be asked to pay again.
+  return { status: 'processing', intentId: id };
+}
 
 function toState(session: Stripe.Checkout.Session): CheckoutState {
   if (session.payment_status === 'paid') {

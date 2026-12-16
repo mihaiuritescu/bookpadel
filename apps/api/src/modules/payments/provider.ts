@@ -19,6 +19,23 @@ export type CheckoutState =
   | { status: 'open' | 'expired' }
   | { status: 'paid'; intentId: string; customerId: string | null; cardId: string | null };
 
+/** How a charge to a saved card stands. `processing`: it can still go either way. */
+export type ChargeState = { status: 'paid' | 'processing'; intentId: string } | { status: 'refused' };
+
+/** `mismatch`: an earlier request with the same id had other content, and may have taken the money. */
+export type ChargeAnswer = ChargeState | { status: 'mismatch' };
+
+/** What is known about a charge that may exist. */
+export interface ChargeLookup {
+  paymentId: string;
+  account: string;
+  customerId: string;
+  /** Known when the provider has answered before. */
+  intentId: string | null;
+  /** It cannot be older. */
+  since: Date;
+}
+
 export interface SavedCardCharge {
   paymentId: string;
   bookingId: string;
@@ -43,8 +60,9 @@ export interface PaymentProvider {
   getCheckout(account: string, sessionId: string): Promise<CheckoutState>;
   /** Closes the page if nobody paid yet, and says how it ended. */
   closeCheckout(account: string, sessionId: string): Promise<CheckoutState>;
-  /** Null when the card was refused. */
-  chargeSavedCard(charge: SavedCardCharge): Promise<{ intentId: string } | null>;
+  chargeSavedCard(charge: SavedCardCharge): Promise<ChargeAnswer>;
+  /** What became of a charge, without sending it again. Null when there is none. */
+  findCharge(lookup: ChargeLookup): Promise<ChargeState | null>;
   /** False when it cannot be done at all. True can still turn into a failure weeks later. */
   refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<boolean>;
 }

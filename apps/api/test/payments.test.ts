@@ -431,7 +431,7 @@ describe('money for a payment that was given up', () => {
     vi.spyOn(t.simulated, 'chargeSavedCard').mockImplementationOnce(async ({ paymentId }) => {
       await t.db.update(payments).set({ status: 'failed' }).where(eq(payments.id, paymentId));
       await t.db.update(bookings).set({ paymentState: 'overdue' }).where(eq(bookings.id, booking.id));
-      return { intentId: `sim_late_${paymentId}` };
+      return { status: 'paid', intentId: `sim_late_${paymentId}` };
     });
     await tick();
     expect(await money(booking.id)).toMatchObject({ kept: 6_000, refunds: [[18_000, 'done']] });
@@ -599,7 +599,7 @@ describe('when the organiser’s card is refused later', () => {
     };
     await tick();
     expect((await money(booking.id)).kinds).toEqual(['share:paid', 'auto:pending']);
-    expect(code(await pay(ana, booking.id, 'rest'))).toBe('nothing_due');
+    expect(code(await pay(ana, booking.id, 'rest'))).toBe('charge_in_progress');
     simulated.chargeSavedCard = async (charge) => {
       asked.push(charge.paymentId);
       return real.call(simulated, charge);
@@ -673,7 +673,7 @@ describe('when a saved card cannot be charged for another reason', () => {
     await idle();
     await t.db.update(payments).set({ createdAt: ago(24 * 60) }).where(eq(payments.id, (await charge()).id));
     await retryNow(booking.id);
-    expect((await charge()).status).toBe('failed');
+    expect((await charge()).status).toBe('expired');
     expect((await view(ana, booking.id)).payment).toMatchObject({ state: 'settled', outstanding: 0 });
     expect((await ana.send('GET', '/api/inbox')).json().overdueBookingId).toBeNull();
   });

@@ -463,7 +463,9 @@ export const payments = mysqlTable(
     sessionUrl: varchar('session_url', { length: 2000 }),
     intentId: varchar('intent_id', { length: 64 }).unique(),
     paidAt: date('paid_at'),
-    /** Only for saved cards: how often there was no answer, and when to ask again. */
+    /** Only for saved cards: what the bank shows. Kept, because a repeated request must not differ in anything. */
+    description: varchar('description', { length: 200 }),
+    /** Only for saved cards: how often there was no final answer, and when to ask again. */
     attempts: int('attempts').notNull().default(0),
     nextAttemptAt: date('next_attempt_at'),
     /** Who the invoice is for. Empty when nobody asked for one. */

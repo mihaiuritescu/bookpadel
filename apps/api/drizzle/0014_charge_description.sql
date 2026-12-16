@@ -1,0 +1,1 @@
+ALTER TABLE `payments` ADD `description` varchar(200);
