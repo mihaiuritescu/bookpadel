@@ -1,7 +1,9 @@
 <script setup lang="ts">
 import { mdiDotsHorizontal } from '@mdi/js';
 import { computed, ref } from 'vue';
+import { useRouter } from 'vue-router';
 import { useI18n } from 'vue-i18n';
+import { ApiError } from '@/api/client.ts';
 import { playerApi } from '@/api/social.ts';
 import LoadState from '@/components/LoadState.vue';
 import Skel from '@/components/Skel.vue';
@@ -15,6 +17,7 @@ import { useSessionStore } from '@/stores/session.ts';
 
 const props = defineProps<{ id: string }>();
 const session = useSessionStore();
+const router = useRouter();
 const { t } = useI18n();
 const { data: player, failed, load } = useKeyedLoad(() => props.id, playerApi.get);
 const { pending, run } = useAction();
@@ -31,8 +34,16 @@ const dialogOpen = computed({
 async function change(action: 'block' | 'unblock' | 'unfriend', done: string) {
   await run(() => playerApi[action](props.id), t(done));
   dialog.value = null;
-  await load();
+  // Without our block they can be someone we cannot find.
+  if (action === 'unblock' && (await isGone())) await router.replace({ name: 'friends' });
+  else await load();
 }
+/** Asks itself: the live event reloads the page at the same time, so `failed` can be about that. */
+const isGone = () =>
+  playerApi.get(props.id).then(
+    () => false,
+    (error: unknown) => error instanceof ApiError && error.code === 'not_found',
+  );
 </script>
 
 <template>

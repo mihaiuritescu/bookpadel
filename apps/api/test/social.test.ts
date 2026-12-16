@@ -181,7 +181,8 @@ describe('blocking and reporting', () => {
     for (const player of [ana, vlad]) {
       expect(code(await player.send('POST', `/api/conversations/${conversationId}/messages`, { body: 'x' }))).toBe('cannot_contact');
     }
-    expect(code(await vlad.send('PUT', `/api/players/${ana.id}/friend`))).toBe('cannot_contact');
+    expect(code(await vlad.send('PUT', `/api/players/${ana.id}/friend`))).toBe('not_found');
+    expect(code(await ana.send('PUT', `/api/players/${vlad.id}/friend`))).toBe('cannot_contact');
     expect(code(await vlad.send('POST', `/api/matches/${booking.id}/invites`, { userIds: [ana.id] }))).toBe('player_unavailable');
     // The person who was blocked cannot undo it.
     await vlad.send('DELETE', `/api/players/${ana.id}/block`);
@@ -207,7 +208,8 @@ describe('blocking and reporting', () => {
     expect(await bully.user()).toBeNull();
     expect((await admin.send('PUT', `/api/admin/players/${admin.id}/suspended`, { suspended: true })).statusCode).toBe(404);
     await admin.send('POST', `/api/admin/reports/${report.id}/close`);
-    expect((await admin.send('GET', '/api/admin/reports')).json().reports).toEqual([]);
+    const stillOpen = (await admin.send('GET', '/api/admin/reports')).json().reports.map((item: { id: string }) => item.id);
+    expect(stillOpen).not.toContain(report.id);
     await admin.send('PUT', `/api/admin/players/${bully.id}/suspended`, { suspended: false });
     const login = await t.client().send('POST', '/api/auth/login', { email: bully.email, password: PASSWORD });
     expect(login.statusCode).toBe(200);

@@ -35,6 +35,26 @@ export async function findPlayers(db: AnyDb, ids: readonly string[]): Promise<Ma
   return new Map(rows.map(({ user, profile }) => [user.id, toPlayerSummary(user, profile)]));
 }
 
+/**
+ * Players as this person may find them. Someone who blocked them is left out, so that a block looks
+ * exactly like a suspension. Unless they blocked that one too: their own block they can always see.
+ */
+export async function findPlayersFor(db: AnyDb, viewerId: string, ids: readonly string[]): Promise<Map<string, PlayerSummary>> {
+  const players = await findPlayers(db, ids);
+  for (const id of await hiddenFrom(db, viewerId)) players.delete(id);
+  return players;
+}
+
+/** Everyone who blocked this person and was not blocked back. */
+export async function hiddenFrom(db: AnyDb, viewerId: string): Promise<Set<string>> {
+  const rows = await db
+    .select()
+    .from(blocks)
+    .where(or(eq(blocks.blockerId, viewerId), eq(blocks.blockedId, viewerId)));
+  const mine = new Set(rows.flatMap((row) => (row.blockerId === viewerId ? row.blockedId : [])));
+  return new Set(rows.flatMap((row) => (row.blockedId === viewerId && !mine.has(row.blockerId) ? row.blockerId : [])));
+}
+
 /** Everyone who blocked this person or was blocked by them. */
 export async function blockedWith(db: AnyDb, userId: string): Promise<Set<string>> {
   const rows = await db
