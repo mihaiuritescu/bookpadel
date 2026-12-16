@@ -5,6 +5,7 @@ import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/api/client.ts';
 import { clubApi } from '@/api/clubs.ts';
 import { useAction } from '@/composables/useAction.ts';
+import { resizeImage } from '@/images/resizeImage.ts';
 import { useClubStore } from '@/stores/club.ts';
 
 defineProps<{ photos: ClubDetails['photos'] }>();
@@ -19,8 +20,9 @@ function upload(event: Event) {
   field.value = '';
   if (!file) return;
   void run(async () => {
-    if (file.size > IMAGE_MAX_BYTES) throw new ApiError('image_too_large');
-    await store.apply(clubApi.addPhoto(file));
+    const image = await resizeImage(file, 'club');
+    if (image.size > IMAGE_MAX_BYTES) throw new ApiError('image_too_large');
+    await store.apply(clubApi.addPhoto(image));
   }, t('club.details.photoAdded'));
 }
 </script>

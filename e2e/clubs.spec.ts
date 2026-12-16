@@ -1,5 +1,6 @@
 import { expect, type Page } from '@playwright/test';
 import { login, look, newEmail, PASSWORD, register, test } from './helpers.ts';
+import { expectSize, nextUpload, noisyPng, rotatedJpeg } from './images.ts';
 
 const tab = (page: Page, name: string) =>
   page.getByRole('navigation', { name: 'Clubul meu' }).getByRole('link', { name }).click();
@@ -122,6 +123,26 @@ test('a club is set up, sent for approval and approved', async ({ page }) => {
   await page.getByRole('button', { name: 'English' }).click();
   await expect(page.getByText('2 active courts')).toBeVisible();
   await look(page, 'club-overview-en');
+});
+
+test('large and rotated photos are shrunk before they are sent', async ({ page }) => {
+  await register(page, newEmail(), 'Club');
+  await createClub(page, 'Club cu poze mari');
+  await tab(page, 'Detalii');
+  const large = noisyPng(2600, 1500);
+  expect(large.length).toBeGreaterThan(10 * 1024 * 1024);
+  let sent = nextUpload(page, '/api/club/photos');
+  await page.getByTestId('photo-input').setInputFiles({ name: 'mare.png', mimeType: 'image/png', buffer: large });
+  const first = await sent;
+  expect(first.type).toBe('image/jpeg');
+  expect(first.bytes).toBeLessThan(5 * 1024 * 1024);
+  await expectSize(page.getByRole('img', { name: 'Poza 1' }), 1600, 923);
+
+  sent = nextUpload(page, '/api/club/photos');
+  await page.getByTestId('photo-input').setInputFiles({ name: 'telefon.jpg', mimeType: 'image/jpeg', buffer: rotatedJpeg() });
+  // A new picture, so the server cannot have turned it: upright, as the phone showed it.
+  expect(await sent).toMatchObject({ type: 'image/jpeg', hasExif: false });
+  await expectSize(page.getByRole('img', { name: 'Poza 2' }), 600, 1200);
 });
 
 test('photos and the demo club', async ({ page }) => {

@@ -4,6 +4,7 @@ import { useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { ApiError } from '@/api/client.ts';
 import { useAction } from '@/composables/useAction.ts';
+import { resizeImage } from '@/images/resizeImage.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import UserAvatar from './UserAvatar.vue';
 
@@ -19,8 +20,9 @@ function upload(event: Event) {
   field.value = ''; // Lets the same file be picked again after an error.
   if (!file) return;
   void run(async () => {
-    if (file.size > IMAGE_MAX_BYTES) throw new ApiError('image_too_large');
-    await session.uploadAvatar(file);
+    const image = await resizeImage(file, 'avatar');
+    if (image.size > IMAGE_MAX_BYTES) throw new ApiError('image_too_large');
+    await session.uploadAvatar(image);
   }, t('profile.photoSaved'));
 }
 </script>
