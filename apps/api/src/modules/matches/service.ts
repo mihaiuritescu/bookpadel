@@ -11,7 +11,8 @@ import {
   type OpenMatchesResponse,
   type openMatchesSchema,
 } from '@bookpadel/shared';
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, notInArray, or, sql } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, notExists, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { alias } from 'drizzle-orm/mysql-core';
 import type { z } from 'zod';
 import type { Config } from '../../config.ts';
 import { transactionWithRetry, type Db, type Transaction } from '../../db/client.ts';
@@ -28,7 +29,7 @@ import { bookingTime, type BookingRow } from '../bookings/time.ts';
 import { enterRoom, leaveRoom, type ChatService } from '../chat/service.ts';
 import type { PaymentService } from '../payments/service.ts';
 import type { NotificationService } from '../notifications/service.ts';
-import { blockedWith, findPlayers, fullName } from '../social/players.ts';
+import { blockedWith, findPlayers, fullName, isBlockedWithAny } from '../social/players.ts';
 import { loadMatches } from './load.ts';
 
 type EntryRow = typeof bookingPlayers.$inferSelect;
@@ -41,6 +42,9 @@ interface LockedMatch {
 }
 
 const PAGE = 20;
+
+/** One answer for everyone who cannot be in the match, so that it tells nobody about a block. */
+const playerUnavailable = () => new AppError(403, 'player_unavailable');
 
 /** The chat of a match, from the moment the court is booked. Runs inside that transaction. */
 export async function openRoom(tx: Transaction, bookingId: string, organiserId: string): Promise<void> {
@@ -63,6 +67,7 @@ export class MatchService {
   async list(userId: string, scope: 'upcoming' | 'pending' | 'past'): Promise<Match[]> {
     const now = new Date();
     const isPast = scope === 'past';
+    const canComeIn = scope === 'pending' ? this.withoutBlocked(await blockedWith(this.db, userId)) : undefined;
     const upcoming = and(gt(bookings.endsAt, now), eq(bookings.status, 'confirmed'));
     const rows = await this.db
       .select({ id: bookings.id })
@@ -72,7 +77,7 @@ export class MatchService {
         and(
           eq(bookingPlayers.userId, userId),
           scope === 'pending'
-            ? and(inArray(bookingPlayers.status, ['invited', 'requested']), upcoming, gt(bookings.startsAt, now))
+            ? and(inArray(bookingPlayers.status, ['invited', 'requested']), upcoming, gt(bookings.startsAt, now), canComeIn)
             : eq(bookingPlayers.status, 'joined'),
           isPast
             ? or(and(lte(bookings.endsAt, now), eq(bookings.status, 'confirmed')), eq(bookings.status, 'cancelled'))
@@ -84,12 +89,18 @@ export class MatchService {
     return loadMatches(this.db, this.payments, userId, rows.map((row) => row.id));
   }
 
-  /** People in the match always see it; everyone else only while it is open to them. */
+  /**
+   * People in the match always see it. Those who were asked or asked themselves, and everyone while
+   * it is open, see it unless they and someone in it blocked each other.
+   */
   async get(userId: string, bookingId: string): Promise<Match> {
     const [match] = await loadMatches(this.db, this.payments, userId, [bookingId]);
     if (!match) throw notFound();
-    const isInside = match.myStatus !== null && match.myStatus !== 'declined' && match.myStatus !== 'removed';
-    if (!isInside && !(await this.isOpenTo(userId, match))) throw notFound();
+    if (match.myStatus === 'joined') return match;
+    const isAsked = match.myStatus === 'invited' || match.myStatus === 'requested';
+    if (!isAsked && !isOpen(match)) throw notFound();
+    const inside = match.players.flatMap((entry) => (entry.status === 'joined' && entry.player ? entry.player.id : []));
+    if (await isBlockedWithAny(this.db, userId, inside)) throw notFound();
     return match;
   }
 
@@ -121,7 +132,7 @@ export class MatchService {
           gt(bookings.startsAt, new Date()),
           eq(users.status, 'active'),
           lt(joined.total, sql`case ${courts.type} when 'double' then ${matchCapacity('double')} else ${matchCapacity('single')} end`),
-          notInArray(bookings.organiserId, [...blocked, '']),
+          this.withoutBlocked(blocked),
           notInArray(bookings.id, [...mine.map((row) => row.id), '']),
           input.county ? eq(clubs.county, input.county) : undefined,
           input.date
@@ -149,10 +160,9 @@ export class MatchService {
 
   async invite(user: UserRow, bookingId: string, userIds: string[]): Promise<Match> {
     const players = await findPlayers(this.db, userIds);
-    const blocked = await blockedWith(this.db, user.id);
-    if (userIds.some((id) => !players.has(id) || blocked.has(id))) throw new AppError(403, 'cannot_contact');
     const invited = await this.change(bookingId, async (tx, match) => {
       this.requireOrganiser(match, user.id);
+      if (userIds.some((id) => !players.has(id))) throw playerUnavailable();
       const wanted = [...players.keys()].filter((id) => {
         const status = match.entries.find((entry) => entry.userId === id)?.status;
         return status !== 'joined' && status !== 'invited';
@@ -161,6 +171,7 @@ export class MatchService {
       if (open + wanted.length > MAX_OPEN_INVITES) throw new AppError(409, 'too_many_invites');
       const result: { id: string; wasRequested: boolean }[] = [];
       for (const id of wanted) {
+        await this.requireNoBlock(tx, match, id, playerUnavailable);
         const wasRequested = match.entries.find((entry) => entry.userId === id)?.status === 'requested';
         // Inviting someone who already asked to join is a yes.
         if (wasRequested) await this.join(tx, match, id);
@@ -217,8 +228,10 @@ export class MatchService {
     await this.change(bookingId, async (tx, match) => {
       const entry = match.entries.find((item) => item.userId === user.id);
       if (entry?.status !== 'invited') throw notFound();
-      if (accept) await this.join(tx, match, user.id);
-      else await this.setEntry(tx, match, user.id, 'declined');
+      if (accept) {
+        await this.requireNoBlock(tx, match, user.id);
+        await this.join(tx, match, user.id);
+      } else await this.setEntry(tx, match, user.id, 'declined');
     });
     if (accept) {
       this.afterJoin(bookingId, user.id, { actor: user });
@@ -232,14 +245,17 @@ export class MatchService {
   /** Joins an open match, or asks to when the organiser wants to decide. */
   async joinOpen(user: UserRow, bookingId: string): Promise<Match> {
     const [visible] = await loadMatches(this.db, this.payments, user.id, [bookingId]);
-    if (!visible || !(await this.isOpenTo(user.id, visible))) throw notFound();
+    if (!visible || !isOpen(visible)) throw notFound();
     const [profile] = await this.db.select().from(playerProfiles).where(eq(playerProfiles.userId, user.id));
     const outcome = await this.change(bookingId, async (tx, match) => {
       const { booking } = match;
       if (booking.visibility !== 'open') throw notFound();
       const entry = match.entries.find((item) => item.userId === user.id);
       if (entry?.status === 'removed') throw notFound();
-      if (entry?.status === 'joined' || entry?.status === 'requested') throw new AppError(409, 'already_in_match');
+      if (entry?.status === 'joined') throw new AppError(409, 'already_in_match');
+      // Before anything else could say that the match is there.
+      await this.requireNoBlock(tx, match, user.id);
+      if (entry?.status === 'requested') throw new AppError(409, 'already_in_match');
       if (entry?.status !== 'invited') {
         const level = profile?.level ?? null;
         if (booking.levelMin !== null || booking.levelMax !== null) {
@@ -261,7 +277,8 @@ export class MatchService {
     return this.changed(user.id, bookingId);
   }
 
-  async previewLink(token: string): Promise<InvitePreview> {
+  /** Public, but for a player it is as if there were no link when they cannot join because of a block. */
+  async previewLink(token: string, viewerId: string | undefined): Promise<InvitePreview> {
     const booking = await this.byToken(token);
     const [place] = await this.db
       .select({ club: clubs, court: courts, organiser: users })
@@ -275,6 +292,10 @@ export class MatchService {
       .from(bookingPlayers)
       .leftJoin(users, eq(users.id, bookingPlayers.userId))
       .where(and(eq(bookingPlayers.bookingId, booking.id), eq(bookingPlayers.status, 'joined')));
+    if (viewerId) {
+      const inside = joined.flatMap(({ entry }) => entry.userId ?? []);
+      if (!inside.includes(viewerId) && (await isBlockedWithAny(this.db, viewerId, inside))) throw notFound();
+    }
     const { club, court, organiser } = place!;
     return {
       ...bookingTime(booking, club.timezone),
@@ -290,13 +311,13 @@ export class MatchService {
   }
 
   async joinByLink(user: UserRow, token: string): Promise<Match> {
-    const { id, organiserId } = await this.byToken(token);
-    if ((await blockedWith(this.db, user.id)).has(organiserId!)) throw notFound();
+    const { id } = await this.byToken(token);
     const joined = await this.change(id, async (tx, match) => {
       if (match.booking.inviteToken !== token) throw notFound();
       const status = match.entries.find((entry) => entry.userId === user.id)?.status;
       if (status === 'removed') throw notFound();
       if (status === 'joined') return false;
+      await this.requireNoBlock(tx, match, user.id);
       await this.join(tx, match, user.id);
       return true;
     });
@@ -309,6 +330,8 @@ export class MatchService {
       this.requireOrganiser(match, user.id);
       const entry = match.entries.find((item) => item.id === entryId);
       if (entry?.status !== 'requested' || !entry.userId) throw notFound();
+      if (!(await findPlayers(tx, [entry.userId])).has(entry.userId)) throw playerUnavailable();
+      await this.requireNoBlock(tx, match, entry.userId, playerUnavailable);
       await this.join(tx, match, entry.userId);
       return entry.userId;
     });
@@ -399,6 +422,15 @@ export class MatchService {
     if (joined >= match.capacity) throw new AppError(409, 'match_full');
   }
 
+  /**
+   * For everyone on the way in, under the match's lock. Comes before any other reason to refuse
+   * them, or that reason would show a match they should not see.
+   */
+  private async requireNoBlock(tx: Transaction, match: LockedMatch, userId: string, refusal = notFound) {
+    const inside = match.entries.flatMap((entry) => (entry.status === 'joined' && entry.userId ? entry.userId : []));
+    if (await isBlockedWithAny(tx, userId, inside)) throw refusal();
+  }
+
   private async join(tx: Transaction, match: LockedMatch, userId: string) {
     this.requireSpot(match);
     await this.setEntry(tx, match, userId, 'joined');
@@ -416,11 +448,16 @@ export class MatchService {
 
   // ---- After a change
 
-  private async isOpenTo(userId: string, match: Match): Promise<boolean> {
-    const isOpen = match.visibility === 'open' && match.status === 'confirmed' && new Date(match.startsAt) > new Date();
-    if (!isOpen || match.myStatus === 'removed') return false;
-    const organiserId = match.players.find((entry) => entry.isOrganiser)?.player?.id;
-    return !!organiserId && !(await blockedWith(this.db, userId)).has(organiserId);
+  /** Only matches that none of these people are in. */
+  private withoutBlocked(blocked: ReadonlySet<string>): SQL | undefined {
+    if (blocked.size === 0) return undefined;
+    const others = alias(bookingPlayers, 'others');
+    return notExists(
+      this.db
+        .select({ id: others.id })
+        .from(others)
+        .where(and(eq(others.bookingId, bookings.id), eq(others.status, 'joined'), inArray(others.userId, [...blocked]))),
+    );
   }
 
   private async byToken(token: string): Promise<BookingRow> {
@@ -503,3 +540,9 @@ export class MatchService {
     this.realtime.send([...new Set([...people, ...alsoTo])], 'match', bookingId);
   }
 }
+
+const isOpen = (match: Match) =>
+  match.visibility === 'open' &&
+  match.status === 'confirmed' &&
+  match.myStatus !== 'removed' &&
+  new Date(match.startsAt) > new Date();

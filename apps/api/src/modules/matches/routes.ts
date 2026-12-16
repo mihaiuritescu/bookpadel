@@ -104,7 +104,11 @@ export const inviteLinkRoutes: FastifyPluginAsyncZod<{ matches: MatchService }> 
   app.get(
     '/:token',
     { schema: { params: tokenParams } },
-    async (request): Promise<{ match: InvitePreview }> => ({ match: await matches.previewLink(request.params.token) }),
+    async (request, reply): Promise<{ match: InvitePreview }> => {
+      // Not the same for everyone, so no cache may hand it to someone else.
+      reply.header('cache-control', 'private, no-store');
+      return { match: await matches.previewLink(request.params.token, request.user?.id) };
+    },
   );
 
   app.post(

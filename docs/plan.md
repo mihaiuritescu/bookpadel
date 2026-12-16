@@ -20,7 +20,7 @@
 - Open matches: the organiser picks the level range and whether people join directly (default) or ask first. Invitations and links ignore the level.
 - Friends and people who joined the same match can message freely. A stranger can send one message, which opens the chat when it is answered. The sender is not told about a refusal.
 - Players are found by name, with photo, level and side, never by email. They can hide from search; friends still find them.
-- Blocking works both ways and is silent. A report includes the last 20 messages between the two people.
+- Blocking works both ways and is silent. Two players who blocked each other cannot join the same match or be invited into it, and are not told why. If both are in already, both stay and still share its chat. A report includes the last 20 messages between the two people.
 - A match's chat room follows its player list: leaving or being removed closes it at once.
 - Every browser has one live connection that only receives. Everything people do goes through the normal API, with its checks and limits.
 - Clubs always accept at least one of: online, at the club. Clubs without online payment keep working as before.

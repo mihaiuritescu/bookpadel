@@ -182,7 +182,7 @@ describe('blocking and reporting', () => {
       expect(code(await player.send('POST', `/api/conversations/${conversationId}/messages`, { body: 'x' }))).toBe('cannot_contact');
     }
     expect(code(await vlad.send('PUT', `/api/players/${ana.id}/friend`))).toBe('cannot_contact');
-    expect(code(await vlad.send('POST', `/api/matches/${booking.id}/invites`, { userIds: [ana.id] }))).toBe('cannot_contact');
+    expect(code(await vlad.send('POST', `/api/matches/${booking.id}/invites`, { userIds: [ana.id] }))).toBe('player_unavailable');
     // The person who was blocked cannot undo it.
     await vlad.send('DELETE', `/api/players/${ana.id}/block`);
     expect((await vlad.send('GET', `/api/players/${ana.id}`)).statusCode).toBe(404);

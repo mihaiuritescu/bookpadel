@@ -263,6 +263,262 @@ describe('open matches', () => {
   });
 });
 
+describe('players who blocked each other', () => {
+  const block = (who: Player, whom: Player) => who.send('PUT', `/api/players/${whom.id}/block`);
+  const unblock = (who: Player, whom: Player) => who.send('DELETE', `/api/players/${whom.id}/block`);
+  const publish = (organiser: Player, match: Match, joinMode = 'instant') =>
+    organiser.send('PUT', `/api/matches/${match.id}/settings`, { ...settings, joinMode });
+  const found = async (player: Player) =>
+    (await player.send('GET', '/api/matches/open')).json().matches.map((m: Match) => m.id) as string[];
+  const pending = async (player: Player) =>
+    (await player.send('GET', '/api/bookings?scope=pending')).json().bookings.map((m: Match) => m.id) as string[];
+  const entryOf = async (organiser: Player, match: Match, player: Player) =>
+    ((await view(organiser, match)) as Match).players.find((p) => p.player?.id === player.id)!.id;
+  const accept = async (organiser: Player, match: Match, player: Player) =>
+    organiser.send('POST', `/api/matches/${match.id}/players/${await entryOf(organiser, match, player)}/accept`);
+  const linkTo = async (organiser: Player, match: Match) =>
+    (await organiser.send('PUT', `/api/matches/${match.id}/link`, { on: true })).json().booking.inviteToken as string;
+  const byLink = (player: Player, token: string) => player.send('POST', `/api/invite-links/${token}/join`);
+  /** Ana's match with Vlad in it, and Ioana who is not. */
+  async function withVlad() {
+    const [ana, vlad, ioana] = [await newPlayer('Ana'), await newPlayer('Vlad'), await newPlayer('Ioana')];
+    const match = await newMatch(ana);
+    await invite(ana, match, vlad);
+    await answer(vlad, match);
+    return { ana, vlad, ioana, match };
+  }
+
+  // Whoever of the two blocked, it is the same.
+  describe.each(['the one inside', 'the one outside'])('by %s', (blocker) => {
+    const blockBetween = (inside: Player, outside: Player) =>
+      blocker === 'the one inside' ? block(inside, outside) : block(outside, inside);
+
+    it('do not find, see or join the open match', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      await publish(ana, match);
+      expect(await found(ioana)).toContain(match.id);
+      await blockBetween(vlad, ioana);
+      expect(await found(ioana)).not.toContain(match.id);
+      expect(await view(ioana, match)).toBe(404);
+      expect(code(await ioana.send('POST', `/api/matches/${match.id}/join`))).toBe('not_found');
+      expect(names(await view(ana, match))).toEqual(['Ana', 'Vlad']);
+    });
+
+    it('cannot ask to join it', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      await publish(ana, match, 'request');
+      await blockBetween(vlad, ioana);
+      expect(code(await ioana.send('POST', `/api/matches/${match.id}/join`))).toBe('not_found');
+      expect(names(await view(ana, match), 'requested')).toEqual([]);
+      expect(await notes(ana)).not.toContain('match_request');
+    });
+
+    it('find its link as if it did not exist', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      const token = await linkTo(ana, match);
+      await blockBetween(vlad, ioana);
+      const preview = await ioana.send('GET', `/api/invite-links/${token}`);
+      const missing = await ioana.send('GET', `/api/invite-links/${'x'.repeat(token.length)}`);
+      expect([preview.statusCode, preview.body]).toEqual([404, missing.body]);
+      const joined = await byLink(ioana, token);
+      expect([joined.statusCode, joined.body]).toEqual([404, missing.body]);
+      expect(names(await view(ana, match))).toEqual(['Ana', 'Vlad']);
+    });
+
+    it('cannot be invited, and the organiser is not told why', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      await blockBetween(vlad, ioana);
+      const refused = await invite(ana, match, ioana);
+      const noSuchPlayer = await invite(ana, match, { ...ioana, id: club.clubId });
+      expect([refused.statusCode, code(refused)]).toEqual([403, 'player_unavailable']);
+      expect(refused.body).toBe(noSuchPlayer.body);
+      expect(names(await view(ana, match), 'invited')).toEqual([]);
+      expect(await notes(ioana)).toEqual([]);
+      expect(t.mails.filter((mail) => mail.to === ioana.email && mail.subject.includes('te invită'))).toEqual([]);
+    });
+
+    it('cannot use an invitation from before', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      await invite(ana, match, ioana);
+      expect(await pending(ioana)).toEqual([match.id]);
+      await blockBetween(vlad, ioana);
+      expect(await pending(ioana)).toEqual([]);
+      expect(await view(ioana, match)).toBe(404);
+      expect(code(await answer(ioana, match))).toBe('not_found');
+      // For the organiser nothing happened.
+      expect(names(await view(ana, match), 'invited')).toEqual(['Ioana']);
+    });
+
+    it('cannot use an invitation as a way into the open match', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      await invite(ana, match, ioana);
+      await publish(ana, match);
+      await blockBetween(vlad, ioana);
+      expect(code(await ioana.send('POST', `/api/matches/${match.id}/join`))).toBe('not_found');
+      expect(await view(ioana, match)).toBe(404);
+    });
+
+    it('cannot be let in after asking', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      await publish(ana, match, 'request');
+      await ioana.send('POST', `/api/matches/${match.id}/join`);
+      await blockBetween(vlad, ioana);
+      expect(await pending(ioana)).toEqual([]);
+      expect(await view(ioana, match)).toBe(404);
+      expect(code(await ioana.send('POST', `/api/matches/${match.id}/join`))).toBe('not_found');
+      expect(code(await accept(ana, match, ioana))).toBe('player_unavailable');
+      // Inviting someone who asked is a yes, so that is no way in either.
+      expect(code(await invite(ana, match, ioana))).toBe('player_unavailable');
+      expect(names(await view(ana, match))).toEqual(['Ana', 'Vlad']);
+    });
+
+    it('cannot get into a match of the other', async () => {
+      const [ana, ioana] = [await newPlayer('Ana'), await newPlayer('Ioana')];
+      const match = await newMatch(ana);
+      await publish(ana, match);
+      const token = await linkTo(ana, match);
+      await blockBetween(ana, ioana);
+      expect(await found(ioana)).not.toContain(match.id);
+      expect((await ioana.send('GET', `/api/invite-links/${token}`)).statusCode).toBe(404);
+      expect(code(await byLink(ioana, token))).toBe('not_found');
+      expect(code(await invite(ana, match, ioana))).toBe('player_unavailable');
+    });
+
+    it('both stay when they are in already, and still share the chat', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      await publish(ana, match);
+      const token = await linkTo(ana, match);
+      const { conversationId } = (await byLink(ioana, token)).json().booking;
+      await blockBetween(vlad, ioana);
+      const room = `/api/conversations/${conversationId}/messages`;
+      for (const [writer, reader] of [[vlad, ioana], [ioana, vlad]] as const) {
+        expect((await writer.send('POST', room, { body: `De la ${writer.id}` })).statusCode).toBe(201);
+        expect((await reader.send('GET', room)).body).toContain(`De la ${writer.id}`);
+        expect(names(await view(writer, match))).toEqual(['Ana', 'Vlad', 'Ioana']);
+        expect((await writer.send('GET', '/api/bookings')).json().bookings).toHaveLength(1);
+        // The link still leads them to their match.
+        expect((await writer.send('GET', `/api/invite-links/${token}`)).statusCode).toBe(200);
+        expect((await byLink(writer, token)).statusCode).toBe(200);
+      }
+    });
+
+    it('both stay when one of them booked', async () => {
+      const { ana, vlad, match } = await withVlad();
+      const token = await linkTo(ana, match);
+      await blockBetween(ana, vlad);
+      expect(await view(vlad, match)).toMatchObject({ myStatus: 'joined', conversationId: expect.any(String) });
+      expect((await byLink(vlad, token)).statusCode).toBe(200);
+      expect((await invite(ana, match, vlad)).statusCode).toBe(200);
+    });
+
+    it('cannot come back after leaving', async () => {
+      const { ana, vlad, ioana, match } = await withVlad();
+      const token = await linkTo(ana, match);
+      await byLink(ioana, token);
+      await blockBetween(vlad, ioana);
+      expect((await ioana.send('POST', `/api/matches/${match.id}/leave`)).statusCode).toBe(204);
+      expect(code(await byLink(ioana, token))).toBe('not_found');
+      expect(code(await invite(ana, match, ioana))).toBe('player_unavailable');
+    });
+  });
+
+  it('learn nothing from a full match or another level', async () => {
+    const { ana, vlad, ioana, match } = await withVlad();
+    await ana.send('PUT', `/api/matches/${match.id}/settings`, { ...settings, levelMin: 6, levelMax: 7 });
+    const token = await linkTo(ana, match);
+    await invite(ana, match, ioana);
+    for (const name of ['Gigi', 'Nelu']) await ana.send('POST', `/api/matches/${match.id}/guests`, { name });
+    await block(vlad, ioana);
+    expect(code(await answer(ioana, match))).toBe('not_found');
+    expect(code(await byLink(ioana, token))).toBe('not_found');
+    expect(code(await ioana.send('POST', `/api/matches/${match.id}/join`))).toBe('not_found');
+  });
+
+  it('that are only invited do not hold the spot from each other', async () => {
+    const [ana, vlad, ioana] = [await newPlayer('Ana'), await newPlayer('Vlad'), await newPlayer('Ioana')];
+    const match = await newMatch(ana);
+    await block(vlad, ioana);
+    expect((await invite(ana, match, vlad, ioana)).statusCode).toBe(200);
+    expect(await pending(ioana)).toEqual([match.id]);
+    expect((await answer(vlad, match)).statusCode).toBe(200);
+    expect(await pending(ioana)).toEqual([]);
+    expect(code(await answer(ioana, match))).toBe('not_found');
+  });
+
+  it('that accept at the same moment do not both get in', async () => {
+    for (let round = 0; round < 5; round++) {
+      const [ana, vlad, ioana] = [await newPlayer('Ana'), await newPlayer('Vlad'), await newPlayer('Ioana')];
+      const match = await newMatch(ana);
+      await block(vlad, ioana);
+      await invite(ana, match, vlad, ioana);
+      const statuses = await Promise.all([answer(vlad, match), answer(ioana, match)]);
+      expect(statuses.map((response) => response.statusCode).sort()).toEqual([200, 404]);
+      expect(names(await view(ana, match))).toHaveLength(2);
+    }
+  });
+
+  it('that asked are not let in together', async () => {
+    const [ana, vlad, ioana] = [await newPlayer('Ana'), await newPlayer('Vlad'), await newPlayer('Ioana')];
+    const match = await newMatch(ana);
+    await publish(ana, match, 'request');
+    for (const player of [vlad, ioana]) await player.send('POST', `/api/matches/${match.id}/join`);
+    await block(vlad, ioana);
+    expect(code(await invite(ana, match, vlad, ioana))).toBe('player_unavailable');
+    expect(names(await view(ana, match))).toEqual(['Ana']);
+    expect(names(await view(ana, match), 'requested')).toEqual(['Vlad', 'Ioana']);
+  });
+
+  it('get the same answer as someone who was suspended', async () => {
+    const { ana, ioana, match } = await withVlad();
+    await publish(ana, match, 'request');
+    await ioana.send('POST', `/api/matches/${match.id}/join`);
+    await t.db.update(users).set({ status: 'suspended' }).where(eq(users.id, ioana.id));
+    expect(code(await accept(ana, match, ioana))).toBe('player_unavailable');
+    expect(names(await view(ana, match))).toEqual(['Ana', 'Vlad']);
+  });
+
+  it('are free again when it is undone or the other is gone', async () => {
+    const { ana, vlad, ioana, match } = await withVlad();
+    await invite(ana, match, ioana);
+    await block(ioana, vlad);
+    expect(await pending(ioana)).toEqual([]);
+    await unblock(ioana, vlad);
+    expect(await pending(ioana)).toEqual([match.id]);
+    await block(vlad, ioana);
+    await vlad.send('POST', `/api/matches/${match.id}/leave`);
+    expect(await pending(ioana)).toEqual([match.id]);
+    expect((await answer(ioana, match)).statusCode).toBe(200);
+  });
+
+  it('do not get in the way of others, or of matches they are not in', async () => {
+    const { ana, vlad, ioana, match } = await withVlad();
+    await block(vlad, ioana);
+    const other = await newPlayer('Altul');
+    const token = await linkTo(ana, match);
+    expect((await byLink(other, token)).statusCode).toBe(200);
+    const elsewhere = await newMatch(await newPlayer('Altcineva'));
+    expect(await view(ioana, elsewhere)).toBe(404);
+  });
+
+  it('are only shown to the organiser of a match', async () => {
+    const { vlad, ioana, match } = await withVlad();
+    const outsider = await newPlayer('Străin');
+    await block(vlad, ioana);
+    expect(code(await invite(outsider, match, ioana))).toBe('not_found');
+    await block(outsider, ioana);
+    expect(code(await invite(outsider, match, ioana))).toBe('not_found');
+  });
+
+  it('are left out when a group is invited again', async () => {
+    const { ana, vlad, ioana, match } = await withVlad();
+    await invite(ana, match, ioana);
+    await answer(ioana, match);
+    await block(vlad, ana);
+    const again = await ana.send('POST', '/api/bookings', at(club.courtId, 20, { inviteFrom: match.id }));
+    expect(names(again.json().booking, 'invited')).toEqual(['Ioana']);
+  });
+});
+
 describe('invite links', () => {
   it('show little to visitors and let players in until they are turned off', async () => {
     const [ana, vlad, ioana] = [await newPlayer('Ana', 5), await newPlayer('Vlad', 1), await newPlayer('Ioana')];

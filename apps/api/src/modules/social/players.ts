@@ -44,6 +44,12 @@ export async function blockedWith(db: AnyDb, userId: string): Promise<Set<string
   return new Set(rows.map((row) => (row.blockerId === userId ? row.blockedId : row.blockerId)));
 }
 
+/** Whether this person and any of the others blocked each other, whoever did it. */
+export async function isBlockedWithAny(db: AnyDb, userId: string, others: readonly string[]): Promise<boolean> {
+  const blocked = await blockedWith(db, userId);
+  return others.some((id) => blocked.has(id));
+}
+
 export async function areFriends(db: AnyDb, a: string, b: string): Promise<boolean> {
   const [row] = await db
     .select({ acceptedAt: friendships.acceptedAt })

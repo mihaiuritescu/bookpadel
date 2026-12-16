@@ -48,6 +48,7 @@ export const ERROR_CODES = [
   'level_required',
   'level_mismatch',
   'cannot_contact',
+  'player_unavailable',
   'request_pending',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
