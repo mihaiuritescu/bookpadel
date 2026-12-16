@@ -1,6 +1,7 @@
 import { Buffer } from 'node:buffer';
 import { expect } from '@playwright/test';
 import { fillRegistration, linkFromEmail, look, MAILPIT, newEmail, PASSWORD, register, switchToEnglish, test } from './helpers.ts';
+import { nextUpload, noisyPng } from './images.ts';
 
 test('a player registers by email and completes the profile', async ({ page }) => {
   const email = newEmail();
@@ -20,6 +21,19 @@ test('a player registers by email and completes the profile', async ({ page }) =
   await page.getByRole('button', { name: 'Salvează și continuă' }).click();
   await expect(page.getByText('3,5')).toBeVisible();
   await look(page, 'home');
+});
+
+test('a large avatar is shrunk before it is sent', async ({ page }) => {
+  await register(page, newEmail());
+  await page.getByRole('link', { name: 'Completez mai târziu' }).click();
+  await page.goto('/profile');
+  const sent = nextUpload(page, '/api/me/avatar');
+  await page.getByTestId('avatar-input').setInputFiles({ name: 'eu.png', mimeType: 'image/png', buffer: noisyPng(2600, 1500) });
+  const file = await sent;
+  expect(file.type).toBe('image/jpeg');
+  expect(file.bytes).toBeLessThan(5 * 1024 * 1024);
+  await expect(page.getByText('Poza a fost salvată.')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Meniul contului' }).locator('img')).toHaveJSProperty('naturalWidth', 400);
 });
 
 test('profile changes, photo and language survive a reload', async ({ page }) => {

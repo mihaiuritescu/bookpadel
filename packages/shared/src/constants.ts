@@ -21,6 +21,12 @@ export const PASSWORD_MAX_LENGTH = 128;
 
 export const IMAGE_MAX_BYTES = 10 * 1024 * 1024;
 export const IMAGE_MIME_TYPES = ['image/jpeg', 'image/png', 'image/webp'] as const;
+/** Larger photos are refused: decoding them takes too much memory. */
+export const IMAGE_MAX_PIXELS = 80_000_000;
+/** Avatars are saved as a square of this side. */
+export const AVATAR_SIZE = 400;
+/** Club photos are saved to fit inside this box, never enlarged. */
+export const CLUB_PHOTO_BOX = { width: 1600, height: 1200 } as const;
 
 export const CLUB_STATUSES = ['draft', 'pending', 'approved', 'rejected', 'suspended'] as const;
 export type ClubStatus = (typeof CLUB_STATUSES)[number];

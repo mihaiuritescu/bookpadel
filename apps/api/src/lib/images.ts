@@ -1,5 +1,6 @@
 import { mkdir, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
+import { AVATAR_SIZE, CLUB_PHOTO_BOX, IMAGE_MAX_PIXELS } from '@bookpadel/shared';
 import type { FastifyRequest } from 'fastify';
 import sharp, { type ResizeOptions } from 'sharp';
 import { uuidv7 } from 'uuidv7';
@@ -9,8 +10,8 @@ import { createQueue } from './queue.ts';
 const ALLOWED_FORMATS = new Set(['jpeg', 'png', 'webp']);
 
 const SIZES = {
-  avatars: { width: 400, height: 400, fit: 'cover' },
-  clubs: { width: 1600, height: 1200, fit: 'inside', withoutEnlargement: true },
+  avatars: { width: AVATAR_SIZE, height: AVATAR_SIZE, fit: 'cover' },
+  clubs: { ...CLUB_PHOTO_BOX, fit: 'inside', withoutEnlargement: true },
 } as const satisfies Record<string, ResizeOptions>;
 type ImageKind = keyof typeof SIZES;
 
@@ -37,7 +38,7 @@ export class ImageStore {
     let image: Buffer;
     try {
       image = await inTurn(async () => {
-        const source = sharp(content, { limitInputPixels: 80_000_000 });
+        const source = sharp(content, { limitInputPixels: IMAGE_MAX_PIXELS });
         const { format } = await source.metadata();
         if (!format || !ALLOWED_FORMATS.has(format)) throw new Error(`Unsupported format: ${format}`);
         return source.rotate().resize(SIZES[kind]).webp({ quality: 82 }).toBuffer();
