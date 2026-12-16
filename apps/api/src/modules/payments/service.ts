@@ -39,8 +39,8 @@ import { bookingTime, type BookingRow } from '../bookings/time.ts';
 import type { BillingService } from '../invoices/billing.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import { fullName } from '../social/players.ts';
-import { loadLedger, loadLedgers, type Ledger } from './ledger.ts';
-import type { ChargeAnswer, ChargeState, CheckoutState, PaymentProvider } from './provider.ts';
+import { loadLedger, loadLedgers, outstanding, type Ledger } from './ledger.ts';
+import type { ChargeAnswer, ChargeState, CheckoutState, PaymentProvider, ProviderRefund } from './provider.ts';
 
 type PaymentRow = typeof payments.$inferSelect;
 /** A payment from a saved card, while one check works on it. */
@@ -78,7 +78,7 @@ const SETTLING_MS = 3 * MINUTE_MS;
 const LOOKUP_EVERY_MINUTES = 60;
 const BATCH = 50;
 
-const outstandingOf = (booking: BookingRow, ledger: Ledger) => Math.max(0, (booking.price ?? 0) - ledger.paid);
+const outstandingOf = (booking: BookingRow, ledger: Ledger) => outstanding(booking.price, ledger);
 const owesRest = (booking: BookingRow, ledger: Ledger) => booking.paymentState === 'open' && outstandingOf(booking, ledger) > 0;
 
 export interface Providers {
@@ -379,12 +379,15 @@ export class PaymentService {
     return new Map(
       rows.map(({ booking, capacity, entries }) => {
         const ledger = ledgers.get(booking.id)!;
+        const { paid, refunded, refundFailed } = ledger;
         const isOwed = booking.status === 'confirmed' || (booking.status === 'cancelled' && booking.paymentState !== 'settled');
         const payment: MatchPayment = {
           mode: booking.paymentMode,
           state: booking.paymentState,
           dueAt: booking.paymentDueAt?.toISOString() ?? null,
-          ...ledger,
+          paid,
+          refunded,
+          refundFailed,
           outstanding: booking.paymentMode !== 'club' && isOwed ? outstandingOf(booking, ledger) : 0,
           ...dues(booking, capacity, entries, ledger, userId),
         };
@@ -838,6 +841,51 @@ export class PaymentService {
     this.tellRefundFailed(row.booking, row.payment.payerId, row.refund.amount);
   }
 
+  /**
+   * A refund the club made in its own Stripe dashboard. It counts as the club lowering the
+   * price: the player has that money back, nobody is charged for it later, and the invoice
+   * shrinks or gets a credit note like after any refund.
+   */
+  async clubRefunded(account: string, refund: ProviderRefund): Promise<void> {
+    // Ours come back as the same message, with our id on them.
+    if (refund.ownId || refund.hasFailed || !refund.intentId) return;
+    const [payment] = await this.db.select().from(payments).where(eq(payments.intentId, refund.intentId));
+    // A club can refund anything on its own account: only payments made here, to that account, count.
+    if (payment?.account !== account) return;
+    const recorded = await transactionWithRetry(this.db, async (tx) => {
+      const { booking } = await this.lock(tx, payment.bookingId);
+      const [current] = await tx.select().from(payments).where(eq(payments.id, payment.id));
+      if (current?.status !== 'paid') return null;
+      // The same message can come more than once.
+      const [known] = await tx.select({ id: refunds.id }).from(refunds).where(eq(refunds.providerRefundId, refund.id));
+      if (known) return null;
+      const earlier = await tx.select().from(refunds).where(eq(refunds.paymentId, payment.id));
+      // Never more than is left, also when the club refunds what we are about to return.
+      const amount = Math.min(refund.amount, current.amount - earlier.reduce((total, row) => total + row.amount, 0));
+      if (amount <= 0) return null;
+      await tx
+        .insert(refunds)
+        .values({ paymentId: payment.id, amount, status: 'done', byClub: true, providerRefundId: refund.id });
+      return { booking, amount };
+    });
+    if (!recorded) return;
+    this.changed(payment.bookingId);
+    await this.tell(recorded.booking, payment.payerId, 'payment_refunded', recorded.amount).catch((error: unknown) =>
+      this.log.error({ err: error, paymentId: payment.id }, 'Could not announce a refund'),
+    );
+  }
+
+  /** Stripe says a refund did not reach the card: one of ours, or one the club made in its dashboard. */
+  async providerRefundFailed(account: string, refund: ProviderRefund): Promise<void> {
+    if (!refund.hasFailed) return;
+    let refundId = refund.ownId;
+    if (!refundId) {
+      const [row] = await this.db.select({ id: refunds.id }).from(refunds).where(eq(refunds.providerRefundId, refund.id));
+      refundId = row?.id ?? null;
+    }
+    if (refundId) await this.refundFailed(refundId, account);
+  }
+
   /** Once, a day before the deadline, to whoever has not paid and to the organiser. */
   private async remind(bookingId: string): Promise<void> {
     const todo = await transactionWithRetry(this.db, async (tx) => {
@@ -1163,12 +1211,12 @@ function dues(
 ): { myShare: number; rest: number } {
   const nothing = { myShare: 0, rest: 0 };
   if (booking.paymentMode !== 'split' || !booking.paymentState || booking.paymentState === 'settled') return nothing;
-  const outstanding = outstandingOf(booking, ledger);
+  const owed = outstandingOf(booking, ledger);
   const isOrganiser = booking.organiserId === userId;
-  const rest = isOrganiser ? outstanding : 0;
+  const rest = isOrganiser ? owed : 0;
   const mine = entries.find((entry) => entry.userId === userId && entry.status === 'joined');
   const canStillPay = booking.status === 'confirmed' && booking.paymentState === 'open' && booking.paymentDueAt! > new Date();
   if (!mine || mine.paymentId || !canStillPay) return { myShare: 0, rest };
   const share = (isOrganiser ? organiserShareOf : shareOf)(booking.price ?? 0, capacity);
-  return { myShare: Math.min(share, outstanding), rest };
+  return { myShare: Math.min(share, owed), rest };
 }

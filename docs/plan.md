@@ -41,6 +41,7 @@
 - Invoice PDFs are private: only the player who paid and the club can download them.
 - Money that arrives for a payment the app had given up is recorded and returned in full. The player gets one notification about it, no email. Without the webhook this is only noticed when the player comes back from paying.
 - Anything paid twice or too late is returned automatically. Stripe's fee for a returned payment is lost for the club.
+- A refund the club makes in its own Stripe dashboard counts as the club lowering the price: the booking stays, nobody is charged for that amount at the deadline, and it shrinks the invoice or asks for a credit note like any refund. It needs the webhook.
 - Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
 - Anyone can search clubs and see free times; booking needs a player account.
 - Approved clubs can change anything without a new approval.
@@ -60,7 +61,7 @@
 7. **Invoices.** One step at a time:
    - **On request: done.** Players ask, clubs make the invoice in their own software and note the number, with the PDF if they want. Credit notes in the same way.
    - **Receipts.** Online payments and refunds by day for the club's cash register, with a CSV export.
-   - **Refunds made in Stripe's dashboard.** Not noticed today, so they would be missing from both.
+   - **Refunds made in Stripe's dashboard: done.** Noticed through the webhook, counted as a lower price.
    - Later, if clubs get many requests: a connection to SmartBill or Oblio.
 
 ## Later

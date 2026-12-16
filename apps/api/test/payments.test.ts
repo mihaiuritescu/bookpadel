@@ -2,6 +2,7 @@ import type { Match, SimulatedCard } from '@bookpadel/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bookings, bookingSlots, payments, refunds, users } from '../src/db/schema.ts';
+import type { ProviderRefund } from '../src/modules/payments/provider.ts';
 import { SimulatedProvider } from '../src/modules/payments/simulated.ts';
 import { at, createClub } from './club-helpers.ts';
 import { createTestApp, type TestApp } from './helpers.ts';
@@ -840,6 +841,91 @@ describe('giving money back', () => {
     refused.mockRestore();
     expect((await money(booking.id)).refunds).toEqual([[24_000, 'failed']]);
     expect((await notes(ana)).map(([type]: [string]) => type)).not.toContain('payment_refunded');
+  });
+});
+
+describe('a refund the club makes in its own Stripe dashboard', () => {
+  let counter = 0;
+  /** What Stripe's webhook would hand over, for this player's payment. */
+  async function clubRefunds(bookingId: string, payer: Player, amount: number, changes: Partial<ProviderRefund> = {}) {
+    const [payment] = await t.db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.bookingId, bookingId), eq(payments.payerId, payer.id), eq(payments.status, 'paid')));
+    const refund: ProviderRefund = { id: `re_club_${++counter}`, intentId: payment!.intentId, amount, ownId: null, hasFailed: false, ...changes };
+    await t.app.payments.clubRefunded(payment!.account, refund);
+    await idle();
+    return { payment: payment!, refund };
+  }
+
+  it('lowers the price: the player has it back and nobody is charged for it', async () => {
+    const club = await onlineClub();
+    const [ana, vlad, ioana, mihai] = [await newPlayer('Ana'), await newPlayer('Vlad'), await newPlayer('Ioana'), await newPlayer('Mihai')];
+    const booking = await book(ana, club, 'split');
+    await join(ana, booking.id, vlad, ioana, mihai);
+    for (const player of [vlad, ioana, mihai]) await payNow(player, booking.id);
+    await clubRefunds(booking.id, vlad, 6_000);
+
+    expect(await money(booking.id)).toMatchObject({ kept: 18_000, refunds: [[6_000, 'done']] });
+    expect((await view(ana, booking.id)).payment).toMatchObject({ paid: 18_000, refunded: 6_000, outstanding: 0, rest: 0 });
+    expect((await notes(vlad))[0]).toEqual(['payment_refunded', 6_000]);
+    const calendar = (await club.send('GET', `/api/club/calendar?date=${booking.date}`)).json();
+    expect(calendar.entries[0].payment).toMatchObject({ paid: 18_000, outstanding: 0 });
+
+    await setDue(booking.id, ago(1));
+    await tick();
+    expect((await money(booking.id)).kinds).not.toContain('auto:paid');
+    expect((await view(ana, booking.id)).payment).toMatchObject({ state: 'settled', outstanding: 0 });
+  });
+
+  it('counts once, and only for that club’s own payments', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const booking = await book(ana, club, 'full');
+    const { payment, refund } = await clubRefunds(booking.id, ana, 5_000);
+    // The same message again.
+    await t.app.payments.clubRefunded(payment.account, refund);
+    // Ours, which come back as the same kind of message.
+    await t.app.payments.clubRefunded(payment.account, { ...refund, id: 're_ours', ownId: 'refund-1' });
+    // From another account, refused, or about a payment that is not ours.
+    await t.app.payments.clubRefunded('sim_another_club', { ...refund, id: 're_other' });
+    await t.app.payments.clubRefunded(payment.account, { ...refund, id: 're_failed', hasFailed: true });
+    await t.app.payments.clubRefunded(payment.account, { ...refund, id: 're_unknown', intentId: 'pi_unknown' });
+    await idle();
+    expect((await money(booking.id)).refunds).toEqual([[5_000, 'done']]);
+  });
+
+  it('leaves only the rest for refunds of ours, and never counts more than was paid', async () => {
+    const club = await onlineClub();
+    const [ana, vlad, ioana] = [await newPlayer('Ana'), await newPlayer('Vlad'), await newPlayer('Ioana')];
+    const booking = await book(ana, club, 'split');
+    await join(ana, booking.id, vlad, ioana);
+    await payNow(vlad, booking.id);
+    await payNow(ioana, booking.id);
+    await clubRefunds(booking.id, vlad, 2_000);
+    await vlad.send('POST', `/api/matches/${booking.id}/leave`);
+    await idle();
+    expect((await money(booking.id)).refunds).toEqual([[2_000, 'done'], [4_000, 'done']]);
+
+    await clubRefunds(booking.id, ioana, 9_000);
+    expect((await money(booking.id)).refunds).toEqual([[2_000, 'done'], [4_000, 'done'], [6_000, 'done']]);
+    // The club gave back 8,000 of 24,000: the rest is still owed for the empty spots.
+    expect((await view(ana, booking.id)).payment).toMatchObject({ paid: 6_000, outstanding: 10_000 });
+  });
+
+  it('is reported like any refund when the bank sends it back later', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const booking = await book(ana, club, 'full');
+    const { payment, refund } = await clubRefunds(booking.id, ana, 24_000);
+    const before = t.mails.length;
+    await t.app.payments.providerRefundFailed('sim_another_club', { ...refund, hasFailed: true });
+    await t.app.payments.providerRefundFailed(payment.account, refund);
+    expect((await money(booking.id)).refunds).toEqual([[24_000, 'done']]);
+    await t.app.payments.providerRefundFailed(payment.account, { ...refund, hasFailed: true });
+    await idle();
+    expect((await money(booking.id)).refunds).toEqual([[24_000, 'failed']]);
+    expect(t.mails.slice(before).filter((mail) => mail.to === club.email).map((mail) => mail.subject)).toEqual(['De returnat: 240 lei pentru Ana Test']);
   });
 });
 

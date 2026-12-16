@@ -36,7 +36,7 @@ import type { UserRow } from '../../plugins/session.ts';
 import { loadSchedules } from '../clubs/schedules.ts';
 import type { BillingService } from '../invoices/billing.ts';
 import { openRoom, type MatchService } from '../matches/service.ts';
-import { loadLedgers } from '../payments/ledger.ts';
+import { loadLedgers, outstanding } from '../payments/ledger.ts';
 import { holdUntil, type PaymentService } from '../payments/service.ts';
 import { fullName } from '../social/players.ts';
 import { loadMailData } from './mail-data.ts';
@@ -206,9 +206,9 @@ export class BookingService {
     const ledgers = await loadLedgers(this.db, rows.map((row) => row.booking.id));
     const paymentOf = (booking: BookingRow): CalendarEntry['payment'] => {
       if (booking.kind !== 'player') return null;
-      const { paid } = ledgers.get(booking.id)!;
-      const outstanding = booking.paymentMode === 'club' ? 0 : Math.max(0, (booking.price ?? 0) - paid);
-      return { mode: booking.paymentMode, state: booking.paymentState, paid, outstanding };
+      const ledger = ledgers.get(booking.id)!;
+      const owed = booking.paymentMode === 'club' ? 0 : outstanding(booking.price, ledger);
+      return { mode: booking.paymentMode, state: booking.paymentState, paid: ledger.paid, outstanding: owed };
     };
     const entries = rows.map(({ booking, organiser: player }): CalendarEntry => ({
       ...bookingTime(booking, club.timezone),

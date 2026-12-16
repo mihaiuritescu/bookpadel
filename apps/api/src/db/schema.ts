@@ -495,6 +495,10 @@ export const refunds = mysqlTable(
     isLate: boolean('is_late').notNull().default(false),
     /** Already taken off the invoice, so it needs no credit note. */
     isBeforeInvoice: boolean('is_before_invoice').notNull().default(false),
+    /** Made by the club in its own Stripe dashboard. It lowers the price, so nobody pays for it later. */
+    byClub: boolean('by_club').notNull().default(false),
+    /** Stripe's id of a refund the club made: the same message about it can come twice. */
+    providerRefundId: varchar('provider_refund_id', { length: 64 }).unique(),
     ...clubEmails(),
     createdAt: createdAt(),
     updatedAt: updatedAt(),

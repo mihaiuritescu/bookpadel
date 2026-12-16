@@ -46,6 +46,16 @@ export interface SavedCardCharge {
   cardId: string;
 }
 
+/** A refund as the provider knows it, also one the club made in its own dashboard. */
+export interface ProviderRefund {
+  id: string;
+  intentId: string | null;
+  amount: number;
+  /** Ours, from what we wrote on it. Empty for one the club made itself. */
+  ownId: string | null;
+  hasFailed: boolean;
+}
+
 /**
  * Everything the app needs from a company that handles cards. Methods throw when
  * the answer is unknown, for example without a connection: the caller tries again
