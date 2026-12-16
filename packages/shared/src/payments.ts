@@ -75,6 +75,15 @@ export const PAYMENT_STATUSES = ['pending', 'paid', 'failed', 'expired'] as cons
 export type PaymentStatus = (typeof PAYMENT_STATUSES)[number];
 export const REFUND_STATUSES = ['pending', 'done', 'failed'] as const;
 
+/**
+ * How one payment ended, for whoever comes back from paying it. `late`: it arrived after it
+ * was given up and goes back. `returned`: all of it goes back for another reason.
+ */
+export interface PaymentOutcome {
+  status: PaymentStatus | 'late' | 'returned';
+  amount: number;
+}
+
 export interface ClubPayment {
   id: string;
   kind: PaymentKind;

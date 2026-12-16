@@ -221,6 +221,7 @@ export const NOTIFICATION_TYPES = [
   'payment_refunded',
   'payment_refund_failed',
   'invoice_issued',
+  'payment_late',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 

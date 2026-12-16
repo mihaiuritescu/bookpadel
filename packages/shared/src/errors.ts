@@ -30,6 +30,7 @@ export const ERROR_CODES = [
   'payment_failed',
   'payment_overdue',
   'nothing_due',
+  'payment_in_progress',
   'player_paid',
   'billing_needed',
   'company_not_found',

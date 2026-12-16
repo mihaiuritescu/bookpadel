@@ -18,7 +18,7 @@ const route = useRoute();
 const router = useRouter();
 const { t } = useI18n();
 const { price, day, date } = useFormat();
-const { pending, run } = useAction();
+const { pending, run, leaveTo } = useAction();
 // Coming back from the registration, the answer is at the provider.
 const isReturning = route.query.returned === '1';
 const { data, failed, load, set } = useKeyedLoad(() => 'payments', () => (isReturning ? clubPaymentApi.refresh() : clubPaymentApi.get()));
@@ -26,7 +26,7 @@ onMounted(() => {
   if (isReturning) void router.replace({ query: {} });
 });
 
-const connect = () => run(async () => location.assign(await clubPaymentApi.connect()), t('common.loading'));
+const connect = () => run(async () => leaveTo(await clubPaymentApi.connect()), t('common.loading'));
 
 const saving = useAction();
 const payAtClub = ref<boolean>();

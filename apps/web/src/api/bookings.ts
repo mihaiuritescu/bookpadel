@@ -9,6 +9,7 @@ import type {
   ClubSearchResponse,
   CreateBookingInput,
   Match,
+  PaymentOutcome,
   PublicClub,
   SimulatedCard,
   SimulatedCheckout,
@@ -30,8 +31,10 @@ export const bookingApi = {
   pay: (id: string, what: 'share' | 'rest', billTo: BillTo) =>
     http.post<CheckoutResponse>(`/bookings/${id}/pay`, { what, billTo }).then(({ data }) => data.url),
   checkout: (id: string) => http.post<CheckoutResponse>(`/bookings/${id}/checkout`).then(({ data }) => data.url),
-  refreshPayment: (id: string) =>
-    http.post<BookingReply>(`/bookings/${id}/refresh-payment`).then(({ data }) => data.booking),
+  refreshPayment: (id: string, payment?: string) =>
+    http
+      .post<BookingReply & { payment: PaymentOutcome | null }>(`/bookings/${id}/refresh-payment`, undefined, { params: { payment } })
+      .then(({ data }) => data),
   abandon: (id: string) => http.post(`/bookings/${id}/abandon`),
   list: (scope: 'upcoming' | 'pending' | 'past') =>
     http.get<{ bookings: Match[] }>('/bookings', { params: { scope } }).then(({ data }) => data.bookings),

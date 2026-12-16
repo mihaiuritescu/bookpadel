@@ -6,6 +6,7 @@ import {
   type CalendarResponse,
   type CheckoutResponse,
   type Match,
+  type PaymentOutcome,
 } from '@bookpadel/shared';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import { z } from 'zod';
@@ -68,11 +69,15 @@ export const bookingRoutes: FastifyPluginAsyncZod<{
   );
 
   /** After coming back from paying. */
-  app.post('/:id/refresh-payment', { schema: { params } }, async (request): Promise<{ booking: Match }> => {
-    const { id } = currentUser(request);
-    await payments.refresh(id, request.params.id);
-    return { booking: await matches.get(id, request.params.id) };
-  });
+  app.post(
+    '/:id/refresh-payment',
+    { schema: { params, querystring: z.object({ payment: z.string().max(36).optional() }) } },
+    async (request): Promise<{ booking: Match; payment: PaymentOutcome | null }> => {
+      const { id } = currentUser(request);
+      const payment = await payments.refresh(id, request.params.id, request.query.payment);
+      return { booking: await matches.get(id, request.params.id), payment };
+    },
+  );
 
   app.post('/:id/abandon', { schema: { params } }, async (request, reply) => {
     await payments.abandon(currentUser(request).id, request.params.id);

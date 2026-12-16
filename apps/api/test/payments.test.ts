@@ -203,6 +203,266 @@ describe('paying for a booking', () => {
   });
 });
 
+describe('a payment page that is still being created', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** The provider takes its time with the next page, until `release`. */
+  function slowPage() {
+    const real = t.simulated.createCheckout.bind(t.simulated);
+    let release!: () => void;
+    let begun!: () => void;
+    const gate = new Promise<void>((resolve) => (release = resolve));
+    const asked = new Promise<void>((resolve) => (begun = resolve));
+    const made: string[] = [];
+    vi.spyOn(t.simulated, 'createCheckout').mockImplementationOnce(async (input) => {
+      begun();
+      await gate;
+      const page = await real(input);
+      made.push(page.sessionId);
+      return page;
+    });
+    return { asked, release, made };
+  }
+  const age = (id: string, seconds: number) =>
+    t.db.update(payments).set({ createdAt: ago(seconds / 60) }).where(and(eq(payments.bookingId, id), eq(payments.status, 'pending')));
+
+  it('is not given up for a second request', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const booking = await book(ana, club, 'split');
+    const page = slowPage();
+    const first = pay(ana, booking.id, 'rest').then((response) => response);
+    await page.asked;
+    expect(code(await pay(ana, booking.id, 'rest'))).toBe('payment_in_progress');
+    page.release();
+    const { url } = (await first).json();
+    expect((await pay(ana, booking.id, 'rest')).json().url).toBe(url);
+    await swipe(ana, url);
+    await comeBack(ana, booking.id);
+    expect(await money(booking.id)).toEqual({ kept: 24_000, refunds: [], kinds: ['share:paid', 'rest:paid'] });
+  });
+
+  it('is one page when asked for many times at the same moment', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const booking = await book(ana, club, 'split');
+    const answers = await Promise.all([1, 2, 3, 4, 5].map(() => pay(ana, booking.id, 'rest').then((response) => response)));
+    const opened = answers.filter((response) => response.statusCode === 200).map((response) => response.json().url);
+    expect(new Set(opened).size).toBe(1);
+    for (const refused of answers.filter((response) => response.statusCode !== 200)) expect(code(refused)).toBe('payment_in_progress');
+    expect((await money(booking.id)).kinds).toEqual(['share:paid', 'rest:pending']);
+  });
+
+  it('keeps the first of two booking submissions', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const page = slowPage();
+    const first = start(ana, club, 'full').then((response) => response);
+    await page.asked;
+    expect(code(await start(ana, club, 'full', { start: 20 * 60 }))).toBe('payment_in_progress');
+    const [held] = await t.db.select().from(bookings).where(and(eq(bookings.organiserId, ana.id), eq(bookings.status, 'pending')));
+    for (const path of ['abandon', 'checkout']) {
+      expect(code(await ana.send('POST', `/api/bookings/${held!.id}/${path}`))).toBe('payment_in_progress');
+    }
+    page.release();
+    await swipe(ana, (await first).json().checkoutUrl);
+    expect((await comeBack(ana, held!.id)).status).toBe('confirmed');
+  });
+
+  it('never leaves a page without its payment when two bookings are sent at once', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const answers = await Promise.all(
+      [{}, { start: 20 * 60 }].map((overrides) => start(ana, club, 'full', overrides).then((response) => response)),
+    );
+    for (const answer of answers.filter((response) => response.statusCode === 201)) {
+      const { booking, checkoutUrl } = answer.json();
+      const swiped = await swipe(ana, checkoutUrl);
+      await comeBack(ana, booking.id);
+      expect(await money(booking.id)).toMatchObject({ kept: swiped.statusCode === 204 ? 24_000 : 0 });
+    }
+  });
+
+  it('is waited for for 90 seconds, then closed when it arrives', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const booking = await book(ana, club, 'split');
+    const page = slowPage();
+    const first = pay(ana, booking.id, 'rest').then((response) => response);
+    await page.asked;
+    await age(booking.id, 60);
+    expect(code(await pay(ana, booking.id, 'rest'))).toBe('payment_in_progress');
+    await age(booking.id, 91);
+    const second = await pay(ana, booking.id, 'rest');
+    expect(second.statusCode).toBe(200);
+    page.release();
+    expect((await first).statusCode).toBe(409);
+    expect((await t.simulated.find(page.made[0]!))?.state.status).toBe('expired');
+    await swipe(ana, second.json().url);
+    await comeBack(ana, booking.id);
+    expect(await money(booking.id)).toEqual({ kept: 24_000, refunds: [], kinds: ['share:paid', 'rest:expired', 'rest:paid'] });
+  });
+
+  it.each(['the hold ends', 'the club cancels', 'the deadline comes'])('does not wait when %s, and is closed when it arrives', async (what) => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const isNew = what === 'the hold ends';
+    let id = isNew ? '' : (await book(ana, club, 'split')).id;
+    const page = slowPage();
+    const request = (isNew ? start(ana, club, 'full') : pay(ana, id, 'rest')).then((response) => response);
+    await page.asked;
+    if (isNew) {
+      id = (await t.db.select().from(bookings).where(eq(bookings.organiserId, ana.id)))[0]!.id;
+      await t.db.update(bookings).set({ holdUntil: ago(1) }).where(eq(bookings.id, id));
+    } else if (what === 'the club cancels') {
+      await club.send('POST', `/api/club/calendar/${id}/cancel`, { reason: null });
+      await idle();
+    } else {
+      await setDue(id, ago(1));
+    }
+    await tick();
+    expect((await money(id)).kinds).toContain(isNew ? 'full:expired' : 'rest:expired');
+    page.release();
+    expect(code(await request)).toBe('nothing_due');
+    expect((await t.simulated.find(page.made[0]!))?.state.status).toBe('expired');
+  });
+
+  it('is closed too when it was saved just after someone looked', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const page = slowPage();
+    const request = start(ana, club, 'full').then((response) => response);
+    await page.asked;
+    const [held] = await t.db.select().from(bookings).where(eq(bookings.organiserId, ana.id));
+    await t.db.update(bookings).set({ holdUntil: ago(1) }).where(eq(bookings.id, held!.id));
+    // The check reads the payment without a page, and the page is saved before the check acts on it.
+    const internals = t.app.payments as unknown as { openPayments(id: string): Promise<unknown[]> };
+    const read = internals.openPayments.bind(t.app.payments);
+    let url = '';
+    vi.spyOn(internals, 'openPayments').mockImplementationOnce(async (id) => {
+      const before = await read(id);
+      page.release();
+      url = (await request).json().checkoutUrl;
+      return before;
+    });
+    await tick();
+    expect((await view(ana, held!.id)).status).toBe('expired');
+    expect((await swipe(ana, url)).statusCode).toBe(409);
+  });
+});
+
+describe('money for a payment that was given up', () => {
+  afterEach(() => vi.restoreAllMocks());
+
+  /** Given up here, while the provider's page still takes money. */
+  async function paidTooLate(billTo = 'none') {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    if (billTo !== 'none') await ana.send('PUT', '/api/billing/person', { county: 'CJ', city: 'Cluj-Napoca', address: '' });
+    const { booking, checkoutUrl } = (await start(ana, club, 'full', { billTo })).json();
+    await t.db.update(payments).set({ status: 'expired' }).where(eq(payments.bookingId, booking.id));
+    await t.db.update(bookings).set({ status: 'expired', holdUntil: null }).where(eq(bookings.id, booking.id));
+    await t.db.delete(bookingSlots).where(eq(bookingSlots.bookingId, booking.id));
+    expect((await swipe(ana, checkoutUrl)).statusCode).toBe(204);
+    const [payment] = await t.db.select().from(payments).where(eq(payments.bookingId, booking.id));
+    return { club, ana, id: booking.id as string, session: sessionOf(checkoutUrl), payment: payment! };
+  }
+
+  it('goes back in full when the player returns, without any webhook', async () => {
+    const { ana, id, payment } = await paidTooLate();
+    const back = await ana.send('POST', `/api/bookings/${id}/refresh-payment?payment=${payment.id}`);
+    await idle();
+    expect(back.json().payment).toEqual({ status: 'late', amount: 24_000 });
+    expect(await money(id)).toEqual({ kept: 0, refunds: [[24_000, 'done']], kinds: ['full:paid'] });
+    expect(await notes(ana)).toEqual([['payment_late', 24_000]]);
+    expect(await view(ana, id)).toMatchObject({ status: 'expired', payment: { paid: 0, refunded: 24_000, outstanding: 0 } });
+    expect(lastMail(ana)?.subject ?? '').not.toMatch(/^Rezervare confirmată/);
+  });
+
+  it('goes back once, however many times it is reported', async () => {
+    const { ana, id, session } = await paidTooLate();
+    await Promise.all([
+      ...[1, 2, 3].map(() => t.app.payments.checkSession(session)),
+      ...[1, 2, 3].map(() => comeBack(ana, id)),
+    ]);
+    await idle();
+    await tick();
+    expect(await money(id)).toMatchObject({ kept: 0, refunds: [[24_000, 'done']] });
+    expect(await notes(ana)).toEqual([['payment_late', 24_000]]);
+  });
+
+  it('goes back through the webhook when nobody returns', async () => {
+    const { id, session } = await paidTooLate();
+    await t.app.payments.checkSession(session);
+    await idle();
+    expect(await money(id)).toMatchObject({ kept: 0, refunds: [[24_000, 'done']] });
+  });
+
+  it('is announced before the refund, and a refund that fails is still reported', async () => {
+    const { ana, id } = await paidTooLate();
+    vi.spyOn(t.simulated, 'refund').mockResolvedValue(false);
+    await comeBack(ana, id);
+    expect(await money(id)).toMatchObject({ refunds: [[24_000, 'failed']] });
+    expect(await notes(ana)).toEqual([['payment_refund_failed', 24_000], ['payment_late', 24_000]]);
+  });
+
+  it('needs no invoice, also when one was asked for', async () => {
+    const { club, ana, id, payment } = await paidTooLate('person');
+    expect(payment.buyer).not.toBeNull();
+    await comeBack(ana, id);
+    expect((await club.send('GET', '/api/club/invoices')).json().todo).toEqual([]);
+  });
+
+  it('is only looked for by the payer, while the page can be open', async () => {
+    const { id, ana, payment } = await paidTooLate();
+    const vlad = await newPlayer('Vlad');
+    const asked = vi.spyOn(t.simulated, 'getCheckout');
+    expect((await vlad.send('POST', `/api/bookings/${id}/refresh-payment?payment=${payment.id}`)).statusCode).toBe(404);
+    await t.db.update(payments).set({ createdAt: ago(36) }).where(eq(payments.id, payment.id));
+    await comeBack(ana, id);
+    expect(asked).not.toHaveBeenCalled();
+  });
+
+  it('goes back when a saved card answers after the app gave up', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    const booking = await book(ana, club, 'split');
+    await setDue(booking.id, ago(1));
+    vi.spyOn(t.simulated, 'chargeSavedCard').mockImplementationOnce(async ({ paymentId }) => {
+      await t.db.update(payments).set({ status: 'failed' }).where(eq(payments.id, paymentId));
+      await t.db.update(bookings).set({ paymentState: 'overdue' }).where(eq(bookings.id, booking.id));
+      return { intentId: `sim_late_${paymentId}` };
+    });
+    await tick();
+    expect(await money(booking.id)).toMatchObject({ kept: 6_000, refunds: [[18_000, 'done']] });
+    expect(await notes(ana)).toEqual([['payment_late', 18_000]]);
+  });
+});
+
+describe('coming back from paying', () => {
+  it('says how that payment ended, not whether the match is booked', async () => {
+    const club = await onlineClub();
+    const [ana, vlad] = [await newPlayer('Ana'), await newPlayer('Vlad')];
+    const booking = await book(ana, club, 'split');
+    await join(ana, booking.id, vlad);
+    const url: string = (await pay(vlad, booking.id)).json().url;
+    const { successUrl } = (await t.simulated.find(sessionOf(url)))!;
+    const id = new URL(successUrl).searchParams.get('payment');
+    const ask = async (player: Player) => {
+      const response = await player.send('POST', `/api/bookings/${booking.id}/refresh-payment?payment=${id}`);
+      await idle();
+      return response.json().payment;
+    };
+    expect(await ask(vlad)).toEqual({ status: 'pending', amount: 6_000 });
+    expect(await ask(ana)).toBeNull();
+    await swipe(vlad, url);
+    expect(await ask(vlad)).toEqual({ status: 'paid', amount: 6_000 });
+    await vlad.send('POST', `/api/matches/${booking.id}/leave`);
+    await idle();
+    expect((await notes(vlad))[0]).toEqual(['payment_refunded', 6_000]);
+  });
+});
+
 describe('splitting', () => {
   it('lets each player pay their part once', async () => {
     const club = await onlineClub();

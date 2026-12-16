@@ -136,3 +136,92 @@ test('a club turns on online payments and decides about paying at the club', asy
   await expect(page.getByText(/returnați/).first()).toBeVisible();
   await look(page, 'club-payments');
 });
+
+test('tapping twice opens one payment page, and done is only said once it is recorded', async ({ page }, info) => {
+  test.setTimeout(90_000);
+  await register(page, newEmail());
+  await expect(page).toHaveURL(/welcome/);
+  const { clubId, courtId, date, start, option } = (await freeTime(page, info.project.name === 'phone' ? 10 : 9))!;
+  await page.goto(`/clubs/${clubId}?date=${date}&start=${start}&duration=${option.duration}&court=${courtId}`);
+
+  let creations = 0;
+  page.on('request', (request) => {
+    if (request.method() === 'POST' && new URL(request.url()).pathname === '/api/bookings') creations++;
+  });
+  // The payment page is slow to load, and the old one stays on the screen meanwhile.
+  await page.route(/\/simulated-payment\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 2500));
+    await route.continue();
+  });
+  const button = page.getByRole('button', { name: /Continuă la plată/ });
+  await expect(button).toBeEnabled();
+  // An impatient thumb, until the page is gone. Playwright itself would wait for the next page before tapping again.
+  await button.evaluate((element: HTMLButtonElement) => {
+    element.addEventListener('click', () => setInterval(() => element.click(), 150), { once: true });
+  });
+  await button.click();
+  await expect(page.getByRole('heading', { name: 'Plată simulată' })).toBeVisible();
+  expect(creations).toBe(1);
+
+  await page.getByRole('button', { name: /^Plătește/ }).click();
+  await expect(page.getByText('Plata a fost primită.')).toBeVisible();
+
+  await expect(page).toHaveURL(/\/bookings\/[^?]+$/);
+  const id = new URL(page.url()).pathname.split('/').at(-1)!;
+  // The organiser's rest, for a match that is confirmed already: the provider takes a moment to say it is paid.
+  await page.getByRole('button', { name: /Plătește restul acum/ }).click();
+  await expect(page.getByRole('heading', { name: 'Plată simulată' })).toBeVisible();
+  let answers = 0;
+  await page.route(/\/refresh-payment/, async (route) => {
+    if (++answers > 2) return route.continue();
+    const match = await (await page.request.get(`/api/bookings/${id}`)).json();
+    await route.fulfill({ json: { ...match, payment: { status: 'pending', amount: 1 } } });
+  });
+  await page.getByRole('button', { name: /^Plătește/ }).click();
+  await expect(page.getByText('Verificăm plata…').last()).toBeVisible();
+  await expect(page.getByText('Plata a fost primită.')).toBeHidden();
+  await expect(page.getByRole('button', { name: /Plătește restul acum/ })).toBeHidden();
+  await look(page, 'payment-checking');
+  await expect(page.getByText('Plata a fost primită.')).toBeVisible({ timeout: 15_000 });
+  await expect(page).toHaveURL(/\/bookings\/[^?]+$/);
+  await page.request.post(`/api/bookings/${id}/cancel`);
+});
+
+test('a pay button works again after coming back with Back, or when the browser kept the page', async ({ page }, info) => {
+  await register(page, newEmail());
+  await expect(page).toHaveURL(/welcome/);
+  const { clubId, courtId, date, start, option } = (await freeTime(page, info.project.name === 'phone' ? 8 : 7))!;
+  await page.goto(`/clubs/${clubId}?date=${date}&start=${start}&duration=${option.duration}&court=${courtId}&pay=full`);
+  await page.getByRole('button', { name: /Continuă la plată/ }).click();
+  await page.getByRole('link', { name: 'Înapoi fără să plătești' }).click();
+  const toCheckout = page.locator('button', { hasText: 'Mergi la plată' });
+  await toCheckout.click();
+  await expect(page.getByRole('heading', { name: 'Plată simulată' })).toBeVisible();
+  await page.goBack();
+  await expect(toCheckout).toBeEnabled();
+  await expect(toCheckout).not.toHaveClass(/v-btn--loading/);
+
+  // A page that is kept comes back as it was left, with only this event.
+  await page.route(/\/simulated-payment\//, async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, 3000));
+    await route.abort('aborted').catch(() => {});
+  });
+  await toCheckout.click({ noWaitAfter: true });
+  await expect(toCheckout).toHaveClass(/v-btn--loading/);
+  await page.waitForTimeout(800);
+  await expect(toCheckout).toHaveClass(/v-btn--loading/);
+  // The same event ends a first load, for example after slow photos, and is no reason to stop waiting.
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: false }));
+  });
+  await page.waitForTimeout(100);
+  await expect(toCheckout).toHaveClass(/v-btn--loading/);
+  await page.evaluate(() => {
+    window.dispatchEvent(new PageTransitionEvent('pageshow', { persisted: true }));
+  });
+  await expect(toCheckout).not.toHaveClass(/v-btn--loading/);
+  await page.waitForTimeout(3000);
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.getByRole('button', { name: 'Renunță la rezervare' }).click();
+  await expect(page).toHaveURL(new RegExp(`/clubs/${clubId}`));
+});

@@ -41,7 +41,7 @@ const live = useLiveStore();
 const billing = useBillingStore();
 const { t } = useI18n();
 const { day, moment, playing, price } = useFormat();
-const { pending, run } = useAction();
+const { pending, run, leaveTo } = useAction();
 const name = useId();
 const side = useTemplateRef('side');
 
@@ -225,7 +225,7 @@ async function book() {
       billTo: billing.billTo,
       inviteFrom: group.value ? earlierId : undefined,
     });
-    if (checkoutUrl) location.assign(checkoutUrl);
+    if (checkoutUrl) leaveTo(checkoutUrl);
     else await router.push({ name: 'booking', params: { id: booking.id } });
   }, t(how === 'club' ? 'book.done' : 'pay.checking'));
   // Someone was faster or the price changed: show what is true now.
