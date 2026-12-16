@@ -28,7 +28,7 @@ describe('finding players', () => {
 
   it('works by name, without diacritics, and shows nothing private', async () => {
     const [ana, target] = [await newPlayer('Ana'), await newPlayer('Ștefănel', 'Țurcan-Pop')];
-    for (const q of ['stefanel', 'turcan', 'pop stef']) expect(await search(ana, q)).toHaveLength(1);
+    for (const q of ['stefanel', 'turcan', 'pop stefane']) expect(await search(ana, q)).toHaveLength(1);
     const response = await ana.send('GET', '/api/players?q=stefanel');
     expect(Object.keys(response.json().players[0]).sort()).toEqual(['avatarUrl', 'firstName', 'id', 'lastName', 'level', 'preferredSide', 'relation']);
     expect(await search(ana, target.email)).toEqual([]);

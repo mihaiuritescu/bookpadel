@@ -398,33 +398,55 @@ export const refundFailedMail = (
       })[reader],
   });
 
+export type InvoiceNews = 'asked' | 'reminder' | 'changed' | 'withdrawn';
+
 /** For the club. The buyer's details are only on the page, not in emails. */
 export const invoiceAskedMail = (
   locale: Locale,
   name: string,
   data: PaymentMailData,
   link: string,
-  about: { kind: InvoiceKind; buyer: string; invoiceNumber: string | null; isReminder: boolean },
+  about: { kind: InvoiceKind; buyer: string; invoiceNumber: string | null; news: InvoiceNews },
 ) =>
   paymentMail(locale, name, data, link, {
-    ro: (amount) => ({
-      subject: `${about.isReminder ? 'Reamintire: ' : ''}${about.kind === 'invoice' ? 'factură' : 'storno'} de ${amount} pentru ${about.buyer}`,
-      body:
+    ro: (amount) => {
+      const prefix = { asked: '', reminder: 'Reamintire: ', changed: 'Cerere schimbată: ', withdrawn: 'Cerere retrasă: ' }[about.news];
+      const asked =
         about.kind === 'invoice'
           ? `${about.buyer} a plătit online ${amount} și a cerut factură. Emite-o în programul tău de facturare, apoi notează numărul ei în BookPadel.`
-          : `${amount} se întorc la ${about.buyer}, după ce ai emis factura ${about.invoiceNumber}. Emite documentul de corecție în programul tău de facturare, apoi notează numărul lui în BookPadel.`,
-      button: 'Vezi datele',
-      footer: `Primești acest mesaj pentru că administrezi ${data.club}.`,
-    }),
-    en: (amount) => ({
-      subject: `${about.isReminder ? 'Reminder: ' : ''}${about.kind === 'invoice' ? 'invoice' : 'credit note'} of ${amount} for ${about.buyer}`,
-      body:
+          : `${amount} se întorc la ${about.buyer}, după ce ai emis factura ${about.invoiceNumber}. Emite documentul de corecție în programul tău de facturare, apoi notează numărul lui în BookPadel.`;
+      const body = {
+        asked,
+        reminder: asked,
+        changed: `Datele pentru factura de ${amount} s-au schimbat. Acum este pentru ${about.buyer}. Ia datele noi din BookPadel înainte să o emiți.`,
+        withdrawn: `Cererea de factură de ${amount} pentru ${about.buyer} a fost retrasă. Nu mai trebuie să o emiți.`,
+      }[about.news];
+      return {
+        subject: `${prefix}${about.kind === 'invoice' ? 'factură' : 'storno'} de ${amount} pentru ${about.buyer}`,
+        body,
+        button: about.news === 'withdrawn' ? 'Vezi facturile' : 'Vezi datele',
+        footer: `Primești acest mesaj pentru că administrezi ${data.club}.`,
+      };
+    },
+    en: (amount) => {
+      const prefix = { asked: '', reminder: 'Reminder: ', changed: 'Request changed: ', withdrawn: 'Request withdrawn: ' }[about.news];
+      const asked =
         about.kind === 'invoice'
           ? `${about.buyer} paid ${amount} online and asked for an invoice. Make it in your invoicing software, then enter its number in BookPadel.`
-          : `${amount} is going back to ${about.buyer}, after you made invoice ${about.invoiceNumber}. Make the credit note in your invoicing software, then enter its number in BookPadel.`,
-      button: 'View details',
-      footer: `You get this message because you manage ${data.club}.`,
-    }),
+          : `${amount} is going back to ${about.buyer}, after you made invoice ${about.invoiceNumber}. Make the credit note in your invoicing software, then enter its number in BookPadel.`;
+      const body = {
+        asked,
+        reminder: asked,
+        changed: `The details for the invoice of ${amount} changed. It is now for ${about.buyer}. Get the new details from BookPadel before you make it.`,
+        withdrawn: `The request for an invoice of ${amount} for ${about.buyer} was withdrawn. You no longer need to make it.`,
+      }[about.news];
+      return {
+        subject: `${prefix}${about.kind === 'invoice' ? 'invoice' : 'credit note'} of ${amount} for ${about.buyer}`,
+        body,
+        button: about.news === 'withdrawn' ? 'View invoices' : 'View details',
+        footer: `You get this message because you manage ${data.club}.`,
+      };
+    },
   });
 
 export const invoiceIssuedMail = (
