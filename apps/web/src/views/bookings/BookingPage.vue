@@ -150,7 +150,7 @@ async function cancel() {
     <RouterLink :to="{ name: 'bookings' }" class="link">{{ $t('bookings.back') }}</RouterLink>
     <LoadState v-if="!match" :failed="failed" class="mt-5" @retry="load">
       <section class="ticket mt-0!">
-        <p class="font-semibold"><Skel width="6em" /></p>
+        <p class="state font-semibold"><Skel width="6em" /></p>
         <h1><Skel width="4.5em" /><span class="separator"> </span><span class="rest"><Skel width="6.5em" /></span></h1>
         <p class="hours"><Skel width="6em" /></p>
       </section>
@@ -172,7 +172,7 @@ async function cancel() {
     </LoadState>
     <template v-else>
       <section class="ticket" :class="state">
-        <p class="font-semibold">
+        <p class="state font-semibold" :class="{ long: isUpcoming && match.visibility === 'open' }">
           {{ $t(stateText[state]) }}<template v-if="isUpcoming && match.visibility === 'open'"> · {{ $t('match.open') }} · {{ levels }}</template>
         </p>
         <!-- The label keeps the comma that narrow screens hide, for screen readers. -->
@@ -310,6 +310,17 @@ async function cancel() {
  * weekday always gets a line of its own, in the placeholder too, so the page does not jump
  * when a long date replaces it. Wider, every date fits on one line.
  */
+/*
+ * The state line of an open match, "Confirmată · Meci deschis · Nivel 2,5–4,5", needs up to 19
+ * times its size: on narrow phones it gets smaller rather than wrap, and its height stays that of
+ * the placeholder's line.
+ */
+.ticket .state {
+  line-height: 1.5rem;
+}
+.ticket .state.long {
+  font-size: min(1rem, calc(100cqi / 19));
+}
 .ticket .separator {
   display: none;
 }

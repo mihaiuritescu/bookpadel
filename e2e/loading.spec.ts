@@ -157,12 +157,13 @@ test('a booking opens in the same shape as its placeholder', async ({ page }) =>
   const { booking } = await (await page.request.post('/api/bookings', { data })).json();
 
   await slowDown(page);
-  // Shown with the longest date name there is, which needs two lines on phones.
+  // Shown with the longest date name there is, which needs two lines on phones, and as an open match.
   await page.route(`**/api/bookings/${booking.id}`, async (route) => {
     await new Promise((resolve) => setTimeout(resolve, DELAY));
     const response = await route.fetch();
     const json = await response.json();
-    await route.fulfill({ response, json: { ...json, booking: { ...json.booking, date: '2026-09-20' } } });
+    const open = { visibility: 'open', levelMin: 2.5, levelMax: 4.5 };
+    await route.fulfill({ response, json: { ...json, booking: { ...json.booking, ...open, date: '2026-09-20' } } });
   });
   for (const [path, selector] of [['/bookings', '.row'], [`/bookings/${booking.id}`, '.ticket'], [`/bookings/${booking.id}`, 'dl'], ['/home', '.row']]) {
     await page.goto(path!);
@@ -172,6 +173,19 @@ test('a booking opens in the same shape as its placeholder', async ({ page }) =>
     expect(Math.abs(before.top - after.top), `${path} ${selector}`).toBeLessThanOrEqual(4);
     await expectStill(page, path!);
   }
+  // The longest state line stays on one line also on a narrow phone.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
+  await page.route(`**/api/bookings/${booking.id}`, async (route) => {
+    const response = await route.fetch();
+    const json = await response.json();
+    await route.fulfill({ response, json: { ...json, booking: { ...json.booking, visibility: 'open', levelMin: 2.5, levelMax: 4.5 } } });
+  });
+  await page.setViewportSize({ width: 360, height: 800 });
+  await page.goto(`/bookings/${booking.id}`);
+  await expect(page.locator('.ticket p').first()).toContainText('Meci deschis · Nivel 2,5–4,5');
+  expect((await page.locator('.ticket p').first().boundingBox())!.height).toBeLessThanOrEqual(26);
+  // Cancelling makes the open page load the booking again: not through the route any more.
+  await page.unrouteAll({ behavior: 'ignoreErrors' });
   await page.request.post(`/api/bookings/${booking.id}/cancel`);
 });
 
