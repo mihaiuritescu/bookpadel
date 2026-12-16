@@ -248,6 +248,31 @@ describe('open matches', () => {
     expect(names(await view(ana, match))).toEqual(['Ana', 'Vlad']);
   });
 
+  it('leave out only the matches a player is already part of, however many', async () => {
+    const [ana, vlad] = [await newPlayer('Ana'), await newPlayer('Vlad')];
+    const matches: Match[] = [];
+    for (let i = 0; i < 8; i++) {
+      const match = await newMatch(ana);
+      await publish(ana, match);
+      matches.push(match);
+    }
+    const [invited, declined, requested, free, ...joined] = matches;
+    await publish(ana, requested!, { joinMode: 'request' });
+    await invite(ana, invited!, vlad);
+    await invite(ana, declined!, vlad);
+    await answer(vlad, declined!, false);
+    await vlad.send('POST', `/api/matches/${requested!.id}/join`);
+    for (const match of joined) await vlad.send('POST', `/api/matches/${match.id}/join`);
+    const ids = await found(vlad);
+    expect(ids).toContain(free!.id);
+    expect(ids).toContain(declined!.id);
+    for (const match of [invited!, requested!, ...joined]) expect(ids).not.toContain(match.id);
+    // Those Vlad joined are still listed for others, with the spot he took.
+    const other = await newPlayer('Altul');
+    const seen = (await other.send('GET', '/api/matches/open')).json().matches as Match[];
+    expect(seen.find((match) => match.id === joined[0]!.id)?.freeSpots).toBe(2);
+  });
+
   it('disappear when their organiser is suspended or blocked', async () => {
     const [ana, vlad] = [await newPlayer('Ana'), await newPlayer('Vlad')];
     const match = await newMatch(ana);

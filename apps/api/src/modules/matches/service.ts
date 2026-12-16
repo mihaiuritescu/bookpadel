@@ -11,7 +11,7 @@ import {
   type OpenMatchesResponse,
   type openMatchesSchema,
 } from '@bookpadel/shared';
-import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, notExists, notInArray, or, sql, type SQL } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, gte, inArray, isNull, lt, lte, ne, notExists, or, sql, type SQL } from 'drizzle-orm';
 import { alias } from 'drizzle-orm/mysql-core';
 import type { z } from 'zod';
 import type { Config } from '../../config.ts';
@@ -107,16 +107,14 @@ export class MatchService {
   async searchOpen(user: UserRow, input: z.output<typeof openMatchesSchema>): Promise<OpenMatchesResponse> {
     const [profile] = await this.db.select().from(playerProfiles).where(eq(playerProfiles.userId, user.id));
     const blocked = await blockedWith(this.db, user.id);
-    const mine = await this.db
-      .select({ id: bookingPlayers.bookingId })
-      .from(bookingPlayers)
-      .where(and(eq(bookingPlayers.userId, user.id), ne(bookingPlayers.status, 'declined')));
+    // Both look up one booking at a time through the (booking_id, user_id) index, so the
+    // search costs the same however many matches the user and everyone else have.
+    const mine = alias(bookingPlayers, 'mine');
+    const counted = alias(bookingPlayers, 'counted');
     const joined = this.db
-      .select({ bookingId: bookingPlayers.bookingId, total: sql<number>`count(*)`.as('total') })
-      .from(bookingPlayers)
-      .where(eq(bookingPlayers.status, 'joined'))
-      .groupBy(bookingPlayers.bookingId)
-      .as('joined');
+      .select({ total: sql<number>`count(*)` })
+      .from(counted)
+      .where(and(eq(counted.bookingId, bookings.id), eq(counted.status, 'joined')));
     const level = profile?.level ?? null;
     const rows = await this.db
       .select({ id: bookings.id })
@@ -124,16 +122,20 @@ export class MatchService {
       .innerJoin(clubs, eq(clubs.id, bookings.clubId))
       .innerJoin(courts, eq(courts.id, bookings.courtId))
       .innerJoin(users, eq(users.id, bookings.organiserId))
-      .innerJoin(joined, eq(joined.bookingId, bookings.id))
       .where(
         and(
           eq(bookings.visibility, 'open'),
           eq(bookings.status, 'confirmed'),
           gt(bookings.startsAt, new Date()),
           eq(users.status, 'active'),
-          lt(joined.total, sql`case ${courts.type} when 'double' then ${matchCapacity('double')} else ${matchCapacity('single')} end`),
+          lt(sql`(${joined})`, sql`case ${courts.type} when 'double' then ${matchCapacity('double')} else ${matchCapacity('single')} end`),
           this.withoutBlocked(blocked),
-          notInArray(bookings.id, [...mine.map((row) => row.id), '']),
+          notExists(
+            this.db
+              .select({ id: mine.id })
+              .from(mine)
+              .where(and(eq(mine.bookingId, bookings.id), eq(mine.userId, user.id), ne(mine.status, 'declined'))),
+          ),
           input.county ? eq(clubs.county, input.county) : undefined,
           input.date
             ? and(
