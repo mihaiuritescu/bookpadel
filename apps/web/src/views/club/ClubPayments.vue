@@ -5,6 +5,7 @@ import { onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { clubPaymentApi } from '@/api/bookings.ts';
+import CashRegisterReceipts from '@/components/club/CashRegisterReceipts.vue';
 import ListSkeleton from '@/components/ListSkeleton.vue';
 import LoadState from '@/components/LoadState.vue';
 import PageSection from '@/components/PageSection.vue';
@@ -93,6 +94,8 @@ async function savePayAtClub(value: unknown) {
         </li>
       </ul>
     </PageSection>
+
+    <CashRegisterReceipts v-if="data && data.provider !== 'off'" :timezone="club.timezone" />
   </div>
 </template>
 

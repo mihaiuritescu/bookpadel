@@ -60,7 +60,7 @@
 6. **Finish: done.** Favourite clubs, add to calendar, full browser tests, mobile polish.
 7. **Invoices.** One step at a time:
    - **On request: done.** Players ask, clubs make the invoice in their own software and note the number, with the PDF if they want. Credit notes in the same way.
-   - **Receipts.** Online payments and refunds by day for the club's cash register, with a CSV export.
+   - **Receipts: done.** Online payments and refunds by day for the club's cash register, with a CSV export. Until the accountant answers: payments with an invoice request are counted apart, and refunds are on the day they were decided.
    - **Refunds made in Stripe's dashboard: done.** Noticed through the webhook, counted as a lower price.
    - Later, if clubs get many requests: a connection to SmartBill or Oblio.
 

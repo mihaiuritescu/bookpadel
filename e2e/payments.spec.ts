@@ -1,3 +1,4 @@
+import { readFile } from 'node:fs/promises';
 import { expect, type Page } from '@playwright/test';
 import { login, look, newEmail, register, test } from './helpers.ts';
 
@@ -135,6 +136,20 @@ test('a club turns on online payments and decides about paying at the club', asy
   await expect(page.getByText('Ana Ionescu').first()).toBeVisible();
   await expect(page.getByText(/returnați/).first()).toBeVisible();
   await look(page, 'club-payments');
+
+  // For the cash register: this month by day, and the same as a file for Excel.
+  await expect(page.getByRole('heading', { name: 'Pentru casa de marcat' })).toBeVisible();
+  await expect(page.getByText('În toată perioada').or(page.getByText('Nicio plată online în această perioadă.'))).toBeVisible();
+  const download = page.waitForEvent('download');
+  await page.getByRole('link', { name: 'Descarcă CSV' }).click();
+  const file = await download;
+  expect(file.suggestedFilename()).toMatch(/^incasari-\d{4}-\d{2}-01-\d{4}-\d{2}-\d{2}\.csv$/);
+  const text = await readFile((await file.path())!, 'utf8');
+  expect(text.split('\r\n')[0]).toBe('\uFEFF"Data";"Ora";"Tip";"Jucător";"Suma (lei)";"Factură cerută";"Meciul";"Terenul";"Referință Stripe"');
+  await page.getByLabel('De la').fill('2026-01-01');
+  await page.getByLabel('Până la').fill('2026-12-31');
+  await expect(page.getByRole('alert').filter({ hasText: 'cel mult 92 de zile' })).toBeVisible();
+  await expect(page.getByRole('link', { name: 'Descarcă CSV' })).toHaveClass(/v-btn--disabled/);
 });
 
 test('tapping twice opens one payment page, and done is only said once it is recorded', async ({ page }, info) => {
