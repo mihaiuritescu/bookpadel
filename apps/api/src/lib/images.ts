@@ -1,4 +1,4 @@
-import { mkdir, rm, writeFile } from 'node:fs/promises';
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import { join } from 'node:path';
 import { AVATAR_SIZE, CLUB_PHOTO_BOX, IMAGE_MAX_PIXELS } from '@bookpadel/shared';
 import type { FastifyRequest } from 'fastify';
@@ -50,6 +50,10 @@ export class ImageStore {
     await mkdir(join(this.uploadsDir, kind), { recursive: true });
     await writeFile(join(this.uploadsDir, kind, file), image);
     return file;
+  }
+
+  read(kind: ImageKind, file: string): Promise<Buffer> {
+    return readFile(join(this.uploadsDir, kind, file));
   }
 
   async remove(kind: ImageKind, file: string): Promise<void> {

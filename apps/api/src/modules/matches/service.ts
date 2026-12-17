@@ -42,6 +42,7 @@ interface LockedMatch {
 }
 
 const PAGE = 20;
+const LOADED_AT_ONCE = 100;
 
 /** One answer for everyone who cannot be in the match, so that it tells nobody about a block. */
 const playerUnavailable = () => new AppError(403, 'player_unavailable');
@@ -87,6 +88,37 @@ export class MatchService {
       .orderBy(isPast ? desc(bookings.startsAt) : asc(bookings.startsAt))
       .limit(100);
     return loadMatches(this.db, this.payments, userId, rows.map((row) => row.id));
+  }
+
+  /** What the three lists show together, however many there are. */
+  async listAll(userId: string): Promise<Match[]> {
+    const stillOpen = this.withoutBlocked(await blockedWith(this.db, userId));
+    const now = new Date();
+    const rows = await this.db
+      .select({ id: bookings.id })
+      .from(bookingPlayers)
+      .innerJoin(bookings, eq(bookings.id, bookingPlayers.bookingId))
+      .where(
+        and(
+          eq(bookingPlayers.userId, userId),
+          or(
+            eq(bookingPlayers.status, 'joined'),
+            and(
+              inArray(bookingPlayers.status, ['invited', 'requested']),
+              eq(bookings.status, 'confirmed'),
+              gt(bookings.startsAt, now),
+              stillOpen,
+            ),
+          ),
+        ),
+      )
+      .orderBy(asc(bookings.startsAt), asc(bookings.id));
+    const all: Match[] = [];
+    for (let from = 0; from < rows.length; from += LOADED_AT_ONCE) {
+      const ids = rows.slice(from, from + LOADED_AT_ONCE).map((row) => row.id);
+      all.push(...(await loadMatches(this.db, this.payments, userId, ids)));
+    }
+    return all;
   }
 
   /**

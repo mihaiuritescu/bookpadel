@@ -42,6 +42,8 @@ services:
       # Put these in a file called .env to use Stripe. Without them payments are simulated.
       STRIPE_SECRET_KEY: ${STRIPE_SECRET_KEY:-}
       STRIPE_WEBHOOK_SECRET: ${STRIPE_WEBHOOK_SECRET:-}
+      # Named in the data download, for requests about personal data.
+      PRIVACY_EMAIL: ${PRIVACY_EMAIL:-}
     volumes:
       - ./apps/api/src:/app/apps/api/src
       - ./apps/api/test:/app/apps/api/test

@@ -34,6 +34,8 @@ import { chatRoutes, inboxRoutes } from './modules/chat/routes.ts';
 import { ChatService } from './modules/chat/service.ts';
 import { clubRoutes } from './modules/clubs/routes.ts';
 import { ClubService } from './modules/clubs/service.ts';
+import { exportRoutes } from './modules/export/routes.ts';
+import { DataExport } from './modules/export/service.ts';
 import { inviteLinkRoutes, matchRoutes } from './modules/matches/routes.ts';
 import { MatchService } from './modules/matches/service.ts';
 import { meRoutes } from './modules/me/routes.ts';
@@ -180,8 +182,9 @@ export async function buildApp({ config, db, redis, mailer, logger = true }: App
   );
   app.decorate('payments', payments);
   app.decorate('simulatedPayments', simulated);
+  const pdfs = new PdfFiles(config.PRIVATE_DIR);
   const invoices = new InvoiceRequests(
-    db, billing, new PdfFiles(config.PRIVATE_DIR), mailer, config, background, realtime, notifications, app.log,
+    db, billing, pdfs, mailer, config, background, realtime, notifications, app.log,
   );
   app.decorate('invoices', invoices);
   const matches = new MatchService(db, mailer, config, background, realtime, notifications, chat, payments);
@@ -189,6 +192,12 @@ export async function buildApp({ config, db, redis, mailer, logger = true }: App
   const auth = new AuthService(db, mailer, config);
   await app.register(authRoutes, { prefix: '/api/auth', db, auth, background, realtime });
   await app.register(meRoutes, { prefix: '/api/me', db, images });
+  await app.register(exportRoutes, {
+    prefix: '/api/me/export',
+    redis,
+    config,
+    exports: new DataExport(db, config, images, pdfs, matches, chat, social),
+  });
   await app.register(clubRoutes, { prefix: '/api/club', clubs, images });
   await app.register(publicClubRoutes, { prefix: '/api/clubs', directory: new ClubDirectory(db, payments) });
   await app.register(bookingRoutes, { prefix: '/api/bookings', bookings, matches, payments });

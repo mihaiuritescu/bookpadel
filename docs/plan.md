@@ -21,6 +21,7 @@
 - Friends and people who joined the same match can message freely. A stranger can send one message, which opens the chat when it is answered. The sender is not told about a refusal.
 - Players are found by name, with photo, level and side, never by email. They can hide from search; friends still find them.
 - Blocking works both ways and is silent: to the player who was blocked, the other looks like someone suspended. Two players who blocked each other cannot join the same match or be invited into it, and are not told why. If both are in already, both stay and still share its chat. A report includes the last 20 messages between the two people, and works about a suspended player too. Block and report are offered wherever another player appears (profile, conversation, a match's players), for anyone, also someone suspended, so they give nothing away. Blocking back is possible; whoever blocked first keeps looking suspended to the other until they unblock.
+- Anyone logged in can download their data as a ZIP with JSON, photos and PDFs, after typing the password again. It holds what the screens show that person, without their page limits, and never more about other people: received messages are in it, a block looks like a suspension, and a chat someone left only gives their own messages. Clubs get their club, not their customers. The file says what it leaves out and where to ask for it. Reports about a person are only handed out on request, case by case, without who reported.
 - A match's chat room follows its player list: leaving or being removed closes it at once.
 - Every browser has one live connection that only receives. Everything people do goes through the normal API, with its checks and limits.
 - Clubs always accept at least one of: online, at the club. Clubs without online payment keep working as before.
@@ -78,7 +79,9 @@ Waitlist, match results and statistics, recurring bookings, club reviews, tourna
 - Have an accountant confirm: a private buyer gets an invoice only on request; whether a payment with an invoice needs a receipt too; that county and place are enough for a private buyer; how a returned payment is recorded on the cash register.
 - Have a lawyer check the terms for saved cards and cancellations.
 - Independent security test before real payments.
-- Terms and privacy pages, account deletion and data export (GDPR), a real email provider, production images and hosting.
+- Set `PRIVACY_EMAIL`, which the data download names, and answer requests sent there.
+- Have a lawyer check what the data download leaves out.
+- Terms and privacy pages, account deletion (GDPR), a real email provider, production images and hosting.
 
 ## Loading states
 

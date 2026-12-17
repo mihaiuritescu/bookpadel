@@ -1,9 +1,10 @@
 import type { ChatMessage, ContactResponse, Conversation, MessagesResponse, RoomEvent } from '@bookpadel/shared';
-import { and, count, countDistinct, desc, eq, gt, inArray, isNull, lt, max, ne, or } from 'drizzle-orm';
+import { and, asc, count, countDistinct, desc, eq, gt, inArray, isNull, lt, max, ne, notInArray, or } from 'drizzle-orm';
 import { transactionWithRetry, type Db, type Transaction } from '../../db/client.ts';
 import { bookings, clubs, conversationMembers, conversations, messages, users } from '../../db/schema.ts';
 import { AppError, notFound } from '../../errors.ts';
 import { imageUrl } from '../../lib/images.ts';
+import { groupBy } from '../../lib/group-by.ts';
 import type { Realtime } from '../../lib/realtime.ts';
 import { bookingTime } from '../bookings/time.ts';
 import { areFriends, blockedWith, findPlayers, findPlayersFor, pairKey, sharedMatches } from '../social/players.ts';
@@ -57,6 +58,43 @@ export class ChatService {
       .orderBy(desc(messages.id))
       .limit(PAGE + 1);
     return { messages: rows.slice(0, PAGE).reverse().map(toMessage), hasMore: rows.length > PAGE };
+  }
+
+  /**
+   * Everything this person can read, whole, and what they wrote in matches whose chat they left.
+   * The same rules as the list and the history, without their pages.
+   */
+  async readableBy(userId: string) {
+    const readable = and(eq(conversationMembers.userId, userId), visibleTo(userId));
+    const rows = await this.db
+      .select({ conversation: conversations })
+      .from(conversationMembers)
+      .innerJoin(conversations, eq(conversations.id, conversationMembers.conversationId))
+      .where(readable)
+      .orderBy(asc(conversations.createdAt), asc(conversations.id));
+    const ids = rows.map((row) => row.conversation.id);
+    const written = await this.withSender()
+      .where(inArray(messages.conversationId, [...ids, '']))
+      .orderBy(asc(messages.id));
+    const writtenIn = groupBy(written.map(toMessage), (message) => message.conversationId);
+    const described = await this.describe(userId, rows.map((row) => row.conversation));
+
+    const left = await this.db
+      .select({ message: messages, booking: bookings, club: clubs })
+      .from(messages)
+      .innerJoin(conversations, eq(conversations.id, messages.conversationId))
+      .innerJoin(bookings, eq(bookings.id, conversations.bookingId))
+      .innerJoin(clubs, eq(clubs.id, bookings.clubId))
+      .where(and(eq(messages.senderId, userId), isNull(messages.event), notInArray(messages.conversationId, [...ids, ''])))
+      .orderBy(asc(messages.id));
+
+    return {
+      current: described.map((conversation) => ({ conversation, messages: writtenIn.get(conversation.id) ?? [] })),
+      left: left.map(({ message, booking, club }) => {
+        const { id, date, start } = bookingTime(booking, club.timezone);
+        return { match: { id, date, start, clubName: club.name }, body: message.body, createdAt: message.createdAt };
+      }),
+    };
   }
 
   async contact(userId: string, otherId: string): Promise<ContactResponse> {

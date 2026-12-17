@@ -149,6 +149,14 @@ export const en: MessageSchema = {
     photoSaved: 'Your photo was saved.',
     photoRemoved: 'Your photo was removed.',
   },
+  dataExport: {
+    title: 'Your data',
+    player: 'Download a ZIP file with your account, matches, payments, invoices and the messages you can read. The file also says what is not included.',
+    other: 'Download a ZIP file with the data of your account and, for a club, of the club. The file also says what is not included.',
+    password: 'Account password',
+    button: 'Download my data',
+    started: 'The download has started.',
+  },
   side: {
     label: 'Which side do you play?',
     left: 'Left',

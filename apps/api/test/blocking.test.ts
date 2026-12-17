@@ -4,6 +4,7 @@ import { io, type Socket } from 'socket.io-client';
 import { afterAll, beforeAll, describe, expect, it } from 'vitest';
 import { blocks, bookings, users } from '../src/db/schema.ts';
 import { at, createClub } from './club-helpers.ts';
+import { downloadData, matchesInData } from './export-helpers.ts';
 import { createTestApp, PASSWORD, type TestApp } from './helpers.ts';
 
 let t: TestApp;
@@ -169,6 +170,7 @@ async function livedThrough(history: string, how: 'blocked me' | 'was suspended'
     await attempt('notifications', 'GET', '/api/inbox/notifications');
     for (const scope of ['upcoming', 'pending', 'past']) await attempt(scope, 'GET', `/api/bookings?scope=${scope}`);
     if (world.match) await attempt('match', 'GET', `/api/bookings/${world.match.id}`);
+    answers.push(['download', await downloadData(me)]);
   }
 
   await look();
@@ -196,7 +198,7 @@ async function livedThrough(history: string, how: 'blocked me' | 'was suspended'
   await settle();
 
   const mails = t.mails.slice(mailsBefore).filter((mail) => mail.to === me.email).map((mail) => mail.subject);
-  const names = { [other.firstName]: '<other>', [world.club.name]: '<club>' };
+  const names = { [me.email]: '<me>', [other.firstName]: '<other>', [world.club.name]: '<club>' };
   return [...answers, ['reached me', events], ['emails', mails]].map((answer) => plain(answer, names));
 }
 
@@ -310,9 +312,11 @@ async function afterHiding(asked: 'invited' | 'requested', how: 'block' | 'organ
     }
   }
   await tryAll();
+  answers.push(await matchesInData(me));
   await organiser.send('POST', `/api/matches/${match.id}/guests`, { name: 'Gigi' });
   await ENDINGS[ending]({ organiser, club, match, entryId });
   await tryAll();
+  answers.push(await matchesInData(me));
   await settle();
   const mails = t.mails.slice(mailsBefore).filter((mail) => mail.to === me.email).map((mail) => mail.subject);
   return plain([answers, events, mails], { [club.name]: '<club>' });
