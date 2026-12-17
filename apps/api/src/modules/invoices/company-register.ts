@@ -44,7 +44,7 @@ export class CompanyRegister {
         signal: AbortSignal.timeout(10_000),
       });
       // An unknown number is a 404, with the same kind of answer.
-      if (!response.ok && response.status !== 404) throw new Error(`Status ${response.status}`);
+      if (!response.ok && response.status !== 404) throw Object.assign(new Error('The register refused'), { status: response.status });
       [found] = answerSchema.parse(await response.json()).found;
     } catch (error) {
       this.log.warn({ err: error }, 'The company register did not answer');

@@ -2,6 +2,7 @@ import { Redis } from 'ioredis';
 import { buildApp } from './app.ts';
 import { loadConfig } from './config.ts';
 import { createDb } from './db/client.ts';
+import { logCrashesSafely } from './lib/log-errors.ts';
 import { createSmtpMailer } from './lib/mailer.ts';
 
 const config = loadConfig();
@@ -10,6 +11,7 @@ const redis = new Redis(config.REDIS_URL);
 const mailer = createSmtpMailer(config.SMTP_URL, config.MAIL_FROM);
 
 const app = await buildApp({ config, db, redis, mailer });
+logCrashesSafely();
 redis.on('error', (error) => app.log.error({ err: error }, 'Redis connection problem'));
 
 // Ends holds, collects what is due, sends refunds and reminders, and asks clubs for invoices.
