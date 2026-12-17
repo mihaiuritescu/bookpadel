@@ -30,6 +30,8 @@ const envSchema = z.object({
   PRIVATE_DIR: z.string().default('/data/private'),
   COOKIE_SECURE: flag.default(true),
   SEED_DEMO: flag.default(false),
+  /** Where people write about their personal data. The data download names it. */
+  PRIVACY_EMAIL: optional.pipe(z.email().optional()),
   /** Without it, payments are simulated in development and not offered in production. */
   STRIPE_SECRET_KEY: optional,
   STRIPE_WEBHOOK_SECRET: optional,

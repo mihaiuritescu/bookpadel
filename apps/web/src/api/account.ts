@@ -19,6 +19,9 @@ export const accountApi = {
   forgotPassword: (email: string) => http.post('/auth/forgot-password', { email }),
   resetPassword: (token: string, password: string) => http.post('/auth/reset-password', { token, password }),
   changePassword: (input: ChangePasswordInput) => http.post('/auth/change-password', input),
+  prepareExport: (password: string) => http.post('/me/export', { password }),
+  /** A plain link, once prepared: the browser downloads it with its cookies. */
+  exportUrl: '/api/me/export',
   update: (input: UpdateMeInput) => user(http.patch('/me', input)),
   uploadAvatar: (file: File) => user(http.putForm('/me/avatar', { file })),
   removeAvatar: () => user(http.delete('/me/avatar')),

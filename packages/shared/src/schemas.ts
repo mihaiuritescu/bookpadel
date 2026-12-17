@@ -77,6 +77,10 @@ export const changePasswordSchema = z.object({
 });
 export type ChangePasswordInput = z.infer<typeof changePasswordSchema>;
 
+/** The password once more, before all of an account's data is handed out. */
+export const exportDataSchema = z.object({ password: existingPasswordSchema });
+export type ExportDataInput = z.infer<typeof exportDataSchema>;
+
 export const updateMeSchema = z
   .object({
     firstName: nameSchema,

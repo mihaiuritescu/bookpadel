@@ -7,6 +7,7 @@ import { billingApi } from '@/api/billing.ts';
 import AvatarUpload from '@/components/AvatarUpload.vue';
 import CompanyForm from '@/components/billing/CompanyForm.vue';
 import PersonForm from '@/components/billing/PersonForm.vue';
+import DataExport from '@/components/DataExport.vue';
 import LevelPicker from '@/components/LevelPicker.vue';
 import LoadState from '@/components/LoadState.vue';
 import PasswordField from '@/components/PasswordField.vue';
@@ -172,6 +173,11 @@ const password = useForm(
           </v-btn>
         </div>
       </form>
+    </section>
+
+    <section>
+      <h2>{{ $t('dataExport.title') }}</h2>
+      <DataExport :email="session.user.email" :is-player="session.user.role === 'player'" />
     </section>
   </div>
 </template>

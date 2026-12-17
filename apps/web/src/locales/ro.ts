@@ -147,6 +147,14 @@ export const ro = {
     photoSaved: 'Poza a fost salvată.',
     photoRemoved: 'Poza a fost ștearsă.',
   },
+  dataExport: {
+    title: 'Datele tale',
+    player: 'Descarcă un fișier ZIP cu contul, meciurile, plățile, facturile și mesajele pe care le poți citi. Fișierul spune și ce nu este inclus.',
+    other: 'Descarcă un fișier ZIP cu datele contului și, pentru un club, ale clubului. Fișierul spune și ce nu este inclus.',
+    password: 'Parola contului',
+    button: 'Descarcă datele mele',
+    started: 'Descărcarea a început.',
+  },
   side: {
     label: 'Pe ce parte joci?',
     left: 'Stânga',
