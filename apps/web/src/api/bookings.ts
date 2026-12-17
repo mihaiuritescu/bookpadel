@@ -11,6 +11,8 @@ import type {
   Match,
   PaymentOutcome,
   PublicClub,
+  ReceiptsQuery,
+  ReceiptsResponse,
   SimulatedCard,
   SimulatedCheckout,
 } from '@bookpadel/shared';
@@ -55,6 +57,9 @@ export const clubPaymentApi = {
   setPayAtClub: (payAtClub: boolean) => clubPayments(http.put('/club/payments', { payAtClub })),
   connect: () => http.post<CheckoutResponse>('/club/payments/connect').then(({ data }) => data.url),
   refresh: () => clubPayments(http.post('/club/payments/refresh')),
+  receipts: (params: ReceiptsQuery) => http.get<ReceiptsResponse>('/club/payments/receipts', { params }).then(({ data }) => data),
+  /** A plain link: the browser downloads it with the session cookie. */
+  receiptsFile: ({ from, to }: ReceiptsQuery) => `/api/club/payments/receipts.csv?from=${from}&to=${to}`,
 };
 
 export const simulatedPaymentApi = {

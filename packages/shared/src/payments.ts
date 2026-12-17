@@ -1,5 +1,6 @@
 import { z } from 'zod';
 import { BILL_TO } from './invoices.ts';
+import { daysBetween } from './time.ts';
 
 /** Pay at the club, everything online now, or each player their part. */
 export const PAYMENT_MODES = ['split', 'full', 'club'] as const;
@@ -105,6 +106,47 @@ export interface ClubPaymentsResponse {
   canCharge: boolean;
   payAtClub: boolean;
   payments: ClubPayment[];
+}
+
+/** A quarter: enough for any declaration, small enough to answer quickly. */
+export const RECEIPTS_MAX_DAYS = 92;
+
+export const receiptsQuerySchema = z
+  .object({ from: z.iso.date(), to: z.iso.date() })
+  .refine(({ from, to }) => from <= to && daysBetween(from, to) < RECEIPTS_MAX_DAYS, { message: 'invalid', path: ['to'] });
+export type ReceiptsQuery = z.infer<typeof receiptsQuerySchema>;
+
+/** Money that moved online, for the club's cash register. */
+export interface ReceiptLine {
+  kind: 'payment' | 'refund';
+  /** On the club's clock. */
+  time: string;
+  payerName: string;
+  amount: number;
+  /** The player asked for an invoice for this payment. */
+  hasInvoiceRequest: boolean;
+  booking: { date: string; start: number; courtName: string };
+  /** Stripe's id of the payment, to find it in the club's dashboard. */
+  reference: string | null;
+}
+
+/** Payments with an invoice request are counted apart, until an accountant says how to record them. */
+export interface ReceiptTotals {
+  paid: number;
+  paidWithInvoice: number;
+  refunded: number;
+  refundedWithInvoice: number;
+}
+
+export interface ReceiptDay {
+  date: string;
+  lines: ReceiptLine[];
+  totals: ReceiptTotals;
+}
+
+export interface ReceiptsResponse {
+  days: ReceiptDay[];
+  totals: ReceiptTotals;
 }
 
 /** The pretend payment page, used until there is a Stripe key. */

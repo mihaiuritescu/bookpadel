@@ -1,8 +1,10 @@
 import {
   clubPaymentSettingsSchema,
+  receiptsQuerySchema,
   simulatedPaymentSchema,
   type CheckoutResponse,
   type ClubPaymentsResponse,
+  type ReceiptsResponse,
   type SimulatedCheckout,
 } from '@bookpadel/shared';
 import type { FastifyPluginAsync } from 'fastify';
@@ -11,6 +13,7 @@ import { z } from 'zod';
 import { AppError, notFound } from '../../errors.ts';
 import { createLimiter } from '../../lib/rate-limit.ts';
 import { currentUser, requireRole } from '../../plugins/session.ts';
+import { receiptsCsv } from './receipts.ts';
 import type { PaymentService } from './service.ts';
 import type { SimulatedProvider } from './simulated.ts';
 import type { StripeProvider } from './stripe.ts';
@@ -32,6 +35,21 @@ export const clubPaymentRoutes: FastifyPluginAsyncZod<{ payments: PaymentService
     { preHandler: createLimiter(app, 'connect-account', 20, '1 hour', (request) => currentUser(request).id) },
     async (request): Promise<CheckoutResponse> => ({ url: await payments.connect(currentUser(request)) }),
   );
+
+  /** Online payments and refunds by day, for the club's cash register. */
+  app.get('/receipts', { schema: { querystring: receiptsQuerySchema } }, (request): Promise<ReceiptsResponse> =>
+    payments.receipts(currentUser(request).id, request.query),
+  );
+
+  app.get('/receipts.csv', { schema: { querystring: receiptsQuerySchema } }, async (request, reply) => {
+    const user = currentUser(request);
+    const { from, to } = request.query;
+    const receipts = await payments.receipts(user.id, request.query);
+    return reply
+      .header('content-type', 'text/csv; charset=utf-8')
+      .header('content-disposition', `attachment; filename="incasari-${from}-${to}.csv"`)
+      .send(receiptsCsv(receipts, user.locale));
+  });
 
   /** After coming back from the provider. */
   app.post('/refresh', async (request): Promise<ClubPaymentsResponse> => {

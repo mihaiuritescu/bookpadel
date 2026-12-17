@@ -1,4 +1,4 @@
-import type { Match, SimulatedCard } from '@bookpadel/shared';
+import { addDays, todayIn, toMoment, type Match, type SimulatedCard } from '@bookpadel/shared';
 import { and, eq } from 'drizzle-orm';
 import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest';
 import { bookings, bookingSlots, payments, refunds, users } from '../src/db/schema.ts';
@@ -926,6 +926,71 @@ describe('a refund the club makes in its own Stripe dashboard', () => {
     await idle();
     expect((await money(booking.id)).refunds).toEqual([[24_000, 'failed']]);
     expect(t.mails.slice(before).filter((mail) => mail.to === club.email).map((mail) => mail.subject)).toEqual(['De returnat: 240 lei pentru Ana Test']);
+  });
+});
+
+describe('receipts for the cash register', () => {
+  const tz = 'Europe/Bucharest';
+  const receipts = (club: Club, from: string, to = from) => club.send('GET', `/api/club/payments/receipts?from=${from}&to=${to}`);
+
+  it('list online payments and refunds by day on the club’s clock, with invoice requests apart', async () => {
+    const club = await onlineClub();
+    const [ana, vlad] = [await newPlayer('Ana'), await newPlayer('Vlad')];
+    const today = todayIn(tz);
+    const yesterday = addDays(today, -1);
+    const first = await book(ana, club, 'full');
+    const second = await book(vlad, club, 'full', 'works', { courtId: club.smallCourtId });
+    // Paid at 00:30 on the club's clock, which is still the day before in UTC.
+    await t.db.update(payments).set({ paidAt: toMoment(today, 30, tz)! }).where(eq(payments.bookingId, first.id));
+    await t.db.update(payments).set({ paidAt: toMoment(yesterday, 23 * 60, tz)!, buyer: { type: 'person', name: 'Vlad Test', county: 'B', city: 'București', street: null } as never }).where(eq(payments.bookingId, second.id));
+    await ana.send('POST', `/api/bookings/${first.id}/cancel`);
+    await idle();
+    // A refund that did not reach the card is not money that left.
+    const [vladPayment] = await t.db.select().from(payments).where(eq(payments.bookingId, second.id));
+    await t.db.insert(refunds).values({ paymentId: vladPayment!.id, amount: 1_000, status: 'failed' });
+
+    const answer = (await receipts(club, yesterday, today)).json();
+    expect(answer.days.map((day: { date: string }) => day.date)).toEqual([yesterday, today]);
+    expect(answer.days[0].lines).toMatchObject([{ kind: 'payment', time: '23:00', payerName: 'Vlad Test', amount: 24_000, hasInvoiceRequest: true }]);
+    expect(answer.days[1].lines).toMatchObject([
+      { kind: 'payment', time: '00:30', payerName: 'Ana Test', amount: 24_000, hasInvoiceRequest: false, booking: { courtName: expect.any(String) } },
+      { kind: 'refund', payerName: 'Ana Test', amount: 24_000, hasInvoiceRequest: false },
+    ]);
+    expect(answer.days[1].totals).toEqual({ paid: 24_000, paidWithInvoice: 0, refunded: 24_000, refundedWithInvoice: 0 });
+    expect(answer.totals).toEqual({ paid: 24_000, paidWithInvoice: 24_000, refunded: 24_000, refundedWithInvoice: 0 });
+    expect((await receipts(club, today)).json().totals.paidWithInvoice).toBe(0);
+  });
+
+  it('are only for the club itself, for at most a quarter', async () => {
+    const club = await onlineClub();
+    const other = await onlineClub();
+    const ana = await newPlayer('Ana');
+    await book(ana, club, 'full');
+    const today = todayIn(tz);
+    expect((await receipts(other, today)).json()).toEqual({ days: [], totals: { paid: 0, paidWithInvoice: 0, refunded: 0, refundedWithInvoice: 0 } });
+    expect((await ana.send('GET', `/api/club/payments/receipts?from=${today}&to=${today}`)).statusCode).toBe(403);
+    expect((await receipts(club, today, addDays(today, -1))).statusCode).toBe(400);
+    expect((await receipts(club, addDays(today, -91), today)).statusCode).toBe(200);
+    expect((await receipts(club, addDays(today, -92), today)).statusCode).toBe(400);
+    expect((await club.send('GET', '/api/club/payments/receipts?from=ieri&to=azi')).statusCode).toBe(400);
+  });
+
+  it('download as a file Excel reads, where nothing a player typed runs as a formula', async () => {
+    const club = await onlineClub();
+    const ana = await newPlayer('Ana');
+    await t.db.update(users).set({ firstName: '=HYPERLINK("http://rau.example")' }).where(eq(users.id, ana.id));
+    const booking = await book(ana, club, 'full');
+    await ana.send('POST', `/api/bookings/${booking.id}/cancel`);
+    await idle();
+    const today = todayIn(tz);
+    const response = await club.send('GET', `/api/club/payments/receipts.csv?from=${today}&to=${today}`);
+    expect(response.headers['content-type']).toBe('text/csv; charset=utf-8');
+    expect(response.headers['content-disposition']).toBe(`attachment; filename="incasari-${today}-${today}.csv"`);
+    const [header, payment, refund, end] = response.body.split('\r\n');
+    expect(header).toBe('\uFEFF"Data";"Ora";"Tip";"Jucător";"Suma (lei)";"Factură cerută";"Meciul";"Terenul";"Referință Stripe"');
+    expect(payment!.split(';').slice(2, 6)).toEqual(['"Plată"', '"\'=HYPERLINK(""http://rau.example"") Test"', '240,00', '"nu"']);
+    expect(refund!.split(';').slice(2, 5)).toEqual(['"Returnare"', expect.any(String), '-240,00']);
+    expect(end).toBe('');
   });
 });
 

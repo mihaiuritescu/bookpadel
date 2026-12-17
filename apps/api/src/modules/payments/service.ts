@@ -15,6 +15,8 @@ import {
   type NotificationType,
   type PaymentKind,
   type PaymentOutcome,
+  type ReceiptsQuery,
+  type ReceiptsResponse,
 } from '@bookpadel/shared';
 import { and, asc, desc, eq, gt, inArray, isNotNull, isNull, lt, lte, ne, notExists, or } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
@@ -40,6 +42,7 @@ import type { BillingService } from '../invoices/billing.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import { fullName } from '../social/players.ts';
 import { loadLedger, loadLedgers, outstanding, type Ledger } from './ledger.ts';
+import { loadReceipts } from './receipts.ts';
 import type { ChargeAnswer, ChargeState, CheckoutState, PaymentProvider, ProviderRefund } from './provider.ts';
 
 type PaymentRow = typeof payments.$inferSelect;
@@ -406,6 +409,11 @@ export class PaymentService {
   }
 
   // ---- For clubs
+
+  /** For the club's cash register. */
+  async receipts(ownerId: string, query: ReceiptsQuery): Promise<ReceiptsResponse> {
+    return loadReceipts(this.db, await this.ownedClub(ownerId), query);
+  }
 
   async forClub(ownerId: string): Promise<ClubPaymentsResponse> {
     const club = await this.ownedClub(ownerId);
