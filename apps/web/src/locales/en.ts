@@ -155,6 +155,7 @@ export const en: MessageSchema = {
     other: 'Download a ZIP file with the data of your account and, for a club, of the club. The file also says what is not included.',
     password: 'Account password',
     button: 'Download my data',
+    confirm: 'Download',
     started: 'The download has started.',
   },
   side: {

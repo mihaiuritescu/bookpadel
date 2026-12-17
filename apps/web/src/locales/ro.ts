@@ -153,6 +153,7 @@ export const ro = {
     other: 'Descarcă un fișier ZIP cu datele contului și, pentru un club, ale clubului. Fișierul spune și ce nu este inclus.',
     password: 'Parola contului',
     button: 'Descarcă datele mele',
+    confirm: 'Descarcă',
     started: 'Descărcarea a început.',
   },
   side: {
