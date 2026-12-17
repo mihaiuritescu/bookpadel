@@ -216,7 +216,7 @@ describe('logged errors', () => {
     expect(lines[0].err).toMatchObject({ code: 'ER_DUP_ENTRY', query: expect.stringMatching(/^insert into/) });
     expect(lines[0].err.stack).toMatch(/\n\s+at /);
     expect(lines[1].err).toMatchObject({ code: 'ER_DUP_ENTRY' });
-    expect(lines[2].err.message).toMatch(/WRONGTYPE|not an integer/);
+    expect(lines[2].err).toMatchObject({ code: 'ERR', command: 'incrby' });
     expect(lines[3]).toMatchObject({ task: 'failing in the background', err: { code: 'ER_DATA_TOO_LONG' } });
   });
 });

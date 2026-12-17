@@ -1,5 +1,6 @@
 import { fileURLToPath } from 'node:url';
 import { migrate } from 'drizzle-orm/mysql2/migrator';
+import { logCrashesSafely } from '../lib/log-errors.ts';
 import { createDb } from './client.ts';
 
 export async function runMigrations(databaseUrl: string): Promise<void> {
@@ -13,6 +14,8 @@ export async function runMigrations(databaseUrl: string): Promise<void> {
 
 if (process.argv[1] === fileURLToPath(import.meta.url)) {
   const { loadConfig } = await import('../config.ts');
-  await runMigrations(loadConfig().DATABASE_URL);
+  const { DATABASE_URL } = loadConfig();
+  logCrashesSafely();
+  await runMigrations(DATABASE_URL);
   console.log('Database is up to date.');
 }
