@@ -35,7 +35,7 @@ const BATCH = 50;
 /**
  * Results of matches. One player enters it; it counts when one of the other team says it is true,
  * or when nobody says it is not within 24 hours. A result that is turned down can be entered
- * again for a week after the match. One that counts can be corrected for 30 days: the correction
+ * again for a week after the match. One that counts can be corrected for a week: the correction
  * is a proposal, the result stays as it is until one of the other team says yes, and silence
  * never accepts it.
  */

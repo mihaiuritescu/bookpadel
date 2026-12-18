@@ -106,7 +106,7 @@ function toChange(change: ResultChangeRecord, viewerId: string, places: (ids: st
   };
 }
 
-/** A result that counts can be corrected for a month after the match. */
+/** A result that counts can be corrected for a week after the match, as long as it can be entered. */
 export function isChangeWindowOpen(endsAt: Date, now: Date): boolean {
   return endsAt <= now && now.getTime() <= endsAt.getTime() + RESULT_CHANGE_DAYS * 24 * 60 * 60 * 1000;
 }
