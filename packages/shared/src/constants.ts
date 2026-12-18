@@ -62,6 +62,9 @@ export const CANCELLATION_HOURS = [0, 2, 4, 6, 12, 24, 48, 72] as const;
 export const BOOKING_WINDOW_DAYS = [7, 14, 21, 30, 60, 90] as const;
 /** Keeps one account from filling a club's calendar. */
 export const MAX_UPCOMING_BOOKINGS = 10;
+/** Keeps one account from asking about every time of the club, and a list from becoming a stampede. */
+export const WAITLIST_MAX_PER_PLAYER = 10;
+export const WAITLIST_MAX_PER_LIST = 25;
 
 export const DEFAULT_TIMEZONE = 'Europe/Bucharest';
 

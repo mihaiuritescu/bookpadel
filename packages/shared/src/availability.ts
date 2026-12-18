@@ -91,3 +91,45 @@ export function freeStarts(input: {
   }
   return found;
 }
+
+/** A time and length that someone can ask for. */
+export interface WaitableTime {
+  /** Minutes after midnight. */
+  start: number;
+  duration: number;
+}
+
+/**
+ * Times a player can wait for: the club prices them, the clocks do not change inside them, they
+ * have not started, and no court is free for them. Where a court is free, the player books it.
+ * `free` holds the free times of every court that takes bookings.
+ */
+export function waitableTimes(input: {
+  schedule: BookableSchedule;
+  durations: readonly number[];
+  courtIds: readonly string[];
+  date: string;
+  timezone: string;
+  now: Date;
+  free: readonly (readonly FreeStart[])[];
+}): WaitableTime[] {
+  const { schedule, durations, courtIds, date, timezone, now, free } = input;
+  const found: WaitableTime[] = [];
+  for (let start = 0; start < DAY_MINUTES; start += SLOT_MINUTES) {
+    for (const duration of durations) {
+      const slots = slotMoments(date, start, duration, timezone);
+      if (!slots || slots[0]! <= now) continue;
+      if (!courtIds.some((courtId) => quoteBooking(schedule, courtId, date, start, duration) !== null)) continue;
+      if (isFreeAt(free, { start, duration })) continue;
+      found.push({ start, duration });
+    }
+  }
+  return found;
+}
+
+/** Whether any of these courts has the time free. */
+export function isFreeAt(free: readonly (readonly FreeStart[])[], time: WaitableTime): boolean {
+  return free.some((starts) =>
+    starts.some((entry) => entry.start === time.start && entry.options.some((option) => option.duration === time.duration)),
+  );
+}

@@ -47,6 +47,8 @@ import { inviteLinkRoutes, matchRoutes } from './modules/matches/routes.ts';
 import { resultRoutes } from './modules/results/routes.ts';
 import { Ratings } from './modules/results/ratings.ts';
 import { ResultService } from './modules/results/service.ts';
+import { waitlistRoutes } from './modules/waitlist/routes.ts';
+import { WaitlistService } from './modules/waitlist/service.ts';
 import { MatchService } from './modules/matches/service.ts';
 import { meRoutes } from './modules/me/routes.ts';
 import { NotificationService } from './modules/notifications/service.ts';
@@ -79,6 +81,7 @@ declare module 'fastify' {
     retention: Retention;
     unusedAccounts: UnusedAccounts;
     results: ResultService;
+    waitlist: WaitlistService;
     /** Lets tests break a payment on purpose. */
     simulatedPayments: SimulatedProvider;
   }
@@ -235,6 +238,9 @@ export async function buildApp({ config, db, redis, mailer: anyMailer, logger = 
   await app.register(matchRoutes, { prefix: '/api/matches', matches });
   const results = new ResultService(db, notifications, background, realtime, new Ratings(db, app.log), app.log);
   app.decorate('results', results);
+  const waitlist = new WaitlistService(db, mailer, config, notifications, app.log);
+  app.decorate('waitlist', waitlist);
+  await app.register(waitlistRoutes, { prefix: '/api/waitlist', waitlist });
   await app.register(resultRoutes, { prefix: '/api', results, matches, db });
   await app.register(inviteLinkRoutes, { prefix: '/api/invite-links', matches });
   await app.register(socialRoutes, { prefix: '/api/players', social });

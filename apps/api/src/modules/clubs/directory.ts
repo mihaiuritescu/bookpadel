@@ -1,33 +1,27 @@
 import {
   CLUBS_PER_PAGE,
-  daysBetween,
   DEFAULT_TIMEZONE,
-  freeStarts,
   priceBlocks,
   todayIn,
   type AvailabilityResponse,
   type ClubCard,
   type ClubSearchResponse,
   type clubSearchSchema,
-  type FreeStart,
   type PublicClub,
 } from '@bookpadel/shared';
-import { and, asc, eq, exists, gte, inArray, like, lt, or } from 'drizzle-orm';
+import { and, asc, eq, exists, inArray, like, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { bookingSlots, clubPhotos, clubs, courts, favouriteClubs } from '../../db/schema.ts';
+import { clubPhotos, clubs, courts, favouriteClubs } from '../../db/schema.ts';
 import { notFound } from '../../errors.ts';
 import { imageUrl } from '../../lib/images.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import type { PaymentService } from '../payments/service.ts';
 import { loadClubDetails } from './details.ts';
+import { freeStartsByCourt, waitableAt } from './free-times.ts';
 import { loadSchedules } from './schedules.ts';
 
 type ClubRow = typeof clubs.$inferSelect;
-type CourtRow = typeof courts.$inferSelect;
-type Schedules = Awaited<ReturnType<typeof loadSchedules>>;
-
-const DAY_MS = 24 * 60 * 60 * 1000;
 
 const contains = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -79,7 +73,7 @@ export class ClubDirectory {
       .where(inArray(clubPhotos.clubId, ids))
       .orderBy(asc(clubPhotos.position), asc(clubPhotos.id));
     const wanted = courtRows.filter((court) => !input.type || court.type === input.type);
-    const free = await this.freeStarts(found, wanted, schedules, date);
+    const free = await freeStartsByCourt(this.db, found, wanted, schedules, date);
     const favourites = await this.favouritesAmong(playerId, ids);
 
     const cards = found.map((club): ClubCard => {
@@ -150,59 +144,13 @@ export class ClubDirectory {
       .from(courts)
       .where(and(eq(courts.clubId, club.id), eq(courts.isActive, true)))
       .orderBy(asc(courts.createdAt), asc(courts.id));
-    const free = await this.freeStarts([club], courtRows, await loadSchedules(this.db, [club.id]), date);
-    return { date, courts: courtRows.map((court) => ({ courtId: court.id, starts: free.get(court.id) ?? [] })) };
-  }
-
-  /** Free times by court. Courts of clubs that do not take bookings for that date yet are left out. */
-  private async freeStarts(
-    clubRows: ClubRow[],
-    courtRows: CourtRow[],
-    schedules: Schedules,
-    date: string,
-  ): Promise<Map<string, FreeStart[]>> {
-    const now = new Date();
-    const open = new Map(
-      clubRows
-        .filter((club) => {
-          const daysAhead = daysBetween(todayIn(club.timezone, now), date);
-          return daysAhead >= 0 && daysAhead <= club.bookingWindowDays;
-        })
-        .map((club) => [club.id, club]),
-    );
-    const bookable = courtRows.filter((court) => open.has(court.clubId));
-    if (bookable.length === 0) return new Map();
-
-    // A day either side covers every time zone and bookings past midnight.
-    const day = Date.parse(`${date}T00:00:00Z`);
-    const slotRows = await this.db
-      .select({ courtId: bookingSlots.courtId, startsAt: bookingSlots.startsAt })
-      .from(bookingSlots)
-      .where(
-        and(
-          inArray(bookingSlots.courtId, bookable.map((court) => court.id)),
-          gte(bookingSlots.startsAt, new Date(day - DAY_MS)),
-          lt(bookingSlots.startsAt, new Date(day + 2 * DAY_MS)),
-        ),
-      );
-    const taken = new Map(bookable.map((court) => [court.id, new Set<number>()]));
-    for (const slot of slotRows) taken.get(slot.courtId)!.add(slot.startsAt.getTime());
-
-    return new Map(
-      bookable.map((court) => {
-        const club = open.get(court.clubId)!;
-        const starts = freeStarts({
-          schedule: schedules.get(club.id)!,
-          durations: club.durations,
-          courtId: court.id,
-          date,
-          timezone: club.timezone,
-          now,
-          taken: taken.get(court.id)!,
-        });
-        return [court.id, starts];
-      }),
-    );
+    const free = await freeStartsByCourt(this.db, [club], courtRows, await loadSchedules(this.db, [club.id]), date);
+    const schedule = (await loadSchedules(this.db, [club.id])).get(club.id)!;
+    return {
+      date,
+      courts: courtRows.map((court) => ({ courtId: court.id, starts: free.get(court.id) ?? [] })),
+      full: waitableAt(club, courtRows, schedule, free, date),
+    };
   }
 
   private async approvedClub(clubId: string): Promise<ClubRow> {

@@ -34,11 +34,16 @@ watch(notifications, async (list) => {
 const text = (item: AppNotification) =>
   t(`notifications.types.${item.type}`, {
     amount: price(item.amount ?? 0),
+    club: item.waitlist?.clubName ?? '',
     name: item.actor ? nameOr(item.actor.name) : t(item.type === 'match_cancelled' ? 'notifications.club' : 'notifications.someone'),
   });
 function target(item: AppNotification) {
   // After these the match can no longer be opened.
   if (item.type === 'match_removed' || item.type === 'match_rejected') return { name: 'matches' };
+  if (item.waitlist) {
+    const { clubId, date, start, duration } = item.waitlist;
+    return { name: 'club-page', params: { id: clubId }, query: { date, start: String(start), duration: String(duration) } };
+  }
   if (item.match) return { name: 'booking', params: { id: item.match.id } };
   // A deleted player has no page.
   return item.actor?.name ? { name: 'player', params: { id: item.actor.id } } : { name: 'friends' };
@@ -53,7 +58,8 @@ function target(item: AppNotification) {
       <RouterLink :to="target(item)" class="item" :class="{ fresh: fresh.has(item.id) }" @click="$emit('navigate')">
         <strong class="block">{{ text(item) }}</strong>
         <span class="block text-sm text-muted">
-          <template v-if="item.match">{{ item.match.clubName }}, {{ day(item.match.date) }}, {{ formatTime(item.match.start) }} · </template>{{ ago(item.createdAt) }}
+          <template v-if="item.match">{{ item.match.clubName }}, {{ day(item.match.date) }}, {{ formatTime(item.match.start) }} · </template>
+          <template v-else-if="item.waitlist">{{ day(item.waitlist.date) }}, {{ formatTime(item.waitlist.start) }} · </template>{{ ago(item.createdAt) }}
         </span>
       </RouterLink>
     </li>

@@ -19,7 +19,7 @@ export function notice(locale: Locale, role: UserRole, contact: string | undefin
           say('- matches.json: meciurile tale, invitațiile și cererile încă deschise.', '- matches.json: your matches, and invitations and requests that are still open.'),
           say('- payments.json: plățile tale, sumele returnate, cererile de factură și documentele.', '- payments.json: your payments, refunds, invoice requests and documents.'),
           say('- messages.json: conversațiile pe care le poți citi și mesajele tale din cele pe care le-ai părăsit.', '- messages.json: the conversations you can read, and your own messages from those you left.'),
-          say('- social.json: prieteni, cereri, cluburi favorite, jucători blocați de tine și sesizările tale.', '- social.json: friends, requests, favourite clubs, players you blocked and reports you made.'),
+          say('- social.json: prieteni, cereri, cluburi favorite, orele pe care le aștepți, jucători blocați de tine și sesizările tale.', '- social.json: friends, requests, favourite clubs, times you are waiting for, players you blocked and reports you made.'),
           say('- notifications.json: notificările tale.', '- notifications.json: your notifications.'),
           say('- photo.webp și invoices/: poza ta și facturile în PDF, dacă există.', '- photo.webp and invoices/: your photo and your invoices as PDF, if there are any.'),
         ]

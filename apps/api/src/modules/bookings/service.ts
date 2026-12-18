@@ -36,6 +36,7 @@ import type { UserRow } from '../../plugins/session.ts';
 import { loadSchedules } from '../clubs/schedules.ts';
 import type { BillingService } from '../invoices/billing.ts';
 import { openRoom, type MatchService } from '../matches/service.ts';
+import { waitingCounts } from '../waitlist/counts.ts';
 import { loadLedgers, outstanding } from '../payments/ledger.ts';
 import { holdUntil, type PaymentService } from '../payments/service.ts';
 import { fullName } from '../social/players.ts';
@@ -222,7 +223,7 @@ export class BookingService {
       players: playersOf(booking),
       payment: paymentOf(booking),
     }));
-    return { date, entries };
+    return { date, entries, waiting: await waitingCounts(this.db, club, dayStart, dayEnd) };
   }
 
   /** The club may write outside opening hours and on closed days, but never over another booking. */

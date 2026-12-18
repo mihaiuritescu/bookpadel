@@ -14,7 +14,7 @@ const app = await buildApp({ config, db, redis, mailer });
 logCrashesSafely();
 redis.on('error', (error) => app.log.error({ err: error }, 'Redis connection problem'));
 
-// Ends holds, collects what is due, sends refunds and reminders, asks clubs for invoices and finishes deleting accounts.
+// Ends holds, collects what is due, sends refunds and reminders, asks clubs for invoices, finishes deleting accounts and tells players that a court is free.
 const PAYMENT_CHECK_MS = 15_000;
 const paymentTimer = setInterval(() => {
   app.background.run('payment check', () => app.payments.tick());
@@ -23,6 +23,7 @@ const paymentTimer = setInterval(() => {
   app.background.run('retention check', () => app.retention.tick());
   app.background.run('unused accounts check', () => app.unusedAccounts.tick());
   app.background.run('result check', () => app.results.tick());
+  app.background.run('waiting list check', () => app.waitlist.tick());
 }, PAYMENT_CHECK_MS);
 
 async function shutdown() {
