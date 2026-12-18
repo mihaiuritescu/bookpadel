@@ -33,6 +33,7 @@ import {
   type Duration,
   type InvoiceBuyer,
   type NotificationData,
+  type ResultChangeRecord,
   type SetScore,
 } from '@bookpadel/shared';
 import {
@@ -390,6 +391,9 @@ export const matchResults = mysqlTable(
     decidedAt: date('decided_at'),
     /** Until it counts without an answer. */
     confirmsAt: date('confirms_at').notNull(),
+    /** A correction that waits for the other team. The result above counts until it is accepted. */
+    change: json('change').$type<ResultChangeRecord>(),
+    changedAt: date('changed_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },

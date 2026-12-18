@@ -268,6 +268,151 @@ describe('answering a result', () => {
   });
 });
 
+const change = (player: Player, id: string, body: object) => player.send('POST', `/api/matches/${id}/result/change`, body);
+const answerChange = (player: Player, id: string, accept: boolean) =>
+  player.send('POST', `/api/matches/${id}/result/change/answer`, { accept });
+const swapped = [{ a: 3, b: 6 }, { a: 4, b: 6 }];
+
+describe('correcting a result that counts', () => {
+  it('is not for a result that is waiting or was turned down', async () => {
+    const match = await played();
+    const [first, , third] = match.players as [Player, Player, Player];
+    expect(code(await change(first, match.id, input(match.teams)))).toBe('not_found');
+    await enter(first, match.id, input(match.teams));
+    expect(code(await change(third, match.id, input(match.teams, { sets: swapped })))).toBe('result_not_allowed');
+    await answer(third, match.id, false);
+    expect(code(await change(third, match.id, input(match.teams, { sets: swapped })))).toBe('result_not_allowed');
+    expect((await view(first, match.id)).canChangeResult).toBe(false);
+  });
+
+  it('is a proposal: the result stays until one of the other team agrees', async () => {
+    const match = await confirmedMatch();
+    const [first, second, third, fourth] = match.players as [Player, Player, Player, Player];
+    expect((await view(fourth, match.id)).canChangeResult).toBe(true);
+    // The one who said it was true by mistake proposes the right score.
+    const proposed = (await change(third, match.id, input(match.teams, { sets: swapped }))).json().booking as Match;
+    expect(proposed.canChangeResult).toBe(false);
+    expect(proposed.result).toMatchObject({ status: 'confirmed', winner: 'a', setsA: 2, changedAt: null });
+    expect(proposed.result?.change).toMatchObject({ winner: 'b', setsA: 0, setsB: 2, canAnswer: false, canWithdraw: true });
+    expect(proposed.result?.change?.submittedBy).toBe(third.id);
+
+    // Until then everything counts the old result.
+    const before = (await first.send('GET', '/api/me/stats')).json() as PlayerStats;
+    expect(before).toMatchObject({ played: 1, won: 1 });
+    const board = (await first.send('GET', `/api/clubs/${match.club.clubId}/ranking`)).json() as ClubRanking;
+    expect(board.entries.find((entry) => entry.player.id === first.id)?.points).toBe(150);
+
+    // Asked: the other team than who proposed. Not the proposer's partner, nor the proposer.
+    expect((await view(first, match.id)).result?.change?.canAnswer).toBe(true);
+    expect((await view(second, match.id)).result?.change?.canAnswer).toBe(true);
+    expect((await view(fourth, match.id)).result?.change?.canAnswer).toBe(false);
+    expect(code(await answerChange(third, match.id, true))).toBe('result_not_allowed');
+    expect(code(await answerChange(fourth, match.id, true))).toBe('result_not_allowed');
+    expect(code(await change(first, match.id, input(match.teams, { sets: [{ a: 7, b: 5 }, { a: 7, b: 6 }] })))).toBe('result_change_pending');
+    expect(await notes(first)).toContain('result_change_submitted');
+    expect(await notes(second)).toContain('result_change_submitted');
+    expect(await notes(fourth)).not.toContain('result_change_submitted');
+
+    const done = (await answerChange(second, match.id, true)).json().booking as Match;
+    expect(done.result).toMatchObject({ status: 'confirmed', winner: 'b', setsA: 0, setsB: 2, change: null });
+    expect(done.result?.changedAt).not.toBeNull();
+    expect(done.canChangeResult).toBe(true);
+    expect(await notes(third)).toContain('result_change_confirmed');
+    expect(await notes(fourth)).toContain('result_change_confirmed');
+    expect(await notes(second)).not.toContain('result_change_confirmed');
+
+    expect(((await first.send('GET', '/api/me/stats')).json() as PlayerStats)).toMatchObject({ played: 1, won: 0, lost: 1, setsWon: 0, setsLost: 2 });
+    const after = (await first.send('GET', `/api/clubs/${match.club.clubId}/ranking`)).json() as ClubRanking;
+    const points = new Map(after.entries.map((entry) => [entry.player.id, entry.points]));
+    expect(points.get(first.id)).toBe(0);
+    expect(points.get(third.id)).toBe(150);
+    // It can be corrected again, if that was wrong too.
+    expect((await change(first, match.id, input(match.teams))).statusCode).toBe(200);
+  });
+
+  it('can be turned down or taken back, and then the result is as it was', async () => {
+    const match = await confirmedMatch();
+    const [first, , third] = match.players as [Player, Player, Player];
+    await change(third, match.id, input(match.teams, { sets: swapped }));
+    const turned = (await answerChange(first, match.id, false)).json().booking as Match;
+    expect(turned.result).toMatchObject({ winner: 'a', change: null, changedAt: null });
+    expect(turned.canChangeResult).toBe(true);
+    expect(await notes(third)).toContain('result_change_rejected');
+
+    await change(third, match.id, input(match.teams, { sets: swapped }));
+    expect((await first.send('DELETE', `/api/matches/${match.id}/result/change`)).statusCode).toBe(404);
+    const withdrawn = (await third.send('DELETE', `/api/matches/${match.id}/result/change`)).json().booking as Match;
+    expect(withdrawn.result?.change).toBeNull();
+    expect(withdrawn.result?.winner).toBe('a');
+    expect(code(await answerChange(first, match.id, true))).toBe('not_found');
+  });
+
+  it('is never accepted by silence, and is dropped after a week', async () => {
+    const match = await confirmedMatch();
+    const [first, , third] = match.players as [Player, Player, Player];
+    await change(third, match.id, input(match.teams, { sets: swapped }));
+    await t.app.results.tick();
+    expect((await view(first, match.id)).result).toMatchObject({ winner: 'a', change: expect.anything() });
+
+    const [row] = await t.db.select().from(matchResults).where(eq(matchResults.bookingId, match.id));
+    await t.db
+      .update(matchResults)
+      .set({ change: { ...row!.change!, expiresAt: ago(1).toISOString() } })
+      .where(eq(matchResults.bookingId, match.id));
+    const later = await view(first, match.id);
+    expect(later.result).toMatchObject({ winner: 'a', change: null });
+    expect(later.canChangeResult).toBe(true);
+    expect(code(await answerChange(first, match.id, true))).toBe('not_found');
+    expect((await change(third, match.id, input(match.teams, { sets: swapped }))).statusCode).toBe(200);
+  });
+
+  it('can be made for a month after the match, and not for longer', async () => {
+    const recent = await confirmedMatch({ ageDays: 29 });
+    expect((await view(recent.players[0]!, recent.id)).canChangeResult).toBe(true);
+    expect((await change(recent.players[2]!, recent.id, input(recent.teams, { sets: swapped }))).statusCode).toBe(200);
+    const old = await confirmedMatch({ ageDays: 31 });
+    expect((await view(old.players[0]!, old.id)).canChangeResult).toBe(false);
+    expect(code(await change(old.players[2]!, old.id, input(old.teams, { sets: swapped })))).toBe('result_too_late');
+  });
+
+  it('is checked like a new result, and must be a change', async () => {
+    const match = await confirmedMatch();
+    const [first, , third] = match.players as [Player, Player, Player];
+    expect(code(await change(first, match.id, input(match.teams)))).toBe('result_exists');
+    expect(code(await change(first, match.id, input(match.teams, { sets: [{ a: 6, b: 5 }, { a: 6, b: 4 }] })))).toBe('result_score_invalid');
+    const [a, b, c, d] = match.places as [string, string, string, string];
+    expect(code(await change(first, match.id, input({ teamA: [a, b], teamB: [c, c] })))).toBe('result_teams_invalid');
+    expect(code(await change(await newPlayer(), match.id, input(match.teams, { sets: swapped })))).toBe('not_found');
+    expect(third).toBeDefined();
+    expect(d).toBeDefined();
+  });
+
+  it('can change who played with whom', async () => {
+    const match = await confirmedMatch();
+    const [first, second, third] = match.players as [Player, Player, Player];
+    const [a, b, c, d] = match.places as [string, string, string, string];
+    expect((await first.send('GET', '/api/me/stats')).json().partners[0].player.id).toBe(second.id);
+    // The first one played with the third, not the second.
+    expect((await change(first, match.id, input({ teamA: [a, c], teamB: [b, d] }))).statusCode).toBe(200);
+    // Asked: the team that the proposal puts against the first one.
+    expect((await view(second, match.id)).result?.change?.canAnswer).toBe(true);
+    expect((await view(third, match.id)).result?.change?.canAnswer).toBe(false);
+    expect(code(await answerChange(third, match.id, true))).toBe('result_not_allowed');
+    await answerChange(second, match.id, true);
+    expect(((await first.send('GET', '/api/me/stats')).json() as PlayerStats).partners[0]?.player.id).toBe(third.id);
+  });
+
+  it('counts at once when the other team is only guests', async () => {
+    const match = await played({ guests: 2 });
+    const [one] = match.players as [Player, Player];
+    const [p0, p1, g0, g1] = match.places as [string, string, string, string];
+    await enter(one, match.id, input({ teamA: [p0, p1], teamB: [g0, g1] }, { isCompetitive: false }));
+    const changed = (await change(one, match.id, input({ teamA: [p0, p1], teamB: [g0, g1] }, { isCompetitive: false, sets: swapped }))).json().booking as Match;
+    expect(changed.result).toMatchObject({ winner: 'b', change: null });
+    expect(changed.result?.changedAt).not.toBeNull();
+  });
+});
+
 describe('statistics', () => {
   const stats = async (player: Player) => (await player.send('GET', '/api/me/stats')).json() as PlayerStats;
 

@@ -1,0 +1,3 @@
+ALTER TABLE `notifications` MODIFY COLUMN `type` enum('match_invite','match_joined','match_left','match_declined','match_request','match_accepted','match_rejected','match_removed','match_cancelled','friend_request','friend_accepted','payment_reminder','payment_charged','payment_failed','payment_refunded','payment_refund_failed','invoice_issued','payment_late','result_submitted','result_confirmed','result_rejected','result_change_submitted','result_change_confirmed','result_change_rejected') NOT NULL;--> statement-breakpoint
+ALTER TABLE `match_results` ADD `change` json;--> statement-breakpoint
+ALTER TABLE `match_results` ADD `changed_at` datetime(3);

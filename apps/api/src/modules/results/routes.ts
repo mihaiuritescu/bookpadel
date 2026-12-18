@@ -56,6 +56,33 @@ export const resultRoutes: FastifyPluginAsyncZod<{ results: ResultService; match
     },
   );
 
+  /** Corrects a result that counts. It changes nothing until one of the other team agrees. */
+  app.post(
+    '/matches/:id/result/change',
+    { schema: { params, body: resultInputSchema }, preHandler: enterLimit },
+    async (request): Promise<{ booking: Match }> => {
+      const user = currentUser(request);
+      await results.propose(user, request.params.id, request.body);
+      return { booking: await matches.get(user.id, request.params.id) };
+    },
+  );
+
+  app.post(
+    '/matches/:id/result/change/answer',
+    { schema: { params, body: resultAnswerSchema }, preHandler: enterLimit },
+    async (request): Promise<{ booking: Match }> => {
+      const user = currentUser(request);
+      await results.answerChange(user, request.params.id, request.body.accept);
+      return { booking: await matches.get(user.id, request.params.id) };
+    },
+  );
+
+  app.delete('/matches/:id/result/change', { schema: { params } }, async (request): Promise<{ booking: Match }> => {
+    const user = currentUser(request);
+    await results.withdrawChange(user, request.params.id);
+    return { booking: await matches.get(user.id, request.params.id) };
+  });
+
   app.get('/me/stats', (request): Promise<PlayerStats> => playerStats(db, currentUser(request).id));
 
   app.get(

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import type { Match, MatchResult, ResultPlayer } from '@bookpadel/shared';
+import type { Match, MatchResult, MatchResultChange, ResultPlayer } from '@bookpadel/shared';
 import { computed, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { resultApi } from '@/api/results.ts';
@@ -12,24 +12,31 @@ import { useSessionStore } from '@/stores/session.ts';
 const props = defineProps<{ match: Match }>();
 const emit = defineEmits<{ changed: [match: Match] }>();
 const { t } = useI18n();
-const { ago } = useFormat();
+const { ago, date } = useFormat();
 const { pending, run } = useAction();
 const { fullNameOf } = usePersonName();
 const session = useSessionStore();
 
-const isDialogOpen = ref(false);
+const dialog = ref<'enter' | 'change' | null>(null);
+const isDialogOpen = computed({
+  get: () => dialog.value !== null,
+  set: (open) => {
+    if (!open) dialog.value = null;
+  },
+});
 const result = computed(() => props.match.result);
 const nameOf = (place: ResultPlayer) => (place.player ? fullNameOf(place.player) : place.guestName || t('match.guest'));
-const teams = computed(() => {
-  const current = result.value;
-  if (!current) return [];
-  return [
-    { key: 'a', names: current.teamA.map(nameOf).join(' · '), won: current.winner === 'a' },
-    { key: 'b', names: current.teamB.map(nameOf).join(' · '), won: current.winner === 'b' },
-  ];
-});
-const sets = (current: MatchResult, team: 'a' | 'b') =>
-  current.sets.map((set) => (team === 'a' ? set.a : set.b));
+type Score = Pick<MatchResult, 'teamA' | 'teamB' | 'winner' | 'sets'>;
+const teamsOf = (score: Score) => [
+  { key: 'a' as const, names: score.teamA.map(nameOf).join(' · '), won: score.winner === 'a' },
+  { key: 'b' as const, names: score.teamB.map(nameOf).join(' · '), won: score.winner === 'b' },
+];
+const sets = (score: Pick<Score, 'sets'>, team: 'a' | 'b') => score.sets.map((set) => (team === 'a' ? set.a : set.b));
+/** Who proposed a correction, by name. */
+const proposerName = (change: MatchResultChange) => {
+  const place = [...change.teamA, ...change.teamB].find((entry) => entry.player?.id === change.submittedBy);
+  return place?.player ? fullNameOf(place.player) : t('player.deleted');
+};
 const isMine = computed(() => result.value?.submittedBy === session.user?.id);
 const statusText = computed(() => {
   const current = result.value;
@@ -39,6 +46,16 @@ const statusText = computed(() => {
   }
   return t(`results.status.${current.status}`);
 });
+
+async function answerChange(accept: boolean) {
+  await run(
+    async () => emit('changed', await resultApi.answerChange(props.match.id, accept)),
+    t(accept ? 'results.change.accepted' : 'results.change.turnedDown'),
+  );
+}
+async function withdraw() {
+  await run(async () => emit('changed', await resultApi.withdrawChange(props.match.id)), t('results.change.withdrawn'));
+}
 
 async function answer(accept: boolean) {
   await run(async () => emit('changed', await resultApi.answer(props.match.id, accept)), t(accept ? 'results.confirmed' : 'results.rejectedToast'));
@@ -56,7 +73,7 @@ async function answer(accept: boolean) {
       <table v-if="result.status !== 'rejected'" class="score mt-3">
         <caption class="sr-only">{{ $t('results.title') }}</caption>
         <tbody>
-          <tr v-for="team in teams" :key="team.key" :class="{ won: team.won }">
+          <tr v-for="team in teamsOf(result)" :key="team.key" :class="{ won: team.won }">
             <th scope="row">{{ team.names }}</th>
             <td v-for="(games, index) in sets(result, team.key as 'a' | 'b')" :key="index" :class="{ stb: result.sets[index]?.superTieBreak }">{{ games }}</td>
           </tr>
@@ -67,13 +84,44 @@ async function answer(accept: boolean) {
         <v-btn variant="outlined" color="error" :disabled="pending" @click="answer(false)">{{ $t('results.wrong') }}</v-btn>
       </div>
       <p v-else-if="result.status === 'pending' && isMine" class="mt-3 text-sm text-muted">{{ $t('results.youEntered') }}</p>
+
+      <template v-if="result.status === 'confirmed'">
+        <p v-if="result.changedAt" class="mt-2 text-sm text-muted">{{ $t('results.change.changed', { when: ago(result.changedAt) }) }}</p>
+        <div v-if="result.change" class="change mt-5">
+          <h3 class="font-semibold">{{ $t('results.change.proposed', { name: proposerName(result.change) }) }}</h3>
+          <table class="score mt-2">
+            <caption class="sr-only">{{ $t('results.change.proposedCaption') }}</caption>
+            <tbody>
+              <tr v-for="team in teamsOf(result.change)" :key="team.key" :class="{ won: team.won }">
+                <th scope="row">{{ team.names }}</th>
+                <td v-for="(games, index) in sets(result.change, team.key)" :key="index" :class="{ stb: result.change.sets[index]?.superTieBreak }">{{ games }}</td>
+              </tr>
+            </tbody>
+          </table>
+          <p class="mt-1 text-sm text-muted">
+            {{ $t(result.change.isCompetitive ? 'results.competitiveShort' : 'results.friendly') }} · {{ $t('results.change.until', { when: date(result.change.expiresAt) }) }}
+          </p>
+          <div v-if="result.change.canAnswer" class="mt-3 flex flex-wrap gap-2">
+            <v-btn color="primary" :loading="pending" @click="answerChange(true)">{{ $t('results.change.accept') }}</v-btn>
+            <v-btn variant="outlined" color="error" :disabled="pending" @click="answerChange(false)">{{ $t('results.change.refuse') }}</v-btn>
+          </div>
+          <v-btn v-else-if="result.change.canWithdraw" variant="outlined" color="primary" class="mt-3" :loading="pending" @click="withdraw">
+            {{ $t('results.change.withdraw') }}
+          </v-btn>
+          <p v-else class="mt-2 text-sm text-muted">{{ $t('results.change.waiting') }}</p>
+        </div>
+        <v-btn v-if="match.canChangeResult" variant="outlined" color="primary" class="mt-4" @click="dialog = 'change'">
+          {{ $t('results.change.button') }}
+        </v-btn>
+        <p v-if="match.canChangeResult" class="mt-2 text-sm text-muted">{{ $t('results.change.buttonHint') }}</p>
+      </template>
     </template>
-    <v-btn v-if="match.canEnterResult" color="primary" class="mt-4" @click="isDialogOpen = true">
+    <v-btn v-if="match.canEnterResult" color="primary" class="mt-4" @click="dialog = 'enter'">
       {{ $t(result ? 'results.enterAgain' : 'results.enter') }}
     </v-btn>
     <p v-if="match.canEnterResult && !result" class="mt-2 text-sm text-muted">{{ $t('results.enterHint') }}</p>
     <v-dialog v-model="isDialogOpen" max-width="520" scrollable>
-      <ResultDialog v-if="isDialogOpen" :match="match" @close="isDialogOpen = false" @changed="emit('changed', $event)" />
+      <ResultDialog v-if="dialog" :key="dialog" :match="match" :mode="dialog" @close="dialog = null" @changed="emit('changed', $event)" />
     </v-dialog>
   </section>
 </template>
@@ -105,5 +153,12 @@ async function answer(accept: boolean) {
 }
 .score .stb {
   font-style: italic;
+}
+
+.change {
+  padding: 16px;
+  border: 1px solid var(--color-line);
+  border-radius: 8px;
+  background: #fff;
 }
 </style>

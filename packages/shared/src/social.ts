@@ -117,6 +117,8 @@ export interface Match extends BookingTime {
   result: MatchResult | null;
   /** I may enter the result now: it is over, nobody did yet, and the places are all taken. */
   canEnterResult: boolean;
+  /** The result counts, nobody proposed a correction yet, and it is not too late. */
+  canChangeResult: boolean;
 }
 
 export const matchInviteSchema = z.object({ userIds: z.array(z.string().max(36)).min(1).max(MAX_OPEN_INVITES) });
@@ -232,6 +234,9 @@ export const NOTIFICATION_TYPES = [
   'result_submitted',
   'result_confirmed',
   'result_rejected',
+  'result_change_submitted',
+  'result_change_confirmed',
+  'result_change_rejected',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
