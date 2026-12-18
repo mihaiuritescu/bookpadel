@@ -4,14 +4,17 @@ import { computed } from 'vue';
 import { bookingApi } from '@/api/bookings.ts';
 import BookingPanel from '@/components/booking/BookingPanel.vue';
 import BookingPanelSkeleton from '@/components/booking/BookingPanelSkeleton.vue';
+import ClubRanking from '@/components/booking/ClubRanking.vue';
 import FavouriteButton from '@/components/booking/FavouriteButton.vue';
 import LoadState from '@/components/LoadState.vue';
 import Skel from '@/components/Skel.vue';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { useSessionStore } from '@/stores/session.ts';
 
 const props = defineProps<{ id: string }>();
 const { weekday, range } = useFormat();
+const session = useSessionStore();
 const { data: club, failed, load, set } = useKeyedLoad(() => props.id, bookingApi.club);
 const setFavourite = (isFavourite: boolean) => club.value && set({ ...club.value, isFavourite });
 
@@ -72,6 +75,7 @@ const week = computed(() =>
           </dl>
         </section>
       </div>
+      <ClubRanking v-if="session.user?.role === 'player'" :key="club.id" :club-id="club.id" class="mt-12" />
     </template>
   </div>
 </template>

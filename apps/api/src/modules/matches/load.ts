@@ -4,6 +4,7 @@ import type { Db, Transaction } from '../../db/client.ts';
 import { bookingPlayers, bookings, clubs, conversations, courts, playerProfiles, users } from '../../db/schema.ts';
 import { bookingTime } from '../bookings/time.ts';
 import type { PaymentService } from '../payments/service.ts';
+import { isFull, isResultWindowOpen, loadResults } from '../results/load.ts';
 import { toPlayerSummary } from '../social/players.ts';
 
 /** Matches as one person may see them, in the order of the ids. */
@@ -29,6 +30,8 @@ export async function loadMatches(
     .where(inArray(bookingPlayers.bookingId, ids))
     .orderBy(asc(bookingPlayers.createdAt), asc(bookingPlayers.id));
 
+  const results = await loadResults(db, viewerId, ids);
+  const now = new Date();
   const money = await payments.view(
     viewerId,
     rows.map(({ booking, court }) => ({
@@ -88,6 +91,14 @@ export async function loadMatches(
       myStatus: mine,
       inviteToken: isOrganiser ? booking.inviteToken : null,
       conversationId: mine === 'joined' ? conversationId : null,
+      result: mine === 'joined' ? (results.get(booking.id) ?? null) : null,
+      canEnterResult:
+        mine === 'joined' &&
+        booking.kind === 'player' &&
+        booking.status === 'confirmed' &&
+        isResultWindowOpen(booking.endsAt, now) &&
+        isFull(court.type, joined) &&
+        (results.get(booking.id)?.status ?? 'rejected') === 'rejected',
     };
   });
   return ids.flatMap((id) => found.find((match) => match.id === id) ?? []);

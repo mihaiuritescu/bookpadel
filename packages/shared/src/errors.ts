@@ -51,6 +51,13 @@ export const ERROR_CODES = [
   'cannot_contact',
   'player_unavailable',
   'request_pending',
+  'result_too_early',
+  'result_too_late',
+  'result_exists',
+  'result_teams_invalid',
+  'result_score_invalid',
+  'result_guests_competitive',
+  'result_not_allowed',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

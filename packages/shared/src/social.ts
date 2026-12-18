@@ -4,6 +4,7 @@ import type { CANCELLED_BY } from './bookings.ts';
 import type { ClubDetails, Court } from './clubs.ts';
 import { COUNTIES, type County, type CourtType, type PreferredSide } from './constants.ts';
 import type { MatchPayment } from './payments.ts';
+import type { MatchResult } from './results.ts';
 import { levelSchema, nameSchema } from './schemas.ts';
 
 // ---- Players and friends
@@ -112,6 +113,10 @@ export interface Match extends BookingTime {
   inviteToken: string | null;
   /** Only for people who joined. */
   conversationId: string | null;
+  /** Only for people who joined. */
+  result: MatchResult | null;
+  /** I may enter the result now: it is over, nobody did yet, and the places are all taken. */
+  canEnterResult: boolean;
 }
 
 export const matchInviteSchema = z.object({ userIds: z.array(z.string().max(36)).min(1).max(MAX_OPEN_INVITES) });
@@ -224,6 +229,9 @@ export const NOTIFICATION_TYPES = [
   'payment_refund_failed',
   'invoice_issued',
   'payment_late',
+  'result_submitted',
+  'result_confirmed',
+  'result_rejected',
 ] as const;
 export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 
