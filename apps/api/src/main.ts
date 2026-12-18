@@ -21,6 +21,7 @@ const paymentTimer = setInterval(() => {
   app.background.run('invoice check', () => app.invoices.tick());
   app.background.run('deletion check', () => app.deletion.tick());
   app.background.run('retention check', () => app.retention.tick());
+  app.background.run('unused accounts check', () => app.unusedAccounts.tick());
 }, PAYMENT_CHECK_MS);
 
 async function shutdown() {

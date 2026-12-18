@@ -121,7 +121,8 @@ export class AuthService {
       await tx.delete(authTokens).where(eq(authTokens.userId, row.userId));
       await tx
         .update(users)
-        .set({ passwordHash, sessionEpoch: sql`${users.sessionEpoch} + 1` })
+        // Someone who asks for a new password is using the account.
+        .set({ passwordHash, sessionEpoch: sql`${users.sessionEpoch} + 1`, lastActiveAt: new Date(), inactivityWarnedAt: null })
         .where(eq(users.id, row.userId));
       return row.userId;
     });

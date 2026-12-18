@@ -28,6 +28,10 @@ import type { PaymentService } from '../payments/service.ts';
 import type { BarredAddresses } from './barred.ts';
 import { eraseAccount, eraseNameFromNotifications } from './erase.ts';
 import { planDeletion } from './plan.ts';
+import { isUnused } from './unused.ts';
+
+/** Someone used the account, or something is still going on, since it was warned. */
+class StillInUse extends Error {}
 
 const MINUTE_MS = 60_000;
 /**
@@ -71,12 +75,42 @@ export class AccountDeletion {
 
   async delete(user: UserRow, { password, version, deleteMessages }: DeleteAccountInput): Promise<void> {
     if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'wrong_password');
-    await this.deleteConfirmed(user, 'active', version, deleteMessages);
+    await this.deleteConfirmed(user, 'active', deleteMessages, 'asked', async (tx, deletedAt) => {
+      if ((await planDeletion(tx, user.id, deletedAt)).version !== version) throw new AppError(409, 'deletion_changed');
+    });
   }
 
   /** Who cannot log in proved with the emailed link that it is them. */
   deleteSuspended(user: UserRow, version: string, deleteMessages: boolean): Promise<void> {
-    return this.deleteConfirmed(user, 'suspended', version, deleteMessages);
+    return this.deleteConfirmed(user, 'suspended', deleteMessages, 'asked', async (tx, deletedAt) => {
+      if ((await planDeletion(tx, user.id, deletedAt)).version !== version) throw new AppError(409, 'deletion_changed');
+    });
+  }
+
+  /**
+   * An account nobody used for 3 years, a month after the warning. Checked again under the lock:
+   * a visit since then, or anything still going on, and it stays. Returns whether it was deleted.
+   */
+  async deleteUnused(userId: string, now = new Date()): Promise<boolean> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId));
+    if (user?.role !== 'player' || user.status !== 'active') return false;
+    try {
+      // Messages stay, as "deleted player", while someone in the conversation has an account.
+      await this.deleteConfirmed(user, 'active', false, 'unused', async (tx, _deletedAt, current) => {
+        if (!isUnused(current, now)) throw new StillInUse();
+        const plan = await planDeletion(tx, userId, now);
+        const [paying] = await tx
+          .select({ id: payments.id })
+          .from(payments)
+          .where(and(eq(payments.payerId, userId), eq(payments.status, 'pending')))
+          .limit(1);
+        if (plan.cancels.length + plan.leaves.length + plan.owed.length > 0 || paying) throw new StillInUse();
+      });
+      return true;
+    } catch (error) {
+      if (error instanceof StillInUse) return false;
+      throw error;
+    }
   }
 
   /** After a restored backup: the same deletion, as of when it was, without telling anyone again. */
@@ -94,8 +128,9 @@ export class AccountDeletion {
   private async deleteConfirmed(
     user: UserRow,
     status: 'active' | 'suspended',
-    version: string,
     deleteMessages: boolean,
+    reason: 'asked' | 'unused',
+    verify: (tx: Transaction, deletedAt: Date, current: UserRow) => Promise<void>,
   ): Promise<void> {
     // First, so that what is confirmed is true: one of them may have been paid a moment ago, and
     // then the summary is different. When the provider cannot say, deleting goes on and closes them later.
@@ -108,7 +143,7 @@ export class AccountDeletion {
       // Also when the password changed while this one was being checked.
       if (current?.status !== status || current.sessionEpoch !== user.sessionEpoch) throw unauthenticated();
       const deletedAt = new Date();
-      if ((await planDeletion(tx, user.id, deletedAt)).version !== version) throw new AppError(409, 'deletion_changed');
+      await verify(tx, deletedAt, current);
 
       const friends = await tx
         .select()
@@ -135,6 +170,7 @@ export class AccountDeletion {
         hasPayments: done.hasPayments,
         hidesMessages: deleteMessages,
         wasSuspended: status === 'suspended',
+        wasUnused: reason === 'unused',
         contact: this.config.PRIVACY_EMAIL,
       });
       await this.mailer.send({ to: email, ...mail });

@@ -92,6 +92,8 @@ export async function createTestApp(env: Record<string, string> = {}) {
     simulated: app.simulatedPayments,
     db,
     mails,
+    /** The app sends through this object, so replacing `send` breaks sending on purpose. */
+    mailer,
     uploadsDir,
     privateDir,
     client,

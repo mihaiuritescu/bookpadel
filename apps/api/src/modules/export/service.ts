@@ -47,6 +47,7 @@ export class DataExport {
         language: user.locale,
         createdAt: user.createdAt,
         updatedAt: user.updatedAt,
+        lastActiveAt: user.lastActiveAt,
         photo: photo && 'photo.webp',
         ...(user.role === 'player' && (await exportProfile(db, user.id))),
       },

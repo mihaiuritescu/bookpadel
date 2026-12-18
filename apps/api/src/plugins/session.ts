@@ -1,5 +1,5 @@
 import type { UserRole } from '@bookpadel/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull, lt, or } from 'drizzle-orm';
 import type { FastifyReply, FastifyRequest } from 'fastify';
 import fp from 'fastify-plugin';
 import type { Redis } from 'ioredis';
@@ -8,6 +8,7 @@ import type { Db } from '../db/client.ts';
 import { users } from '../db/schema.ts';
 import { forbidden, unauthenticated } from '../errors.ts';
 import { hashToken, randomToken } from '../lib/secrets.ts';
+import { ACTIVITY_GRAIN_DAYS, daysBefore } from '../modules/deletion/periods.ts';
 
 const COOKIE = 'bp_session';
 const LIFETIME_SECONDS = 30 * 24 * 60 * 60;
@@ -57,7 +58,18 @@ export const sessionPlugin = fp<{ db: Db; redis: Redis; config: Config }>(
       if (!raw) return null;
       const session = JSON.parse(raw) as StoredSession;
       const [user] = await db.select().from(users).where(eq(users.id, session.userId));
-      return user && user.status === 'active' && user.sessionEpoch === session.epoch ? user : null;
+      if (!user || user.status !== 'active' || user.sessionEpoch !== session.epoch) return null;
+      if (user.lastActiveAt < daysBefore(new Date(), ACTIVITY_GRAIN_DAYS) || user.inactivityWarnedAt) await markActive(user.id);
+      return user;
+    }
+
+    /** Any visit keeps the account, and cancels the warning that it will be deleted. */
+    async function markActive(userId: string) {
+      const now = new Date();
+      await db
+        .update(users)
+        .set({ lastActiveAt: now, inactivityWarnedAt: null })
+        .where(and(eq(users.id, userId), or(lt(users.lastActiveAt, daysBefore(now, ACTIVITY_GRAIN_DAYS)), isNotNull(users.inactivityWarnedAt))));
     }
 
     app.addHook('onRequest', async (request) => {
@@ -68,6 +80,7 @@ export const sessionPlugin = fp<{ db: Db; redis: Redis; config: Config }>(
       userFromCookies: (header: string | undefined) => findUser(app.parseCookie(header ?? '')[COOKIE]),
       async start(reply: FastifyReply, user: Pick<UserRow, 'id' | 'sessionEpoch'>) {
         const token = randomToken();
+        await markActive(user.id);
         const session: StoredSession = { userId: user.id, epoch: user.sessionEpoch };
         await redis.set(redisKey(token), JSON.stringify(session), 'EX', LIFETIME_SECONDS);
         setCookie(reply, token);

@@ -37,6 +37,7 @@ import { ClubService } from './modules/clubs/service.ts';
 import { deletionRoutes } from './modules/deletion/routes.ts';
 import { BarredAddresses, checkEmailHashKey } from './modules/deletion/barred.ts';
 import { Retention } from './modules/deletion/retention.ts';
+import { UnusedAccounts } from './modules/deletion/unused.ts';
 import { adminDataRequestRoutes, dataRequestRoutes } from './modules/data-requests/routes.ts';
 import { DataRequests } from './modules/data-requests/service.ts';
 import { AccountDeletion } from './modules/deletion/service.ts';
@@ -73,6 +74,7 @@ declare module 'fastify' {
     invoices: InvoiceRequests;
     deletion: AccountDeletion;
     retention: Retention;
+    unusedAccounts: UnusedAccounts;
     /** Lets tests break a payment on purpose. */
     simulatedPayments: SimulatedProvider;
   }
@@ -209,6 +211,7 @@ export async function buildApp({ config, db, redis, mailer: anyMailer, logger = 
   await app.register(authRoutes, { prefix: '/api/auth', db, auth, background, realtime });
   await app.register(meRoutes, { prefix: '/api/me', db, images });
   app.decorate('retention', new Retention(db, pdfs, app.log));
+  app.decorate('unusedAccounts', new UnusedAccounts(db, config, mailer, deletion, app.log));
   const exports = new DataExport(db, config, images, pdfs, matches, chat, social);
   await app.register(exportRoutes, {
     prefix: '/api/me/export',
