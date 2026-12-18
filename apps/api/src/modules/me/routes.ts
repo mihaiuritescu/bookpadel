@@ -2,7 +2,7 @@ import { updateMeSchema, type SessionResponse } from '@bookpadel/shared';
 import { and, eq, isNotNull } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Db } from '../../db/client.ts';
-import { matchResultPlayers, playerProfiles, users } from '../../db/schema.ts';
+import { locks, matchResultPlayers, playerProfiles, users } from '../../db/schema.ts';
 import { AppError, forbidden } from '../../errors.ts';
 import type { ImageStore } from '../../lib/images.ts';
 import { currentUser, requireUser } from '../../plugins/session.ts';
@@ -29,6 +29,8 @@ export const meRoutes: FastifyPluginAsyncZod<{ db: Db; images: ImageStore }> = a
 
     await db.transaction(async (tx) => {
       if (level !== undefined) {
+        // The same lock the level calculation takes, so that it cannot finish in between.
+        await tx.select().from(locks).where(eq(locks.name, 'ratings')).for('update');
         // The level is a declaration only until a competitive match counted for it.
         const [rated] = await tx
           .select({ id: matchResultPlayers.id })
