@@ -34,6 +34,8 @@ export async function exportProfile(db: Db, userId: string) {
   return {
     profile: {
       level: profile?.level ?? null,
+      declaredLevel: profile?.startLevel ?? null,
+      levelReliability: profile?.levelReliability ?? 0,
       preferredSide: profile?.preferredSide ?? null,
       isSearchable: profile?.isSearchable ?? true,
     },

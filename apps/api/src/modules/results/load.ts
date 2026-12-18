@@ -43,7 +43,8 @@ export async function loadResults(db: Db | Transaction, viewerId: string, bookin
           player: user && toPlayerSummary(user, profile),
           guestName: entry.guestName,
         }));
-    const myTeam = mine.find(({ row }) => row.userId === viewerId)?.row.team;
+    const myRow = mine.find(({ row }) => row.userId === viewerId)?.row;
+    const myTeam = myRow?.team;
     const places = (ids: string[]): ResultPlayer[] =>
       ids.flatMap((id) => {
         const found = mine.find(({ entry }) => entry.id === id);
@@ -67,6 +68,7 @@ export async function loadResults(db: Db | Transaction, viewerId: string, bookin
       canAnswer: result.status === 'pending' && myTeam !== undefined && submitterTeam !== undefined && myTeam !== submitterTeam,
       change: change && toChange(change, viewerId, places),
       changedAt: result.changedAt?.toISOString() ?? null,
+      myLevel: myRow?.levelBefore != null && myRow.levelAfter != null ? { before: myRow.levelBefore, after: myRow.levelAfter } : null,
     });
   }
   return found;

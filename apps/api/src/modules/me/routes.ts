@@ -1,9 +1,9 @@
 import { updateMeSchema, type SessionResponse } from '@bookpadel/shared';
-import { eq } from 'drizzle-orm';
+import { and, eq, isNotNull } from 'drizzle-orm';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Db } from '../../db/client.ts';
-import { playerProfiles, users } from '../../db/schema.ts';
-import { forbidden } from '../../errors.ts';
+import { matchResultPlayers, playerProfiles, users } from '../../db/schema.ts';
+import { AppError, forbidden } from '../../errors.ts';
 import type { ImageStore } from '../../lib/images.ts';
 import { currentUser, requireUser } from '../../plugins/session.ts';
 import { toCurrentUser } from './current-user.ts';
@@ -24,10 +24,19 @@ export const meRoutes: FastifyPluginAsyncZod<{ db: Db; images: ImageStore }> = a
   app.patch('/', { schema: { body: updateMeSchema } }, async (request) => {
     const user = currentUser(request);
     const { level, preferredSide, isSearchable, ...account } = request.body;
-    const profile = { level, preferredSide, isSearchable };
+    const profile = { level, startLevel: level, preferredSide, isSearchable };
     if (hasValues(profile) && user.role !== 'player') throw forbidden();
 
     await db.transaction(async (tx) => {
+      if (level !== undefined) {
+        // The level is a declaration only until a competitive match counted for it.
+        const [rated] = await tx
+          .select({ id: matchResultPlayers.id })
+          .from(matchResultPlayers)
+          .where(and(eq(matchResultPlayers.userId, user.id), isNotNull(matchResultPlayers.levelAfter)))
+          .limit(1);
+        if (rated) throw new AppError(409, 'level_locked');
+      }
       if (hasValues(account)) await tx.update(users).set(account).where(eq(users.id, user.id));
       if (hasValues(profile)) {
         await tx.update(playerProfiles).set(profile).where(eq(playerProfiles.userId, user.id));

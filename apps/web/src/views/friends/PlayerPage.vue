@@ -56,7 +56,7 @@ const isGone = () =>
         <div class="min-w-0 grow">
           <h1 class="wrap-anywhere">{{ player.firstName }} {{ player.lastName }}</h1>
           <p class="mt-2 text-lg font-semibold">
-            {{ player.level === null ? $t('player.noLevel') : $t('player.level', { level: $n(player.level, { minimumFractionDigits: 1 }) }) }}
+            {{ player.level === null ? $t('player.noLevel') : $t('player.level', { level: $n(player.level, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) }}
             <template v-if="player.preferredSide"> · {{ $t(`side.${player.preferredSide}`) }}</template>
           </p>
           <p class="mt-1 text-muted">

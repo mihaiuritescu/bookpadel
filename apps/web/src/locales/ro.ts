@@ -138,6 +138,9 @@ export const ro = {
     title: 'Profil',
     details: 'Date personale',
     game: 'Jocul tău',
+    levelNow: 'Nivelul tău: {level}',
+    levelComputed: 'Vine din meciurile tale competitive, deci nu mai poate fi setat manual. Se schimbă după fiecare.',
+    reliability: { low: 'Încă nesigur', medium: 'Destul de sigur', high: 'Sigur' },
     security: 'Parolă',
     save: 'Salvează modificările',
     saved: 'Modificările au fost salvate.',
@@ -574,6 +577,7 @@ export const ro = {
     againWith: 'Trimitem invitații și către: {names}.',
   },
   results: {
+    myLevel: 'Nivelul tău: {before} → {after}',
     title: 'Rezultat',
     enter: 'Introdu rezultatul',
     enterAgain: 'Introdu din nou rezultatul',
@@ -638,6 +642,7 @@ export const ro = {
     },
   },
   stats: {
+    levelHistory: 'Nivelul după ultimele meciuri: {levels}',
     title: 'Meciurile tale',
     hint: 'Din meciurile al căror rezultat a fost confirmat de echipa adversă.',
     empty: 'Încă nu ai rezultate. După un meci, unul dintre voi introduce scorul din pagina meciului.',
@@ -1051,6 +1056,7 @@ export const ro = {
     too_many_invites: 'Poți avea cel mult 10 invitații fără răspuns la un meci.',
     level_required: 'Meciul cere un anumit nivel. Adaugă întâi nivelul tău în profil.',
     level_mismatch: 'Nivelul tău nu se potrivește cu acest meci.',
+    level_locked: 'Nivelul tău vine acum din meciurile competitive, deci nu mai poate fi setat manual.',
     cannot_contact: 'Nu poți contacta acest jucător.',
     player_unavailable: 'Jucătorul nu este disponibil pentru acest meci.',
     request_pending: 'Poți scrie din nou după ce îți răspunde.',

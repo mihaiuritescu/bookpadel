@@ -22,6 +22,7 @@ import type { UserRow } from '../../plugins/session.ts';
 import { bookingTime } from '../bookings/time.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import { findPlayers, fullName } from '../social/players.ts';
+import { Ratings } from './ratings.ts';
 import { isChangeLive, isResultWindowOpen } from './load.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
@@ -47,6 +48,7 @@ export class ResultService {
     private readonly notifications: NotificationService,
     private readonly background: BackgroundTasks,
     private readonly realtime: Realtime,
+    private readonly ratings: Ratings,
     private readonly log: FastifyBaseLogger,
   ) {}
 
@@ -88,6 +90,7 @@ export class ResultService {
         submittedAt: now,
         decidedBy: null,
         decidedAt: isAtOnce ? now : null,
+        ratingPending: isAtOnce && input.isCompetitive,
         confirmsAt: new Date(now.getTime() + RESULT_AUTO_CONFIRM_HOURS * HOUR_MS),
       };
       let resultId: string;
@@ -133,7 +136,7 @@ export class ResultService {
       if (result.status !== 'pending' || !submitter || submitter.team === me.team) throw new AppError(403, 'result_not_allowed');
       await tx
         .update(matchResults)
-        .set({ status: accept ? 'confirmed' : 'rejected', decidedBy: user.id, decidedAt: now })
+        .set({ status: accept ? 'confirmed' : 'rejected', decidedBy: user.id, decidedAt: now, ratingPending: accept && result.isCompetitive })
         .where(eq(matchResults.id, result.id));
       return { players, submitter: result.submittedBy };
     });
@@ -145,6 +148,8 @@ export class ResultService {
     if (this.isTicking) return;
     this.isTicking = true;
     try {
+      // Catches up on results that were marked while no server could work them in.
+      await this.ratings.run();
       const due = await this.db
         .select()
         .from(matchResults)
@@ -155,7 +160,7 @@ export class ResultService {
           const now = new Date();
           const [claimed] = await this.db
             .update(matchResults)
-            .set({ status: 'confirmed', decidedAt: now })
+            .set({ status: 'confirmed', decidedAt: now, ratingPending: result.isCompetitive })
             .where(and(eq(matchResults.id, result.id), eq(matchResults.status, 'pending')));
           if (claimed.affectedRows === 0) continue;
           const players = await this.db.select().from(matchResultPlayers).where(eq(matchResultPlayers.resultId, result.id));
@@ -313,6 +318,8 @@ export class ResultService {
         isCompetitive: change.isCompetitive,
         change: null,
         changedAt: now,
+        // Whatever it was before, the matches from this one on are worked out again.
+        ratingPending: true,
         decidedBy,
         decidedAt: now,
       })
@@ -330,6 +337,7 @@ export class ResultService {
 
   /** `tellTo` hear of it in a notification, `everyone` (by default the same) load the match again. */
   private afterDecision(bookingId: string, type: NotificationType, tellTo: string[], actor: UserRow | null, everyone: string[] = tellTo): void {
+    this.background.run('levels', () => this.ratings.run());
     this.background.run(type, async () => {
       const [row] = await this.db
         .select({ booking: bookings, club: clubs })

@@ -102,7 +102,16 @@ export interface CurrentUser {
   avatarUrl: string | null;
   locale: Locale;
   /** Only for players. Values are null until the player fills them in. */
-  player: { level: number | null; preferredSide: PreferredSide | null; isSearchable: boolean } | null;
+  player: {
+    /** Declared at first, then worked out from the competitive matches. */
+    level: number | null;
+    /** 0 to 1: how sure the app is of the level. */
+    levelReliability: number;
+    /** Once a competitive match counted for the level, it cannot be declared again. */
+    isLevelLocked: boolean;
+    preferredSide: PreferredSide | null;
+    isSearchable: boolean;
+  } | null;
 }
 
 /** `null` when nobody is logged in. */

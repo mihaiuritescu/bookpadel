@@ -30,7 +30,7 @@ defineProps<{
         <span class="block text-sm text-muted">
           <template v-if="player && isDeleted(player)">{{ note }}</template>
           <template v-else-if="player">
-            {{ player.level === null ? $t('player.noLevel') : $t('player.level', { level: $n(player.level, { minimumFractionDigits: 1 }) }) }}
+            {{ player.level === null ? $t('player.noLevel') : $t('player.level', { level: $n(player.level, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) }}
             <template v-if="player.preferredSide"> · {{ $t(`side.${player.preferredSide}`) }}</template>
             <template v-if="note"> · {{ note }}</template>
           </template>

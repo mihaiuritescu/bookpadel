@@ -48,6 +48,7 @@ export const ERROR_CODES = [
   'too_many_invites',
   'level_required',
   'level_mismatch',
+  'level_locked',
   'cannot_contact',
   'player_unavailable',
   'request_pending',

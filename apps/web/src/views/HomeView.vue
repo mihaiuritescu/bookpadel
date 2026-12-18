@@ -61,7 +61,7 @@ const isIncomplete = computed(() => player.value && (player.value.level === null
       <dl>
         <div>
           <dt>{{ $t('home.level') }}</dt>
-          <dd>{{ $n(player.level!, { minimumFractionDigits: 1 }) }}</dd>
+          <dd>{{ $n(player.level!, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }}</dd>
         </div>
         <div>
           <dt>{{ $t('home.side') }}</dt>

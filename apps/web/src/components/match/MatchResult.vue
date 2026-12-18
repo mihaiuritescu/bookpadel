@@ -84,6 +84,9 @@ async function answer(accept: boolean) {
         <v-btn variant="outlined" color="error" :disabled="pending" @click="answer(false)">{{ $t('results.wrong') }}</v-btn>
       </div>
       <p v-else-if="result.status === 'pending' && isMine" class="mt-3 text-sm text-muted">{{ $t('results.youEntered') }}</p>
+      <p v-if="result.myLevel" class="mt-3" data-testid="my-level">
+        {{ $t('results.myLevel', { before: result.myLevel.before.toFixed(2), after: result.myLevel.after.toFixed(2) }) }}
+      </p>
 
       <template v-if="result.status === 'confirmed'">
         <p v-if="result.changedAt" class="mt-2 text-sm text-muted">{{ $t('results.change.changed', { when: ago(result.changedAt) }) }}</p>
