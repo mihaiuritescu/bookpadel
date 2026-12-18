@@ -78,15 +78,15 @@ Waitlist, match results and statistics, recurring bookings, club reviews, tourna
 - Set `TRUSTED_PROXIES` to the load balancer's addresses (the API does not start in production without it), and make sure the API can only be reached through it. Rate limits depend on this.
 - With more than one API server, add the Redis adapter for Socket.IO and sticky sessions, or live messages only reach people on the same server.
 - Serve the web app with the headers from `apps/web/security-headers.ts`. Payments happen on Stripe's own pages, so no Stripe address is needed there.
-- Check that Accounts v2 is available for the live Stripe account: some of Stripe's guides still show a preview version.
-- Set live Stripe keys and a webhook for connected accounts. Without the webhook, failed refunds and restricted club accounts go unnoticed.
+- **Done:** Check that Accounts v2 is available for the live Stripe account: some of Stripe's guides still show a preview version.
+- **Done:** Set live Stripe keys and a webhook for connected accounts. Without the webhook, failed refunds and restricted club accounts go unnoticed.
 - Have an accountant confirm: a private buyer gets an invoice only on request; whether a payment with an invoice needs a receipt too; that county and place are enough for a private buyer; how a returned payment is recorded on the cash register.
 - Have a lawyer check the terms for saved cards and cancellations.
 - Independent security test before real payments.
 - Set `PRIVACY_EMAIL`, which the data download names, and answer requests sent there.
 - Have a lawyer check what the data download leaves out.
 - Set `EMAIL_HASH_KEY` and keep it. Keep logs and backups 30 days, and after restoring a backup run `account:delete-again` for the deletions made since.
-- The live Stripe key needs write access to Customers, to delete saved cards.
+- **Done:** The live Stripe key needs write access to Customers, to delete saved cards.
 - Terms and privacy pages, a real email provider, production images and hosting.
 
 ## Loading states
