@@ -85,7 +85,15 @@ docker compose exec redis sh -c "redis-cli --scan --pattern 'rate-limit:*' | xar
 - `loopback` is right for a proxy on the same machine, and also when there is no proxy at all. `uniquelocal` trusts every private network, so use it only when nothing else there can reach the API.
 - The proxy must be the only way to the API.
 
-`PRIVACY_EMAIL` is the address for requests about personal data. The data download on the profile page tells people to write there.
+`EMAIL_HASH_KEY` is at least 32 random characters, for example from `openssl rand -hex 32`. The API does not start in production without it. With another key, addresses that were barred before are no longer recognised.
+
+Keep logs and backups 30 days. After restoring a backup, the accounts deleted since it was made are back: for each "Account deleted" in the log since then, run this with its `userId` and `deletedAt`, and `--hide-messages` where `hidesMessages` is true. It cancels and refunds as of that time and writes to nobody. Do it before anyone can log in.
+
+```sh
+docker compose exec api npm run account:delete-again -w @bookpadel/api -- <user id> <deletedAt> [--hide-messages]
+```
+
+`PRIVACY_EMAIL` is the address for requests about personal data. The data download, the profile of club accounts and the login of suspended players tell people to write there. An admin answers suspended players under "Cereri", which sends a link to the account's own address.
 
 ## Layout
 
@@ -105,6 +113,6 @@ docs/plan.md      Decisions and roadmap
 - **Payments** are in `apps/api/src/modules/payments`. What is owed is always worked out from `payments` and `refunds`. `PaymentService.settle` is the only place where a payment becomes paid, and `tick` does everything that is due. A saved card charge only ends when Stripe said how or that it has none, is only repeated with the same content and id, and is never replaced while it is open. A payment without a page is never given up while that page may still be on its way, and a page is only handed out while its payment is open.
 - **Invoices** are made by clubs in their own software. `apps/api/src/modules/invoices` only keeps who asked for one and what the club answered; what is still to be made is worked out from `payments`, `refunds` and `invoice_documents`. PDFs are in `PRIVATE_DIR`, never in the public uploads folder. Company details come from the tax office's public web service, which needs no account.
 - **Data download:** `apps/api/src/modules/export`. Data about other people comes from the functions behind the screens, and each field is listed by hand. A new table or column with personal data has to be added there, or to its list of what is left out.
-- **Account deletion:** `apps/api/src/modules/deletion`. A row in `users` is never deleted: it would take bookings, other people's conversations and the spots that decide what is owed with it. It is emptied instead, with the status `deleted`. `erase.ts` lists what goes and what stays: a new table or column with personal data has to be decided there. Who paid is in `deleted_identities`, read only through `identity.ts`. An empty name means a deleted player: screens show it through `usePersonName`, emails and files through `lib/names.ts`. Every deletion logs "Account deleted" with the id, to repeat it after restoring a backup.
+- **Account deletion:** `apps/api/src/modules/deletion`. A row in `users` is never deleted: it would take bookings, other people's conversations and the spots that decide what is owed with it. It is emptied instead, with the status `deleted`. `erase.ts` lists what goes and what stays: a new table or column with personal data has to be decided there. Who paid is in `deleted_identities`, read only through `identity.ts`. An empty name means a deleted player: screens show it through `usePersonName`, emails and files through `lib/names.ts`. Every deletion logs "Account deleted" with the id, to repeat it after restoring a backup. `retention.ts` erases what was kept when its time is over, with the periods in `periods.ts`: the dialog and the last email state the same periods.
 - **Live updates** go through `apps/api/src/lib/realtime.ts` and `apps/web/src/stores/live.ts`.
 - **Settings** for the API are listed in `apps/api/src/config.ts`. `docker-compose.yml` is for local development only.

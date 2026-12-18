@@ -8,7 +8,9 @@ import { accountExistsMail, completeRegistrationMail, resetPasswordMail } from '
 import type { Mailer } from '../../lib/mailer.ts';
 import { hashPassword, verifyPassword } from '../../lib/passwords.ts';
 import { hashToken, randomToken } from '../../lib/secrets.ts';
+import { addressBarredMail } from '../../lib/data-request-emails.ts';
 import type { UserRow } from '../../plugins/session.ts';
+import type { BarredAddresses } from '../deletion/barred.ts';
 
 const HOUR_MS = 60 * 60 * 1000;
 
@@ -17,6 +19,7 @@ export class AuthService {
     private readonly db: Db,
     private readonly mailer: Mailer,
     private readonly config: Config,
+    private readonly barredAddresses: BarredAddresses,
   ) {}
 
   /**
@@ -29,6 +32,14 @@ export class AuthService {
     if (existing) {
       const mail = accountExistsMail(existing.locale, existing.firstName, `${this.config.APP_URL}/login`);
       await this.mailer.send({ to: existing.email, ...mail });
+      return;
+    }
+    if (await this.barredAddresses.find(details.email)) {
+      const { APP_URL, PRIVACY_EMAIL } = this.config;
+      await this.mailer.send({
+        to: details.email,
+        ...addressBarredMail(details.locale, details.firstName, APP_URL, PRIVACY_EMAIL),
+      });
       return;
     }
     const now = Date.now();
@@ -58,6 +69,8 @@ export class AuthService {
         const [pending] = await tx.select().from(pendingRegistrations).where(validRegistration(token)).for('update');
         if (!pending) throw new AppError(400, 'token_invalid');
         const { email, role, firstName, lastName, locale } = pending;
+        // A link from before the address was barred.
+        if (await this.barredAddresses.find(email)) throw new AppError(400, 'token_invalid');
         const [created] = await tx
           .insert(users)
           .values({ email, role, firstName, lastName, locale, passwordHash })

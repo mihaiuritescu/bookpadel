@@ -139,6 +139,14 @@ export const deletedIdentities = mysqlTable('deleted_identities', {
   locale: mysqlEnum('locale', LOCALES).notNull(),
 });
 
+/** Who deleted their account while suspended, as a keyed hash of the address. */
+export const barredAddresses = mysqlTable('barred_addresses', {
+  emailHash: varchar('email_hash', { length: 64 }).primaryKey(),
+  reason: mysqlEnum('reason', REPORT_REASONS),
+  since: date('since').notNull(),
+  until: date('until_at').notNull(),
+});
+
 /** Single-use links sent by email. Only a hash of the token is stored. */
 export const authTokens = mysqlTable(
   'auth_tokens',
@@ -147,7 +155,8 @@ export const authTokens = mysqlTable(
     userId: varchar('user_id', { length: 36 })
       .notNull()
       .references(() => users.id, { onDelete: 'cascade' }),
-    type: mysqlEnum('type', ['reset_password']).notNull(),
+    /** `data_request`: for a suspended player, who cannot log in. */
+    type: mysqlEnum('type', ['reset_password', 'data_request']).notNull(),
     tokenHash: varchar('token_hash', { length: 64 }).notNull().unique(),
     expiresAt: date('expires_at').notNull(),
     createdAt: createdAt(),

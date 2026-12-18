@@ -4,7 +4,7 @@ import fastifyHelmet from '@fastify/helmet';
 import fastifyMultipart from '@fastify/multipart';
 import fastifyRateLimit from '@fastify/rate-limit';
 import fastifyStatic from '@fastify/static';
-import { IMAGE_MAX_BYTES, type ApiErrorBody, type ErrorCode } from '@bookpadel/shared';
+import { IMAGE_MAX_BYTES, type ApiErrorBody, type ContactInfo, type ErrorCode } from '@bookpadel/shared';
 import { sql } from 'drizzle-orm';
 import Fastify, { type FastifyError, type FastifyServerOptions } from 'fastify';
 import {
@@ -35,6 +35,10 @@ import { ChatService } from './modules/chat/service.ts';
 import { clubRoutes } from './modules/clubs/routes.ts';
 import { ClubService } from './modules/clubs/service.ts';
 import { deletionRoutes } from './modules/deletion/routes.ts';
+import { BarredAddresses, checkEmailHashKey } from './modules/deletion/barred.ts';
+import { Retention } from './modules/deletion/retention.ts';
+import { adminDataRequestRoutes, dataRequestRoutes } from './modules/data-requests/routes.ts';
+import { DataRequests } from './modules/data-requests/service.ts';
 import { AccountDeletion } from './modules/deletion/service.ts';
 import { exportRoutes } from './modules/export/routes.ts';
 import { DataExport } from './modules/export/service.ts';
@@ -68,6 +72,7 @@ declare module 'fastify' {
     payments: PaymentService;
     invoices: InvoiceRequests;
     deletion: AccountDeletion;
+    retention: Retention;
     /** Lets tests break a payment on purpose. */
     simulatedPayments: SimulatedProvider;
   }
@@ -109,7 +114,10 @@ function toErrorBody(error: FastifyError | AppError): { status: number; body: Ap
 
 export async function buildApp({ config, db, redis, mailer: anyMailer, logger = true }: AppDeps) {
   const mailer = withoutDeleted(anyMailer);
-  if (config.NODE_ENV === 'production') checkTrustedProxies(config.TRUSTED_PROXIES);
+  if (config.NODE_ENV === 'production') {
+    checkTrustedProxies(config.TRUSTED_PROXIES);
+    checkEmailHashKey(config.EMAIL_HASH_KEY);
+  }
   const app = Fastify({
     logger: withSafeLogging(logger),
     logController: new SafeLogController(),
@@ -193,18 +201,25 @@ export async function buildApp({ config, db, redis, mailer: anyMailer, logger = 
   app.decorate('invoices', invoices);
   const matches = new MatchService(db, mailer, config, background, realtime, notifications, chat, payments);
   const bookings = new BookingService(db, mailer, config, background, matches, payments, billing);
-  const auth = new AuthService(db, mailer, config);
-  const deletion = new AccountDeletion(db, config, mailer, images, background, realtime, bookings, matches, payments, app.log);
+  const barred = new BarredAddresses(db, config.EMAIL_HASH_KEY);
+  const auth = new AuthService(db, mailer, config, barred);
+  const deletion = new AccountDeletion(db, config, mailer, images, background, realtime, bookings, matches, payments, barred, app.log);
   app.decorate('deletion', deletion);
   await app.register(deletionRoutes, { prefix: '/api/me/deletion', deletion });
   await app.register(authRoutes, { prefix: '/api/auth', db, auth, background, realtime });
   await app.register(meRoutes, { prefix: '/api/me', db, images });
+  app.decorate('retention', new Retention(db, pdfs, app.log));
+  const exports = new DataExport(db, config, images, pdfs, matches, chat, social);
   await app.register(exportRoutes, {
     prefix: '/api/me/export',
     redis,
     config,
-    exports: new DataExport(db, config, images, pdfs, matches, chat, social),
+    exports,
   });
+  const requests = new DataRequests(db, config, mailer, deletion, barred);
+  await app.register(dataRequestRoutes, { prefix: '/api/data-request', db, redis, config, requests, exports });
+  await app.register(adminDataRequestRoutes, { prefix: '/api/admin/data-requests', requests });
+  app.get('/api/contact', async (): Promise<ContactInfo> => ({ privacyEmail: config.PRIVACY_EMAIL ?? null }));
   await app.register(clubRoutes, { prefix: '/api/club', clubs, images });
   await app.register(publicClubRoutes, { prefix: '/api/clubs', directory: new ClubDirectory(db, payments) });
   await app.register(bookingRoutes, { prefix: '/api/bookings', bookings, matches, payments });

@@ -6,6 +6,7 @@ import { accountApi } from '@/api/account.ts';
 import { billingApi } from '@/api/billing.ts';
 import AvatarUpload from '@/components/AvatarUpload.vue';
 import CompanyForm from '@/components/billing/CompanyForm.vue';
+import PrivacyContact from '@/components/PrivacyContact.vue';
 import PersonForm from '@/components/billing/PersonForm.vue';
 import DataExport from '@/components/DataExport.vue';
 import DeleteAccount from '@/components/DeleteAccount.vue';
@@ -181,9 +182,10 @@ const password = useForm(
       <DataExport :email="session.user.email" :is-player="session.user.role === 'player'" />
     </section>
 
-    <section v-if="session.user.role === 'player'">
+    <section>
       <h2>{{ $t('deleteAccount.title') }}</h2>
-      <DeleteAccount :email="session.user.email" />
+      <DeleteAccount v-if="session.user.role === 'player'" :email="session.user.email" />
+      <PrivacyContact v-else about="deletion" class="max-w-lg text-muted" />
     </section>
   </div>
 </template>

@@ -2,7 +2,7 @@ import type { DeleteAccountInput, DeletionPlan } from '@bookpadel/shared';
 import { and, asc, eq, gt, inArray, isNull, lte, ne, or } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Config } from '../../config.ts';
-import { transactionWithRetry, type Db } from '../../db/client.ts';
+import { transactionWithRetry, type Db, type Transaction } from '../../db/client.ts';
 import {
   accountDeletions,
   bookingPlayers,
@@ -25,6 +25,7 @@ import type { UserRow } from '../../plugins/session.ts';
 import type { BookingService } from '../bookings/service.ts';
 import type { MatchService } from '../matches/service.ts';
 import type { PaymentService } from '../payments/service.ts';
+import type { BarredAddresses } from './barred.ts';
 import { eraseAccount, eraseNameFromNotifications } from './erase.ts';
 import { planDeletion } from './plan.ts';
 
@@ -60,6 +61,7 @@ export class AccountDeletion {
     private readonly bookings: BookingService,
     private readonly matches: MatchService,
     private readonly payments: PaymentService,
+    private readonly barredAddresses: BarredAddresses,
     private readonly log: FastifyBaseLogger,
   ) {}
 
@@ -69,6 +71,32 @@ export class AccountDeletion {
 
   async delete(user: UserRow, { password, version, deleteMessages }: DeleteAccountInput): Promise<void> {
     if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'wrong_password');
+    await this.deleteConfirmed(user, 'active', version, deleteMessages);
+  }
+
+  /** Who cannot log in proved with the emailed link that it is them. */
+  deleteSuspended(user: UserRow, version: string, deleteMessages: boolean): Promise<void> {
+    return this.deleteConfirmed(user, 'suspended', version, deleteMessages);
+  }
+
+  /** After a restored backup: the same deletion, as of when it was, without telling anyone again. */
+  async deleteAgain(userId: string, at: Date, hidesMessages: boolean): Promise<boolean> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId));
+    if (user?.role !== 'player' || user.status === 'deleted') return false;
+    await transactionWithRetry(this.db, async (tx) => {
+      const [current] = await tx.select().from(users).where(eq(users.id, userId)).for('update');
+      if (current && current.status !== 'deleted') await this.remove(tx, current, at, hidesMessages);
+    });
+    this.background.run('account deleted again', () => this.advance(userId));
+    return true;
+  }
+
+  private async deleteConfirmed(
+    user: UserRow,
+    status: 'active' | 'suspended',
+    version: string,
+    deleteMessages: boolean,
+  ): Promise<void> {
     // First, so that what is confirmed is true: one of them may have been paid a moment ago, and
     // then the summary is different. When the provider cannot say, deleting goes on and closes them later.
     await this.payments
@@ -78,34 +106,26 @@ export class AccountDeletion {
       // The lock comes first. Booking takes the same one, so none is made in between.
       const [current] = await tx.select().from(users).where(eq(users.id, user.id)).for('update');
       // Also when the password changed while this one was being checked.
-      if (current?.status !== 'active' || current.sessionEpoch !== user.sessionEpoch) throw unauthenticated();
+      if (current?.status !== status || current.sessionEpoch !== user.sessionEpoch) throw unauthenticated();
       const deletedAt = new Date();
       if ((await planDeletion(tx, user.id, deletedAt)).version !== version) throw new AppError(409, 'deletion_changed');
 
-      const paying = await tx
-        .select({ id: payments.id })
-        .from(payments)
-        .where(and(eq(payments.payerId, user.id), inArray(payments.status, ['paid', 'pending'])))
-        .limit(1);
-      const { email, firstName, lastName, locale } = current;
-      if (paying.length > 0) await tx.insert(deletedIdentities).values({ userId: user.id, email, firstName, lastName, locale });
       const friends = await tx
         .select()
         .from(friendships)
         .where(or(eq(friendships.requesterId, user.id), eq(friendships.addresseeId, user.id)));
-      await tx.delete(pendingRegistrations).where(eq(pendingRegistrations.email, email));
-      await tx.update(users).set({ sessionEpoch: current.sessionEpoch + 1 }).where(eq(users.id, user.id));
-      await eraseAccount(tx, this.images, user.id, deleteMessages);
-      await tx.insert(accountDeletions).values({ userId: user.id, deletedAt, hidesMessages: deleteMessages, nextStepAt: deletedAt });
+      const hasPayments = await this.remove(tx, current, deletedAt, deleteMessages);
+      const { email, firstName, locale } = current;
       return {
+        deletedAt,
         person: { email, firstName, locale },
-        hasPayments: paying.length > 0,
+        hasPayments,
         friends: friends.map((row) => (row.requesterId === user.id ? row.addresseeId : row.requesterId)),
       };
     });
 
-    // Only the id: after restoring a backup these accounts have to be deleted again.
-    this.log.info({ userId: user.id }, 'Account deleted');
+    // No personal data. After restoring a backup, `account:delete-again` needs these three.
+    this.log.info({ userId: user.id, deletedAt: done.deletedAt, hidesMessages: deleteMessages }, 'Account deleted');
     this.realtime.disconnect(user.id);
     this.realtime.send(done.friends, 'friends');
     this.background.run('account deleted', () => this.advance(user.id));
@@ -114,11 +134,33 @@ export class AccountDeletion {
       const mail = accountDeletedMail(locale, firstName, this.config.APP_URL, {
         hasPayments: done.hasPayments,
         hidesMessages: deleteMessages,
+        wasSuspended: status === 'suspended',
         contact: this.config.PRIVACY_EMAIL,
       });
       await this.mailer.send({ to: email, ...mail });
     });
     if (deleteMessages) this.background.run('messages hidden', () => this.tellConversations(user.id));
+  }
+
+  /** Returns whether who they were is kept, because they paid online. */
+  private async remove(tx: Transaction, user: UserRow, deletedAt: Date, hidesMessages: boolean): Promise<boolean> {
+    const paying = await tx
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.payerId, user.id), inArray(payments.status, ['paid', 'pending'])))
+      .limit(1);
+    const { id, email, firstName, lastName, locale } = user;
+    if (paying.length > 0) {
+      const identity = { email, firstName, lastName, locale };
+      await tx.insert(deletedIdentities).values({ userId: id, ...identity }).onDuplicateKeyUpdate({ set: identity });
+    }
+    if (user.status === 'suspended') await this.barredAddresses.add(tx, id, email, deletedAt);
+    await tx.delete(pendingRegistrations).where(eq(pendingRegistrations.email, email));
+    await tx.update(users).set({ sessionEpoch: user.sessionEpoch + 1 }).where(eq(users.id, id));
+    await eraseAccount(tx, this.images, id, hidesMessages);
+    const job = { deletedAt, hidesMessages, erasedAt: null, completedAt: null, nextStepAt: deletedAt, attempts: 0 };
+    await tx.insert(accountDeletions).values({ userId: id, ...job }).onDuplicateKeyUpdate({ set: job });
+    return paying.length > 0;
   }
 
   /** Runs with the payment check. Safe to run in several places at once and after any interruption. */

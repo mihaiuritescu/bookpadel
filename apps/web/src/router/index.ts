@@ -68,6 +68,8 @@ export const router = createRouter({
     { path: '/admin/clubs', name: 'admin-clubs', component: () => import('@/views/admin/AdminClubs.vue'), meta: { title: 'adminClubs', access: 'admin' } },
     { path: '/admin/clubs/:id', name: 'admin-club', component: () => import('@/views/admin/AdminClub.vue'), props: true, meta: { title: 'adminClubs', access: 'admin' } },
     { path: '/simulated-payment/:id', name: 'simulated-payment', component: () => import('@/views/SimulatedPayment.vue'), props: true, meta: { title: 'simulatedPayment', access: 'player' } },
+    { path: '/admin/data-requests', name: 'admin-data-requests', component: () => import('@/views/admin/AdminDataRequests.vue'), meta: { title: 'adminDataRequests', access: 'admin' } },
+    { path: '/data-request', name: 'data-request', component: () => import('@/views/DataRequestView.vue'), meta: { title: 'dataRequest' } },
     { path: '/admin/reports', name: 'admin-reports', component: () => import('@/views/admin/AdminReports.vue'), meta: { title: 'adminReports', access: 'admin' } },
     { path: '/:path(.*)*', name: 'not-found', component: () => import('@/views/NotFoundView.vue'), meta: { title: 'notFound' } },
   ],

@@ -1,20 +1,19 @@
 <script setup lang="ts">
-import { deleteAccountSchema, formatTime, type DeletionMatch, type DeletionPlan } from '@bookpadel/shared';
+import { deleteAccountSchema, type DeletionPlan } from '@bookpadel/shared';
 import { ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRouter } from 'vue-router';
 import { accountApi } from '@/api/account.ts';
+import DeletionSummary from '@/components/DeletionSummary.vue';
 import LoadState from '@/components/LoadState.vue';
 import PasswordField from '@/components/PasswordField.vue';
 import Skel from '@/components/Skel.vue';
 import { useForm } from '@/composables/useForm.ts';
-import { useFormat } from '@/composables/useFormat.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
 
 defineProps<{ email: string }>();
 const { t } = useI18n();
-const { shortDay, price } = useFormat();
 const session = useSessionStore();
 const toast = useToastStore();
 const router = useRouter();
@@ -54,17 +53,6 @@ function show() {
   open.value = true;
   void load();
 }
-
-const matchText = (match: DeletionMatch) => `${shortDay(match.date)}, ${formatTime(match.start)}, ${match.clubName}`;
-function moneyText(item: { refund: number; charge?: number; keepsPayment: boolean }): string {
-  return [
-    item.refund > 0 && t('deleteAccount.refund', { amount: price(item.refund) }),
-    item.keepsPayment && t('deleteAccount.keeps'),
-    !!item.charge && t('deleteAccount.charge', { amount: price(item.charge) }),
-  ]
-    .filter(Boolean)
-    .join(' ');
-}
 </script>
 
 <template>
@@ -85,44 +73,7 @@ function moneyText(item: { refund: number; charge?: number; keepsPayment: boolea
           <LoadState v-if="!plan" :failed="failed" class="mb-4" @retry="load">
             <Skel v-for="row in 2" :key="row" height="44px" class="mb-2" />
           </LoadState>
-          <template v-else>
-            <section v-if="plan.cancels.length > 0">
-              <h3>{{ $t('deleteAccount.cancels') }}</h3>
-              <ul>
-                <li v-for="item in plan.cancels" :key="item.id">
-                  {{ matchText(item) }}
-                  <span v-if="moneyText(item)" class="money">{{ moneyText(item) }}</span>
-                </li>
-              </ul>
-            </section>
-            <section v-if="plan.leaves.length > 0">
-              <h3>{{ $t('deleteAccount.leaves') }}</h3>
-              <ul>
-                <li v-for="item in plan.leaves" :key="item.id">
-                  {{ matchText(item) }}
-                  <span v-if="moneyText(item)" class="money">{{ moneyText(item) }}</span>
-                </li>
-              </ul>
-            </section>
-            <section v-if="plan.owed.length > 0">
-              <h3>{{ $t('deleteAccount.owed') }}</h3>
-              <ul>
-                <li v-for="item in plan.owed" :key="item.id">
-                  {{ matchText(item) }}
-                  <span class="money">{{ $t('deleteAccount.owes', { amount: price(item.amount) }) }}</span>
-                </li>
-              </ul>
-            </section>
-          </template>
-
-          <section>
-            <h3>{{ $t('deleteAccount.keptTitle') }}</h3>
-            <ul class="text-muted">
-              <li>{{ $t('deleteAccount.keptPayments') }}</li>
-              <li>{{ $t('deleteAccount.keptMessages') }}</li>
-              <li>{{ $t('deleteAccount.keptReports') }}</li>
-            </ul>
-          </section>
+          <DeletionSummary :plan="plan" />
           <p class="mb-2 text-muted">{{ $t('deleteAccount.exportFirst') }}</p>
 
           <v-checkbox
@@ -148,26 +99,3 @@ function moneyText(item: { refund: number; charge?: number; keepsPayment: boolea
     </v-dialog>
   </div>
 </template>
-
-<style scoped>
-section {
-  margin-bottom: 16px;
-}
-h3 {
-  margin-bottom: 4px;
-  font-weight: 650;
-}
-ul {
-  margin: 0;
-  padding-left: 20px;
-  list-style: disc;
-}
-li {
-  margin-block: 4px;
-  overflow-wrap: anywhere;
-}
-.money {
-  display: block;
-  color: var(--color-muted);
-}
-</style>

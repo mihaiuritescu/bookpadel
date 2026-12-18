@@ -2,6 +2,7 @@ import type { MessageSchema } from './ro.ts';
 
 export const en: MessageSchema = {
   nav: {
+    dataRequests: 'Requests',
     login: 'Log in',
     register: 'Create account',
     home: 'Home',
@@ -23,6 +24,8 @@ export const en: MessageSchema = {
     skip: 'Skip to content',
   },
   titles: {
+    adminDataRequests: 'Data requests',
+    dataRequest: 'Your personal data',
     landing: 'Book padel courts',
     login: 'Log in',
     register: 'Create account',
@@ -148,6 +151,32 @@ export const en: MessageSchema = {
     photoHint: 'JPG, PNG or WebP, up to 10 MB',
     photoSaved: 'Your photo was saved.',
     photoRemoved: 'Your photo was removed.',
+  },
+  privacyContact: {
+    suspended: 'To download your data, delete the account or contest the suspension, write',
+    deletion: 'To delete this account, write',
+    at: 'to',
+    team: 'to the BookPadel team.',
+  },
+  dataRequest: {
+    title: 'Your personal data',
+    lead: 'Your account is suspended. With this link you can still download your data or delete the account.',
+    invalid: 'This link is no longer valid. Write to the BookPadel team for a new one.',
+    barred: 'Because the account is suspended, a fingerprint of your address is kept with the reason for up to 3 years, and the address cannot be used for a new account until then.',
+  },
+  dataRequests: {
+    lead: 'For suspended players who ask by email. The link only goes to the address of the account, so you never see their data.',
+    search: 'Look up',
+    account: '{name}, account since {date}.',
+    suspended: 'The account is suspended. The link lets them download their data or delete it, for 7 days.',
+    send: 'Send the link',
+    sent: 'The link was sent.',
+    canDoItThemselves: 'The account is active: they can do it themselves from their profile.',
+    notPlayer: 'This is not a player account. Club and admin accounts are handled by hand.',
+    none: 'No account has this address.',
+    barred: 'An account with this address was deleted while suspended, on {since}. The address is refused until {until}.',
+    allow: 'Allow the address again',
+    allowed: 'The address can be used again.',
   },
   deleteAccount: {
     title: 'Delete account',
@@ -729,6 +758,7 @@ export const en: MessageSchema = {
     suspendText: '{name} will be logged out and can no longer log in.',
   },
   pay: {
+    notKept: 'The payment details are no longer kept.',
     title: 'How you pay',
     split: 'Everyone pays their part',
     splitNow: '{amount} now',

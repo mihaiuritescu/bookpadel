@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { DEVELOPMENT_KEY } from './modules/deletion/barred.ts';
 
 const flag = z.enum(['true', 'false']).transform((value) => value === 'true');
 
@@ -32,6 +33,8 @@ const envSchema = z.object({
   SEED_DEMO: flag.default(false),
   /** Where people write about their personal data. The data download names it. */
   PRIVACY_EMAIL: optional.pipe(z.email().optional()),
+  /** For the hashes of barred addresses. Production does not start with the default: `modules/deletion/barred.ts`. */
+  EMAIL_HASH_KEY: z.string().default(DEVELOPMENT_KEY),
   /** Without it, payments are simulated in development and not offered in production. */
   STRIPE_SECRET_KEY: optional,
   STRIPE_WEBHOOK_SECRET: optional,
