@@ -8,6 +8,7 @@ import PageSection from '@/components/PageSection.vue';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 import { useToday } from '@/composables/useToday.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
 
 const props = defineProps<{ timezone: string }>();
 const { price, day } = useFormat();
@@ -30,6 +31,7 @@ const KINDS = ['paid', 'paidWithInvoice', 'refunded', 'refundedWithInvoice'] as 
 const totalsOf = (totals: ReceiptTotals) =>
   KINDS.filter((kind) => totals[kind] > 0).map((kind) => ({ kind, amount: kind.startsWith('refunded') ? -totals[kind] : totals[kind] }));
 const signed = (amount: number) => (amount < 0 ? `−${price(-amount)}` : price(amount));
+const { nameOr } = usePersonName();
 </script>
 
 <template>
@@ -63,7 +65,7 @@ const signed = (amount: number) => (amount < 0 ? `−${price(-amount)}` : price(
           <li v-for="(line, index) in receiptDay.lines" :key="index" class="line">
             <span class="w-12 shrink-0 text-muted">{{ line.time }}</span>
             <span class="min-w-0 grow">
-              <strong class="block wrap-anywhere">{{ line.payerName }}</strong>
+              <strong class="block wrap-anywhere">{{ nameOr(line.payerName) }}</strong>
               <span class="block text-sm text-muted">
                 {{ $t(`clubPayments.receipts.${line.kind}`) }} · {{ line.booking.courtName }}, {{ day(line.booking.date) }}, {{ formatTime(line.booking.start) }}
               </span>

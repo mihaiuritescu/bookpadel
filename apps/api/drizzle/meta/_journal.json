@@ -120,6 +120,13 @@
       "when": 1797464716833,
       "tag": "0016_club_refunds",
       "breakpoints": true
+    },
+    {
+      "idx": 17,
+      "version": "5",
+      "when": 1797553092012,
+      "tag": "0017_account_deletion",
+      "breakpoints": true
     }
   ]
 }

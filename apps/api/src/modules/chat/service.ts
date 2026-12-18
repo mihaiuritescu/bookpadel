@@ -387,7 +387,8 @@ function toMessage({ message, sender }: { message: typeof messages.$inferSelect;
       avatarUrl: sender.avatarFile && imageUrl('avatars', sender.avatarFile),
     },
     event: message.event,
-    body: message.body,
+    body: message.hiddenAt ? '' : message.body,
+    isDeleted: message.hiddenAt !== null,
     createdAt: message.createdAt.toISOString(),
   };
 }

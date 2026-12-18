@@ -7,6 +7,7 @@ import ListSkeleton from '@/components/ListSkeleton.vue';
 import LoadState from '@/components/LoadState.vue';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
 import { useLive } from '@/composables/useLive.ts';
 import { useLiveStore } from '@/stores/live.ts';
 
@@ -14,6 +15,7 @@ import { useLiveStore } from '@/stores/live.ts';
 defineEmits<{ navigate: [] }>();
 const { t } = useI18n();
 const { day, ago, price } = useFormat();
+const { nameOr } = usePersonName();
 const live = useLiveStore();
 const { data: notifications, failed, load } = useKeyedLoad(() => 'all', inboxApi.notifications);
 useLive('notification', () => void load());
@@ -32,13 +34,14 @@ watch(notifications, async (list) => {
 const text = (item: AppNotification) =>
   t(`notifications.types.${item.type}`, {
     amount: price(item.amount ?? 0),
-    name: item.actor?.name ?? t(item.type === 'match_cancelled' ? 'notifications.club' : 'notifications.someone'),
+    name: item.actor ? nameOr(item.actor.name) : t(item.type === 'match_cancelled' ? 'notifications.club' : 'notifications.someone'),
   });
 function target(item: AppNotification) {
   // After these the match can no longer be opened.
   if (item.type === 'match_removed' || item.type === 'match_rejected') return { name: 'matches' };
   if (item.match) return { name: 'booking', params: { id: item.match.id } };
-  return item.actor ? { name: 'player', params: { id: item.actor.id } } : { name: 'friends' };
+  // A deleted player has no page.
+  return item.actor?.name ? { name: 'player', params: { id: item.actor.id } } : { name: 'friends' };
 }
 </script>
 

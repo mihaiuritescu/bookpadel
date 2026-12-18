@@ -65,6 +65,8 @@ export class SimulatedProvider implements PaymentProvider {
     return intentId ? { status: 'paid', intentId } : null;
   }
 
+  async forgetCustomer(): Promise<void> {}
+
   async refund(): Promise<boolean> {
     return true;
   }

@@ -23,6 +23,7 @@ import { useLive } from '@/composables/useLive.ts';
 import { usePaymentReturn } from '@/composables/usePaymentReturn.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
 
 const props = defineProps<{ id: string }>();
 const { t, n } = useI18n();
@@ -143,6 +144,7 @@ async function cancel() {
   await change(() => bookingApi.cancel(props.id), t('bookings.cancelDone'));
   dialog.value = null;
 }
+const { firstNameOf } = usePersonName();
 </script>
 
 <template>
@@ -188,7 +190,7 @@ async function cancel() {
 
       <section v-if="isUpcoming && match.myStatus !== 'joined'" class="answer">
         <template v-if="match.myStatus === 'invited'">
-          <p class="text-lg font-semibold">{{ $t('match.inviteTitle', { name: organiser?.firstName }) }}</p>
+          <p class="text-lg font-semibold">{{ $t('match.inviteTitle', { name: firstNameOf(organiser) }) }}</p>
           <p v-if="match.freeSpots === 0" class="mt-1 text-muted">{{ $t('match.inviteFull') }}</p>
           <div class="mt-3 flex flex-wrap gap-2">
             <v-btn color="secondary" size="large" :disabled="match.freeSpots === 0" :loading="pending" @click="change(() => matchApi.accept(id), $t('match.joinedToast'))">{{ $t('match.accept') }}</v-btn>

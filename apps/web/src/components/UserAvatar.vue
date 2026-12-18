@@ -1,4 +1,5 @@
 <script setup lang="ts">
+import { mdiAccountOffOutline } from '@mdi/js';
 import { computed } from 'vue';
 
 const props = defineProps<{
@@ -15,6 +16,7 @@ const initials = computed(() => (props.user.firstName.charAt(0) + props.user.las
     aria-hidden="true"
   >
     <img v-if="user.avatarUrl" :src="user.avatarUrl" alt="" class="h-full w-full object-cover" />
-    <template v-else>{{ initials }}</template>
+    <template v-else-if="initials">{{ initials }}</template>
+    <v-icon v-else :icon="mdiAccountOffOutline" :size="size * 0.55" />
   </span>
 </template>

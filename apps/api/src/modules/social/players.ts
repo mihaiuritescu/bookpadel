@@ -19,7 +19,8 @@ export const toPlayerSummary = (user: UserRow, profile: ProfileRow | null): Play
   preferredSide: profile?.preferredSide ?? null,
 });
 
-export const fullName = (person: { firstName: string; lastName: string }) => `${person.firstName} ${person.lastName}`;
+/** Empty for a deleted player. */
+export const fullName = (person: { firstName: string; lastName: string }) => `${person.firstName} ${person.lastName}`.trim();
 
 /** Both ids in a fixed order, so each pair of people has one key. */
 export const pairKey = (a: string, b: string) => [a, b].sort().join(':');

@@ -58,7 +58,7 @@ export interface AdminReport {
   createdAt: string;
   isClosed: boolean;
   reporter: { id: string; name: string; email: string };
-  reported: { id: string; name: string; email: string; isSuspended: boolean };
+  reported: { id: string; name: string; email: string; isSuspended: boolean; isDeleted: boolean };
   /** The last messages between the two, copied when the report was made. */
   messages: { isFromReported: boolean; body: string; createdAt: string }[];
 }
@@ -172,6 +172,8 @@ export interface ChatMessage {
   sender: Pick<PlayerSummary, 'id' | 'firstName' | 'lastName' | 'avatarUrl'> | null;
   event: RoomEvent | null;
   body: string;
+  /** Taken away by its sender, who deleted their account: the body is empty. */
+  isDeleted: boolean;
   createdAt: string;
 }
 

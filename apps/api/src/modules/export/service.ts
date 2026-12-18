@@ -56,11 +56,11 @@ export class DataExport {
     if (user.role === 'player') {
       const payments = await exportPayments(db, user.id);
       documents.push(
-        ['matches.json', await exportMatches(db, this.matches, user.id)],
+        ['matches.json', await exportMatches(db, this.matches, user.id, user.locale)],
         ['payments.json', payments.list],
-        ['messages.json', await exportMessages(this.chat, user.id)],
+        ['messages.json', await exportMessages(this.chat, user.id, user.locale)],
         ['social.json', await exportSocial(db, this.social, user.id)],
-        ['notifications.json', await exportNotifications(db, user.id)],
+        ['notifications.json', await exportNotifications(db, user.id, user.locale)],
       );
       for (const { name, file } of payments.pdfs) files.push({ name, read: () => this.pdfs.read(file) });
     } else if (user.role === 'club') {

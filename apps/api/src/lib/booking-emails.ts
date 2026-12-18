@@ -1,5 +1,6 @@
 import type { InvoiceKind, Locale, PaymentMode } from '@bookpadel/shared';
 import { renderMail } from './email-templates.ts';
+import { nameIn } from './names.ts';
 
 export interface BookingMailData {
   club: string;
@@ -136,7 +137,7 @@ export function clubBookingMail(
   const details: Rows = [
     [label.when, when],
     [label.court, data.court],
-    [label.player, data.player],
+    [label.player, nameIn(locale, data.player)],
     [label.price, price],
     [label.payment, paymentText[locale][data.paymentMode]],
   ];
@@ -173,17 +174,17 @@ export function matchInviteMail(locale: Locale, name: string, data: BookingMailD
     locale,
     locale === 'ro'
       ? {
-          subject: `${data.player} te invită la padel: ${when}`,
+          subject: `${nameIn(locale, data.player)} te invită la padel: ${when}`,
           greeting: `Salut, ${name}!`,
-          body: `${data.player} te invită la un meci.`,
+          body: `${nameIn(locale, data.player)} te invită la un meci.`,
           details,
           button: 'Răspunde la invitație',
           footer: 'Locurile se ocupă în ordinea răspunsurilor.',
         }
       : {
-          subject: `${data.player} invites you to play padel: ${when}`,
+          subject: `${nameIn(locale, data.player)} invites you to play padel: ${when}`,
           greeting: `Hi ${name},`,
-          body: `${data.player} invites you to a match.`,
+          body: `${nameIn(locale, data.player)} invites you to a match.`,
           details,
           button: 'Answer the invitation',
           footer: 'Spots go to whoever accepts first.',
@@ -206,7 +207,7 @@ export function matchAcceptedMail(locale: Locale, name: string, data: BookingMai
       ? {
           subject: `Ai fost acceptat la meci: ${when}`,
           greeting: `Salut, ${name}!`,
-          body: `${data.player} ți-a acceptat cererea. Joci!`,
+          body: `${nameIn(locale, data.player)} ți-a acceptat cererea. Joci!`,
           details,
           button: 'Vezi meciul',
           footer: 'Dacă nu mai poți ajunge, ieși din meci din timp, ca altcineva să îți ia locul.',
@@ -214,7 +215,7 @@ export function matchAcceptedMail(locale: Locale, name: string, data: BookingMai
       : {
           subject: `You are in: ${when}`,
           greeting: `Hi ${name},`,
-          body: `${data.player} accepted your request. You are playing!`,
+          body: `${nameIn(locale, data.player)} accepted your request. You are playing!`,
           details,
           button: 'View match',
           footer: 'If you cannot make it, leave the match early so someone else can take your spot.',
@@ -237,7 +238,7 @@ export function matchCancelledMail(locale: Locale, name: string, data: BookingMa
       ? {
           subject: `Meci anulat: ${when}`,
           greeting: `Salut, ${name}!`,
-          body: `${data.player} a anulat meciul.${refundText(locale, data)}`,
+          body: `${nameIn(locale, data.player)} a anulat meciul.${refundText(locale, data)}`,
           details,
           button: 'Vezi detaliile',
           footer: 'Poți găsi alt meci în aplicație.',
@@ -245,7 +246,7 @@ export function matchCancelledMail(locale: Locale, name: string, data: BookingMa
       : {
           subject: `Match cancelled: ${when}`,
           greeting: `Hi ${name},`,
-          body: `${data.player} cancelled the match.${refundText(locale, data)}`,
+          body: `${nameIn(locale, data.player)} cancelled the match.${refundText(locale, data)}`,
           details,
           button: 'View details',
           footer: 'You can find another match in the app.',
@@ -351,9 +352,11 @@ export const refundFailedMail = (
   data: PaymentMailData,
   link: string,
   reader: 'player' | 'club' | 'admin',
-  { payer, phone }: { payer: string; phone: string },
-) =>
-  paymentMail(locale, name, data, link, {
+  about: { payer: string; phone: string },
+) => {
+  const { phone } = about;
+  const payer = nameIn(locale, about.payer);
+  return paymentMail(locale, name, data, link, {
     ro: (amount) =>
       ({
         player: {
@@ -397,6 +400,7 @@ export const refundFailedMail = (
         },
       })[reader],
   });
+};
 
 export type InvoiceNews = 'asked' | 'reminder' | 'changed' | 'withdrawn';
 

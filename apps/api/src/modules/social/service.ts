@@ -21,6 +21,8 @@ import { blockedWith, findPlayersFor, fullName, pairKey, sharedMatches, toPlayer
 const SEARCH_RESULTS = 20;
 const REPORTED_MESSAGES = 20;
 
+const emailOf = (person: UserRow) => (person.status === 'deleted' ? '' : person.email);
+
 const contains = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
 export class SocialService {
@@ -232,12 +234,13 @@ export class SocialService {
       details: report.details,
       createdAt: report.createdAt.toISOString(),
       isClosed: report.closedAt !== null,
-      reporter: { id: people.reporter.id, name: fullName(people.reporter), email: people.reporter.email },
+      reporter: { id: people.reporter.id, name: fullName(people.reporter), email: emailOf(people.reporter) },
       reported: {
         id: people.reported.id,
         name: fullName(people.reported),
-        email: people.reported.email,
+        email: emailOf(people.reported),
         isSuspended: people.reported.status === 'suspended',
+        isDeleted: people.reported.status === 'deleted',
       },
       messages: report.messages,
     }));
@@ -252,7 +255,8 @@ export class SocialService {
     const [result] = await this.db
       .update(users)
       .set(suspended ? { status: 'suspended', sessionEpoch: sql`${users.sessionEpoch} + 1` } : { status: 'active' })
-      .where(and(eq(users.id, playerId), eq(users.role, 'player')));
+      // A deleted account never comes back.
+      .where(and(eq(users.id, playerId), eq(users.role, 'player'), ne(users.status, 'deleted')));
     if (result.affectedRows === 0) throw notFound();
     if (suspended) this.realtime.disconnect(playerId);
   }

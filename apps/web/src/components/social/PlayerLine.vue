@@ -3,7 +3,9 @@ import type { PlayerSummary } from '@bookpadel/shared';
 import { RouterLink } from 'vue-router';
 import Skel from '@/components/Skel.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
+import { usePersonName } from '@/composables/usePersonName.ts';
 
+const { isDeleted, fullNameOf } = usePersonName();
 defineProps<{
   /** Null shows a placeholder of the same size. */
   player: PlayerSummary | null;
@@ -13,16 +15,21 @@ defineProps<{
 
 <template>
   <div class="line">
-    <component :is="player ? RouterLink : 'div'" v-bind="player ? { to: { name: 'player', params: { id: player.id } } } : {}" class="who">
+    <component
+      :is="player && !isDeleted(player) ? RouterLink : 'div'"
+      v-bind="player && !isDeleted(player) ? { to: { name: 'player', params: { id: player.id } } } : {}"
+      class="who"
+    >
       <UserAvatar v-if="player" :user="player" :size="44" />
       <Skel v-else width="44px" height="44px" class="shrink-0 rounded-full!" />
       <span class="min-w-0">
         <strong class="block wrap-anywhere">
-          <template v-if="player">{{ player.firstName }} {{ player.lastName }}</template>
+          <template v-if="player">{{ fullNameOf(player) }}</template>
           <Skel v-else width="9em" />
         </strong>
         <span class="block text-sm text-muted">
-          <template v-if="player">
+          <template v-if="player && isDeleted(player)">{{ note }}</template>
+          <template v-else-if="player">
             {{ player.level === null ? $t('player.noLevel') : $t('player.level', { level: $n(player.level, { minimumFractionDigits: 1 }) }) }}
             <template v-if="player.preferredSide"> · {{ $t(`side.${player.preferredSide}`) }}</template>
             <template v-if="note"> · {{ note }}</template>

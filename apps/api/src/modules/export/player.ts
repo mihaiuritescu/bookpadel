@@ -1,4 +1,4 @@
-import { formatTime, type Match } from '@bookpadel/shared';
+import { formatTime, type Locale, type Match } from '@bookpadel/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
 import {
@@ -14,6 +14,7 @@ import {
   refunds,
   reports,
 } from '../../db/schema.ts';
+import { nameIn } from '../../lib/names.ts';
 import { groupBy } from '../../lib/group-by.ts';
 import { bookingTime } from '../bookings/time.ts';
 import type { ChatService } from '../chat/service.ts';
@@ -40,7 +41,7 @@ export async function exportProfile(db: Db, userId: string) {
   };
 }
 
-export async function exportMatches(db: Db, matches: MatchService, userId: string) {
+export async function exportMatches(db: Db, matches: MatchService, userId: string, locale: Locale) {
   const booked = await db
     .select({ id: bookings.id, createdAt: bookings.createdAt })
     .from(bookings)
@@ -70,7 +71,7 @@ export async function exportMatches(db: Db, matches: MatchService, userId: strin
       levelMax: match.levelMax,
     },
     players: match.players.map(({ player, guestName, status, isOrganiser }) => ({
-      name: player ? fullName(player) : guestName,
+      name: nameIn(locale, player ? fullName(player) : guestName),
       isGuest: !player,
       status,
       isOrganiser,
@@ -143,12 +144,12 @@ export async function exportPayments(db: Db, userId: string) {
   return { list, pdfs };
 }
 
-export async function exportMessages(chat: ChatService, userId: string) {
+export async function exportMessages(chat: ChatService, userId: string, locale: Locale) {
   const { current, left } = await chat.readableBy(userId);
   return {
     conversations: current.map(({ conversation, messages }) => ({
       type: conversation.type,
-      with: conversation.other && fullName(conversation.other),
+      with: conversation.other && nameIn(locale, fullName(conversation.other)),
       match: conversation.match && {
         id: conversation.match.id,
         clubName: conversation.match.clubName,
@@ -157,11 +158,12 @@ export async function exportMessages(chat: ChatService, userId: string) {
       },
       // One that was turned down still says "sent", as on the screen.
       request: conversation.request,
-      messages: messages.map(({ sender, event, body, createdAt }) => ({
-        from: sender && fullName(sender),
+      messages: messages.map(({ sender, event, body, isDeleted, createdAt }) => ({
+        from: sender && nameIn(locale, fullName(sender)),
         isMine: !event && sender?.id === userId,
         event,
         text: body,
+        isDeleted,
         createdAt,
       })),
     })),
@@ -197,7 +199,7 @@ export async function exportSocial(db: Db, social: SocialService, userId: string
   };
 }
 
-export async function exportNotifications(db: Db, userId: string) {
+export async function exportNotifications(db: Db, userId: string, locale: Locale) {
   const rows = await db
     .select()
     .from(notifications)
@@ -205,7 +207,7 @@ export async function exportNotifications(db: Db, userId: string) {
     .orderBy(asc(notifications.id));
   return rows.map(({ type, data: { actor, match, amount }, createdAt, readAt }) => ({
     type,
-    from: actor?.name ?? null,
+    from: actor ? nameIn(locale, actor.name) : null,
     match: match ? { id: match.id, clubName: match.clubName, date: match.date, time: formatTime(match.start) } : null,
     amountBani: amount ?? null,
     createdAt,

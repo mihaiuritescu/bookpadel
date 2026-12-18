@@ -41,7 +41,7 @@ export const newPasswordSchema = z
   .max(PASSWORD_MAX_LENGTH, 'password_too_long');
 
 /** For checking an existing password: length rules may change over time. */
-const existingPasswordSchema = z.string('required').min(1, 'required').max(1024, 'password_too_long');
+export const existingPasswordSchema = z.string('required').min(1, 'required').max(1024, 'password_too_long');
 
 export const localeSchema = z.enum(LOCALES);
 

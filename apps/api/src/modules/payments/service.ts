@@ -40,6 +40,7 @@ import { loadMailData } from '../bookings/mail-data.ts';
 import { bookingTime, type BookingRow } from '../bookings/time.ts';
 import type { BillingService } from '../invoices/billing.ts';
 import type { NotificationService } from '../notifications/service.ts';
+import { keptNames, tellDeletedPlayer } from '../deletion/identity.ts';
 import { fullName } from '../social/players.ts';
 import { loadLedger, loadLedgers, outstanding, type Ledger } from './ledger.ts';
 import { loadReceipts } from './receipts.ts';
@@ -341,9 +342,9 @@ export class PaymentService {
    * A player goes. Until the deadline they get their part back; afterwards the
    * court is paid for and nothing changes, so the organiser may not send them away.
    */
-  async playerLeaves(tx: Transaction, booking: BookingRow, entry: EntryRow, isRemoved: boolean): Promise<void> {
+  async playerLeaves(tx: Transaction, booking: BookingRow, entry: EntryRow, isRemoved: boolean, at = new Date()): Promise<void> {
     if (!entry.paymentId) return;
-    const isOpen = booking.paymentState === 'open' && booking.paymentDueAt! > new Date();
+    const isOpen = booking.paymentState === 'open' && booking.paymentDueAt! > at;
     if (!isOpen) {
       if (isRemoved) throw new AppError(409, 'player_paid');
       return;
@@ -351,6 +352,47 @@ export class PaymentService {
     const [payment] = await tx.select().from(payments).where(eq(payments.id, entry.paymentId));
     if (payment) await this.refund(tx, payment, payment.amount);
     await tx.update(bookingPlayers).set({ paymentId: null }).where(eq(bookingPlayers.id, entry.id));
+  }
+
+  // ---- For deleted accounts
+
+  /** Closes every page this person could still pay on. Throws while one is still being made. */
+  async releasePayer(userId: string): Promise<void> {
+    const open = await this.db
+      .select()
+      .from(payments)
+      .where(and(eq(payments.payerId, userId), eq(payments.status, 'pending'), ne(payments.kind, 'auto')));
+    if (open.some(isBeingCreated)) throw new AppError(409, 'payment_in_progress');
+    for (const payment of open) await this.close(payment);
+  }
+
+  /**
+   * Removes the saved cards of a deleted player's bookings, each once nothing can still need it.
+   * Returns whether none is left.
+   */
+  async forgetCards(userId: string): Promise<boolean> {
+    const saved = await this.db
+      .select()
+      .from(bookings)
+      .where(and(eq(bookings.organiserId, userId), isNotNull(bookings.customerId)));
+    let left = saved.length;
+    for (const booking of saved) {
+      if (booking.paymentState === 'open') continue;
+      const all = await this.db.select().from(payments).where(eq(payments.bookingId, booking.id)).orderBy(asc(payments.id));
+      if (all.some((payment) => payment.status === 'pending')) continue;
+      const [moving] = await this.db
+        .select({ id: refunds.id })
+        .from(refunds)
+        .where(and(inArray(refunds.paymentId, [...all.map((payment) => payment.id), '']), eq(refunds.status, 'pending')))
+        .limit(1);
+      if (moving) continue;
+      // Saved at the account that took the first payment, as in `collect`.
+      const account = all.find((payment) => payment.status === 'paid')?.account;
+      if (account) await this.providerOf(account).forgetCustomer(account, booking.customerId!);
+      await this.db.update(bookings).set({ customerId: null, cardId: null }).where(eq(bookings.id, booking.id));
+      left--;
+    }
+    return left === 0;
   }
 
   /** After the deadline a cancelled court still has to be paid for. */
@@ -436,6 +478,14 @@ export class PaymentService {
       .select()
       .from(refunds)
       .where(inArray(refunds.paymentId, [...rows.map((row) => row.payment.id), '']));
+    // Only where money has to be returned or collected does the club still need to know who it was.
+    const unsettled = rows.filter(
+      ({ payment, payer }) =>
+        payer.status === 'deleted' &&
+        (payment.status === 'failed' || refundRows.some((refund) => refund.paymentId === payment.id && refund.status === 'failed')),
+    );
+    const kept = await keptNames(this.db, unsettled.map(({ payer }) => payer.id));
+    const needsName = new Set(unsettled.map(({ payment }) => payment.id));
     return {
       provider: this.providers.mode,
       isConnected: !!club.paymentAccount && this.providers.of(club.paymentAccount) === this.providers.current,
@@ -451,7 +501,7 @@ export class PaymentService {
           amount: payment.amount,
           refunded: mine.reduce((total, refund) => total + (refund.status === 'failed' ? 0 : refund.amount), 0),
           refundFailed: mine.some((refund) => refund.status === 'failed'),
-          payerName: fullName(payer),
+          payerName: (needsName.has(payment.id) && kept.get(payer.id)) || fullName(payer),
           createdAt: (payment.paidAt ?? payment.createdAt).toISOString(),
           booking: { date, start, courtName: court.name },
         };
@@ -1141,10 +1191,13 @@ export class PaymentService {
       });
       const owners = place.ownerId ? await this.db.select().from(users).where(eq(users.id, place.ownerId)) : [];
       const details = { ...data, amount, dueAt: null, isOrganiser: booking.organiserId === payerId };
-      const about = { payer: fullName(payer), phone: place.phone };
+      const isDeleted = payer.status === 'deleted';
+      const name = isDeleted ? (await keptNames(this.db, [payerId])).get(payerId) : fullName(payer);
+      const about = { payer: name ?? '', phone: place.phone };
+      if (isDeleted) await tellDeletedPlayer({ db: this.db, mailer: this.mailer, config: this.config }, payerId, booking.id, amount, { kind: 'refund_failed' });
       const { APP_URL } = this.config;
       const mails = [
-        { user: payer, reader: 'player' as const, link: `${APP_URL}/bookings/${booking.id}` },
+        ...(isDeleted ? [] : [payer]).map((user) => ({ user, reader: 'player' as const, link: `${APP_URL}/bookings/${booking.id}` })),
         ...owners.map((user) => ({ user, reader: 'club' as const, link: `${APP_URL}/club/payments` })),
         ...(await this.admins()).map((user) => ({ user, reader: 'admin' as const, link: `${APP_URL}/admin/clubs/${place.id}` })),
       ];
@@ -1176,6 +1229,11 @@ export class PaymentService {
     const data = await loadMailData(this.db, booking.id);
     const [user] = await this.db.select().from(users).where(eq(users.id, userId));
     if (!data || !user) return;
+    if (user.status === 'deleted') {
+      const kind = type === 'payment_charged' ? 'charged' : type === 'payment_failed' ? 'charge_failed' : null;
+      if (kind) await tellDeletedPlayer({ db: this.db, mailer: this.mailer, config: this.config }, userId, booking.id, amount, { kind });
+      return;
+    }
     const { date, start } = bookingTime(booking, data.timezone);
     await this.notifications.send([userId], type, {
       match: { id: booking.id, clubName: data.club, date, start },

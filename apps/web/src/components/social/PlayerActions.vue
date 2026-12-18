@@ -14,6 +14,8 @@ const props = defineProps<{
   playerId: string;
   /** Tells the menus apart where there are several. */
   name?: string;
+  /** Deleted their account: only a report still makes sense. */
+  isGone?: boolean;
 }>();
 const emit = defineEmits<{ blocked: [] }>();
 const { t } = useI18n();
@@ -44,7 +46,7 @@ async function block() {
       </template>
       <v-list>
         <slot />
-        <v-list-item :title="$t('player.block')" @click="dialog = 'block'" />
+        <v-list-item v-if="!isGone" :title="$t('player.block')" @click="dialog = 'block'" />
         <v-list-item :title="$t('player.report')" @click="dialog = 'report'" />
       </v-list>
     </v-menu>

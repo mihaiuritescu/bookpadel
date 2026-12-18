@@ -8,6 +8,7 @@ import LoadState from '@/components/LoadState.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
 
 const { t } = useI18n();
 const { date, clock } = useFormat();
@@ -34,7 +35,11 @@ async function close(id: string) {
   await load();
 }
 const reporterText = (report: AdminReport) =>
-  t('reports.by', { name: `${report.reporter.name} (${report.reporter.email})`, date: date(report.createdAt) });
+  t('reports.by', {
+    name: report.reporter.email ? `${report.reporter.name} (${report.reporter.email})` : nameOr(report.reporter.name),
+    date: date(report.createdAt),
+  });
+const { nameOr } = usePersonName();
 </script>
 
 <template>
@@ -52,20 +57,22 @@ const reporterText = (report: AdminReport) =>
       <article v-for="report in reports" :key="report.id">
         <h2>{{ $t(`player.reasons.${report.reason}`) }}</h2>
         <p class="mt-1 wrap-anywhere">
-          <strong>{{ report.reported.name }}</strong>, {{ report.reported.email }}
+          <strong>{{ nameOr(report.reported.name) }}</strong><template v-if="report.reported.email">, {{ report.reported.email }}</template>
           <span v-if="report.reported.isSuspended" class="font-semibold text-[rgb(var(--v-theme-error))]"> · {{ $t('reports.isSuspended') }}</span>
         </p>
         <p class="wrap-anywhere text-muted">{{ reporterText(report) }}</p>
         <p v-if="report.details" class="mt-3 wrap-anywhere whitespace-pre-line">{{ report.details }}</p>
         <details v-if="report.messages.length > 0" class="mt-3">
           <summary>{{ $t('reports.messages') }} ({{ report.messages.length }})</summary>
-          <p v-for="(message, index) in report.messages" :key="index" class="mt-2 wrap-anywhere whitespace-pre-line"><span class="text-sm text-muted">{{ date(message.createdAt) }}, {{ clock(message.createdAt) }}</span><br /><strong>{{ message.isFromReported ? report.reported.name : report.reporter.name }}:</strong> {{ message.body }}</p>
+          <p v-for="(message, index) in report.messages" :key="index" class="mt-2 wrap-anywhere whitespace-pre-line"><span class="text-sm text-muted">{{ date(message.createdAt) }}, {{ clock(message.createdAt) }}</span><br /><strong>{{ nameOr(message.isFromReported ? report.reported.name : report.reporter.name) }}:</strong> {{ message.body }}</p>
         </details>
         <p v-else class="mt-3 text-muted">{{ $t('reports.noMessages') }}</p>
         <div class="mt-4 flex flex-wrap gap-2">
           <v-btn v-if="!report.isClosed" color="primary" :disabled="pending" @click="close(report.id)">{{ $t('reports.close') }}</v-btn>
-          <v-btn v-if="report.reported.isSuspended" variant="outlined" color="primary" :disabled="pending" @click="setSuspended(report.reported.id, false)">{{ $t('reports.unsuspend') }}</v-btn>
-          <v-btn v-else variant="outlined" color="error" :disabled="pending" @click="ask(report.reported)">{{ $t('reports.suspend') }}</v-btn>
+          <template v-if="!report.reported.isDeleted">
+            <v-btn v-if="report.reported.isSuspended" variant="outlined" color="primary" :disabled="pending" @click="setSuspended(report.reported.id, false)">{{ $t('reports.unsuspend') }}</v-btn>
+            <v-btn v-else variant="outlined" color="error" :disabled="pending" @click="ask(report.reported)">{{ $t('reports.suspend') }}</v-btn>
+          </template>
         </div>
       </article>
     </template>

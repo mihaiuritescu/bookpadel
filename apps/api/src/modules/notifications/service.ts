@@ -1,7 +1,7 @@
 import type { AppNotification, NotificationData, NotificationType } from '@bookpadel/shared';
 import { and, count, desc, eq, inArray, isNull } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
-import { notifications } from '../../db/schema.ts';
+import { notifications, users } from '../../db/schema.ts';
 import type { Realtime } from '../../lib/realtime.ts';
 
 const SHOWN = 50;
@@ -21,7 +21,13 @@ export class NotificationService {
   ) {}
 
   async send(userIds: readonly string[], type: NotificationType, data: NotificationData): Promise<void> {
+    if (userIds.length === 0) return;
+    const deleted = await this.db
+      .select({ id: users.id })
+      .from(users)
+      .where(and(inArray(users.id, [...userIds]), eq(users.status, 'deleted')));
     for (const userId of new Set(userIds)) {
+      if (deleted.some((user) => user.id === userId)) continue;
       const [created] = await this.db.insert(notifications).values({ userId, type, data }).$returningId();
       const [row] = await this.db.select().from(notifications).where(eq(notifications.id, created!.id));
       if (row) this.realtime.send([userId], 'notification', toNotification(row));

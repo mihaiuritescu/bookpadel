@@ -1,0 +1,258 @@
+import type { DeleteAccountInput, DeletionPlan } from '@bookpadel/shared';
+import { and, asc, eq, gt, inArray, isNull, lte, ne, or } from 'drizzle-orm';
+import type { FastifyBaseLogger } from 'fastify';
+import type { Config } from '../../config.ts';
+import { transactionWithRetry, type Db } from '../../db/client.ts';
+import {
+  accountDeletions,
+  bookingPlayers,
+  bookings,
+  conversationMembers,
+  deletedIdentities,
+  friendships,
+  payments,
+  pendingRegistrations,
+  users,
+} from '../../db/schema.ts';
+import { AppError, unauthenticated } from '../../errors.ts';
+import type { BackgroundTasks } from '../../lib/background.ts';
+import { accountDeletedMail } from '../../lib/deletion-emails.ts';
+import type { ImageStore } from '../../lib/images.ts';
+import type { Mailer } from '../../lib/mailer.ts';
+import { verifyPassword } from '../../lib/passwords.ts';
+import type { Realtime } from '../../lib/realtime.ts';
+import type { UserRow } from '../../plugins/session.ts';
+import type { BookingService } from '../bookings/service.ts';
+import type { MatchService } from '../matches/service.ts';
+import type { PaymentService } from '../payments/service.ts';
+import { eraseAccount, eraseNameFromNotifications } from './erase.ts';
+import { planDeletion } from './plan.ts';
+
+const MINUTE_MS = 60_000;
+/**
+ * Longer than any request lasts. One that was running when the account was deleted can still
+ * write something, so erasing is repeated after this.
+ */
+const REQUESTS_END_MS = 2 * MINUTE_MS;
+/** While one check works on it, no other one or server does. */
+const CLAIMED_MS = 3 * MINUTE_MS;
+/** Saved cards wait until the money has settled. */
+const SETTLING_MS = 10 * MINUTE_MS;
+const MOST_WAIT_MINUTES = 24 * 60;
+const BATCH = 20;
+
+/**
+ * Deleting happens in two parts. At once, in one transaction: nobody can log in and the
+ * personal data is gone. Then, repeated until it worked: bookings are cancelled and matches
+ * left by the normal rules, as of the moment of deleting, and saved cards are removed once
+ * their money has settled. Deleting is never refused for money or bookings.
+ */
+export class AccountDeletion {
+  private isTicking = false;
+
+  constructor(
+    private readonly db: Db,
+    private readonly config: Config,
+    private readonly mailer: Mailer,
+    private readonly images: ImageStore,
+    private readonly background: BackgroundTasks,
+    private readonly realtime: Realtime,
+    private readonly bookings: BookingService,
+    private readonly matches: MatchService,
+    private readonly payments: PaymentService,
+    private readonly log: FastifyBaseLogger,
+  ) {}
+
+  plan(userId: string): Promise<DeletionPlan> {
+    return planDeletion(this.db, userId, new Date());
+  }
+
+  async delete(user: UserRow, { password, version, deleteMessages }: DeleteAccountInput): Promise<void> {
+    if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'wrong_password');
+    // First, so that what is confirmed is true: one of them may have been paid a moment ago, and
+    // then the summary is different. When the provider cannot say, deleting goes on and closes them later.
+    await this.payments
+      .releasePayer(user.id)
+      .catch((error: unknown) => this.log.warn({ err: error, userId: user.id }, 'Could not close payment pages before deleting'));
+    const done = await transactionWithRetry(this.db, async (tx) => {
+      // The lock comes first. Booking takes the same one, so none is made in between.
+      const [current] = await tx.select().from(users).where(eq(users.id, user.id)).for('update');
+      // Also when the password changed while this one was being checked.
+      if (current?.status !== 'active' || current.sessionEpoch !== user.sessionEpoch) throw unauthenticated();
+      const deletedAt = new Date();
+      if ((await planDeletion(tx, user.id, deletedAt)).version !== version) throw new AppError(409, 'deletion_changed');
+
+      const paying = await tx
+        .select({ id: payments.id })
+        .from(payments)
+        .where(and(eq(payments.payerId, user.id), inArray(payments.status, ['paid', 'pending'])))
+        .limit(1);
+      const { email, firstName, lastName, locale } = current;
+      if (paying.length > 0) await tx.insert(deletedIdentities).values({ userId: user.id, email, firstName, lastName, locale });
+      const friends = await tx
+        .select()
+        .from(friendships)
+        .where(or(eq(friendships.requesterId, user.id), eq(friendships.addresseeId, user.id)));
+      await tx.delete(pendingRegistrations).where(eq(pendingRegistrations.email, email));
+      await tx.update(users).set({ sessionEpoch: current.sessionEpoch + 1 }).where(eq(users.id, user.id));
+      await eraseAccount(tx, this.images, user.id, deleteMessages);
+      await tx.insert(accountDeletions).values({ userId: user.id, deletedAt, hidesMessages: deleteMessages, nextStepAt: deletedAt });
+      return {
+        person: { email, firstName, locale },
+        hasPayments: paying.length > 0,
+        friends: friends.map((row) => (row.requesterId === user.id ? row.addresseeId : row.requesterId)),
+      };
+    });
+
+    // Only the id: after restoring a backup these accounts have to be deleted again.
+    this.log.info({ userId: user.id }, 'Account deleted');
+    this.realtime.disconnect(user.id);
+    this.realtime.send(done.friends, 'friends');
+    this.background.run('account deleted', () => this.advance(user.id));
+    this.background.run('account deleted email', async () => {
+      const { email, firstName, locale } = done.person;
+      const mail = accountDeletedMail(locale, firstName, this.config.APP_URL, {
+        hasPayments: done.hasPayments,
+        hidesMessages: deleteMessages,
+        contact: this.config.PRIVACY_EMAIL,
+      });
+      await this.mailer.send({ to: email, ...mail });
+    });
+    if (deleteMessages) this.background.run('messages hidden', () => this.tellConversations(user.id));
+  }
+
+  /** Runs with the payment check. Safe to run in several places at once and after any interruption. */
+  async tick(): Promise<void> {
+    if (this.isTicking) return;
+    this.isTicking = true;
+    try {
+      const due = await this.db
+        .select({ userId: accountDeletions.userId })
+        .from(accountDeletions)
+        .where(and(isNull(accountDeletions.completedAt), lte(accountDeletions.nextStepAt, new Date())))
+        .orderBy(asc(accountDeletions.nextStepAt))
+        .limit(BATCH);
+      for (const { userId } of due) {
+        await this.advance(userId).catch((error: unknown) => this.log.error({ err: error, userId }, 'Account deletion step failed'));
+      }
+    } finally {
+      this.isTicking = false;
+    }
+  }
+
+  private async advance(userId: string): Promise<void> {
+    const where = eq(accountDeletions.userId, userId);
+    const now = new Date();
+    const [claimed] = await this.db
+      .update(accountDeletions)
+      .set({ nextStepAt: new Date(now.getTime() + CLAIMED_MS) })
+      .where(and(where, isNull(accountDeletions.completedAt), lte(accountDeletions.nextStepAt, now)));
+    if (claimed.affectedRows === 0) return;
+    const [job] = await this.db.select().from(accountDeletions).where(where);
+    if (!job) return;
+    const { deletedAt, hidesMessages, attempts } = job;
+
+    let failures = 0;
+    const attempt = async (what: string, work: () => Promise<unknown>) => {
+      try {
+        await work();
+      } catch (error) {
+        failures++;
+        this.log.error({ err: error, userId, what }, 'Could not finish a part of deleting an account');
+      }
+    };
+
+    let { erasedAt } = job;
+    if (!erasedAt) {
+      await attempt('bookings and matches', () => this.letGo(userId, deletedAt, attempt));
+      await attempt('personal data', () =>
+        transactionWithRetry(this.db, (tx) => eraseAccount(tx, this.images, userId, hidesMessages)),
+      );
+      await attempt('notifications', () => eraseNameFromNotifications(this.db, userId));
+      if (failures === 0 && now.getTime() - deletedAt.getTime() >= REQUESTS_END_MS) {
+        await this.forgetIdentityWithoutPayments(userId);
+        erasedAt = now;
+      }
+    }
+    let completedAt: Date | null = null;
+    if (erasedAt) {
+      await attempt('saved cards', async () => {
+        if (await this.payments.forgetCards(userId)) completedAt = new Date();
+      });
+    }
+
+    const pause =
+      failures > 0
+        ? Math.min(2 ** (attempts + 1), MOST_WAIT_MINUTES) * MINUTE_MS
+        : erasedAt
+          ? SETTLING_MS
+          : Math.max(0, deletedAt.getTime() + REQUESTS_END_MS - Date.now());
+    await this.db
+      .update(accountDeletions)
+      .set({
+        erasedAt,
+        completedAt,
+        attempts: failures > 0 ? attempts + 1 : 0,
+        nextStepAt: new Date(Date.now() + pause),
+      })
+      .where(where);
+  }
+
+  /** Cancels, leaves and takes back. What fails is counted, and does not stop the rest. */
+  private async letGo(
+    userId: string,
+    at: Date,
+    attempt: (what: string, work: () => Promise<unknown>) => Promise<void>,
+  ): Promise<void> {
+    const [user] = await this.db.select().from(users).where(eq(users.id, userId));
+    if (!user) return;
+    // First, so that a payment that arrived just now confirms its booking before that is cancelled.
+    await attempt('open payment pages', () => this.payments.releasePayer(userId));
+
+    const organised = await this.db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(and(eq(bookings.organiserId, userId), eq(bookings.status, 'confirmed'), gt(bookings.startsAt, at)));
+    for (const { id } of organised) await attempt('cancelling', () => this.bookings.cancelAsPlayer(user, id, at));
+
+    const joined = await this.db
+      .select({ id: bookings.id })
+      .from(bookingPlayers)
+      .innerJoin(bookings, eq(bookings.id, bookingPlayers.bookingId))
+      .where(
+        and(
+          eq(bookingPlayers.userId, userId),
+          eq(bookingPlayers.status, 'joined'),
+          ne(bookings.organiserId, userId),
+          eq(bookings.status, 'confirmed'),
+          // One that started meanwhile can only be left as it is.
+          gt(bookings.startsAt, new Date()),
+        ),
+      );
+    for (const { id } of joined) await attempt('leaving', () => this.matches.leave(user, id, at));
+    await attempt('invitations', () => this.matches.forget(userId));
+  }
+
+  private async forgetIdentityWithoutPayments(userId: string): Promise<void> {
+    const [paying] = await this.db
+      .select({ id: payments.id })
+      .from(payments)
+      .where(and(eq(payments.payerId, userId), inArray(payments.status, ['paid', 'pending'])))
+      .limit(1);
+    if (!paying) await this.db.delete(deletedIdentities).where(eq(deletedIdentities.userId, userId));
+  }
+
+  private async tellConversations(userId: string): Promise<void> {
+    const mine = await this.db
+      .select({ id: conversationMembers.conversationId })
+      .from(conversationMembers)
+      .where(eq(conversationMembers.userId, userId));
+    for (const { id } of mine) {
+      const others = await this.db
+        .select({ id: conversationMembers.userId })
+        .from(conversationMembers)
+        .where(and(eq(conversationMembers.conversationId, id), ne(conversationMembers.userId, userId)));
+      this.realtime.send(others.map((member) => member.id), 'conversation', id);
+    }
+  }
+}

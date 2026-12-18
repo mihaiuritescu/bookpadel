@@ -13,6 +13,7 @@ import Skel from '@/components/Skel.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
 
 defineProps<{ club: ClubDetails }>();
 const route = useRoute();
@@ -37,6 +38,7 @@ async function savePayAtClub(value: unknown) {
   await saving.run(async () => set(await clubPaymentApi.setPayAtClub(value === true)), t('common.saved'));
   payAtClub.value = undefined;
 }
+const { nameOr } = usePersonName();
 </script>
 
 <template>
@@ -81,7 +83,7 @@ async function savePayAtClub(value: unknown) {
       <ul v-else class="m-0 list-none p-0">
         <li v-for="payment in data.payments" :key="payment.id" class="payment">
           <span class="min-w-0 grow">
-            <strong class="block wrap-anywhere">{{ payment.payerName }}</strong>
+            <strong class="block wrap-anywhere">{{ nameOr(payment.payerName) }}</strong>
             <span class="block text-muted">{{ $t(`clubPayments.kinds.${payment.kind}`) }} · {{ payment.booking.courtName }}, {{ day(payment.booking.date) }}, {{ formatTime(payment.booking.start) }}</span>
             <span v-if="payment.status === 'failed'" class="error">{{ $t('clubPayments.failed') }}</span>
             <span v-if="payment.refundFailed" class="error">{{ $t('clubPayments.refundFailed') }}</span>
