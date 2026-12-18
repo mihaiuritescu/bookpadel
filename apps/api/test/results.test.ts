@@ -347,10 +347,13 @@ describe('correcting a result that counts', () => {
     expect(code(await answerChange(first, match.id, true))).toBe('not_found');
   });
 
-  it('is never accepted by silence, and is dropped after a week', async () => {
+  it('is never accepted by silence, and is dropped after a day', async () => {
     const match = await confirmedMatch();
     const [first, , third] = match.players as [Player, Player, Player];
     await change(third, match.id, input(match.teams, { sets: swapped }));
+    const [proposal] = await t.db.select().from(matchResults).where(eq(matchResults.bookingId, match.id));
+    const lasts = new Date(proposal!.change!.expiresAt).getTime() - new Date(proposal!.change!.submittedAt).getTime();
+    expect(lasts).toBe(24 * 60 * 60 * 1000);
     await t.app.results.tick();
     expect((await view(first, match.id)).result).toMatchObject({ winner: 'a', change: expect.anything() });
 
@@ -366,11 +369,11 @@ describe('correcting a result that counts', () => {
     expect((await change(third, match.id, input(match.teams, { sets: swapped }))).statusCode).toBe(200);
   });
 
-  it('can be made for a month after the match, and not for longer', async () => {
-    const recent = await confirmedMatch({ ageDays: 29 });
+  it('can be made for a week after the match, and not for longer', async () => {
+    const recent = await confirmedMatch({ ageDays: 6 });
     expect((await view(recent.players[0]!, recent.id)).canChangeResult).toBe(true);
     expect((await change(recent.players[2]!, recent.id, input(recent.teams, { sets: swapped }))).statusCode).toBe(200);
-    const old = await confirmedMatch({ ageDays: 31 });
+    const old = await confirmedMatch({ ageDays: 8 });
     expect((await view(old.players[0]!, old.id)).canChangeResult).toBe(false);
     expect(code(await change(old.players[2]!, old.id, input(old.teams, { sets: swapped })))).toBe('result_too_late');
   });

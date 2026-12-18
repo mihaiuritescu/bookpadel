@@ -10,9 +10,9 @@ export const RESULT_ENTRY_DAYS = 7;
 /** An opponent who does not answer has accepted after this long. */
 export const RESULT_AUTO_CONFIRM_HOURS = 24;
 /** A result that counts can be corrected for this long after the match. */
-export const RESULT_CHANGE_DAYS = 30;
+export const RESULT_CHANGE_DAYS = 7;
 /** A correction nobody answers is dropped after this long, and the result stays as it was. */
-export const RESULT_CHANGE_ANSWER_DAYS = 7;
+export const RESULT_CHANGE_ANSWER_DAYS = 1;
 
 /** Games, or points in a super tie-break. */
 export interface SetScore {
