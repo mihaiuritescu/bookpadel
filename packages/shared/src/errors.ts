@@ -13,6 +13,7 @@ export const ERROR_CODES = [
   'account_suspended',
   'token_invalid',
   'wrong_password',
+  'deletion_changed',
   'image_invalid',
   'image_too_large',
   'club_exists',

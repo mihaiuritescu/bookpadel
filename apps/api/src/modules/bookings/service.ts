@@ -23,7 +23,7 @@ import { alias } from 'drizzle-orm/mysql-core';
 import type { Config } from '../../config.ts';
 import { isDuplicateKeyError, transactionWithRetry, type Db, type Transaction } from '../../db/client.ts';
 import { bookingPlayers, bookings, bookingSlots, clubs, courts, users } from '../../db/schema.ts';
-import { AppError, notFound } from '../../errors.ts';
+import { AppError, notFound, unauthenticated } from '../../errors.ts';
 import type { BackgroundTasks } from '../../lib/background.ts';
 import {
   bookingCancelledByClubMail,
@@ -73,7 +73,9 @@ export class BookingService {
       const now = new Date();
       // All locks come first: what is read afterwards is then up to date, and an
       // owner changing prices or closing days waits for us, or we for them.
-      await tx.select({ id: users.id }).from(users).where(eq(users.id, player.id)).for('update');
+      const [locked] = await tx.select({ status: users.status }).from(users).where(eq(users.id, player.id)).for('update');
+      // Deleted or suspended since the request began.
+      if (locked?.status !== 'active') throw unauthenticated();
       const [target] = await tx
         .select({ club: clubs, court: courts })
         .from(courts)
@@ -154,7 +156,8 @@ export class BookingService {
     await this.matches.inviteAgain(row.organiser, bookingId, row.booking.inviteFromId).catch(() => {});
   }
 
-  async cancelAsPlayer(player: UserRow, bookingId: string): Promise<Match> {
+  /** `at`: when they decided it, which for a deleted account can be a little earlier than now. */
+  async cancelAsPlayer(player: UserRow, bookingId: string, at = new Date()): Promise<Match> {
     await transactionWithRetry(this.db, async (tx) => {
       const [booking] = await tx
         .select()
@@ -162,10 +165,9 @@ export class BookingService {
         .where(and(eq(bookings.id, bookingId), eq(bookings.organiserId, player.id)))
         .for('update');
       if (!booking || booking.status !== 'confirmed') throw notFound();
-      const now = new Date();
-      if (booking.startsAt <= now) throw new AppError(409, 'booking_started');
+      if (booking.startsAt <= at) throw new AppError(409, 'booking_started');
       await this.release(tx, booking.id, 'player', null);
-      if (isFreeToCancel(booking, now)) await this.payments.refundAll(tx, booking);
+      if (isFreeToCancel(booking, at)) await this.payments.refundAll(tx, booking);
       else await this.payments.collectAfterCancelling(tx, booking);
     });
     this.payments.followUp(bookingId);
@@ -215,7 +217,7 @@ export class BookingService {
       kind: booking.kind,
       courtId: booking.courtId,
       customerName: player ? fullName(player) : booking.customerName,
-      customerContact: player ? player.email : booking.customerPhone,
+      customerContact: player ? (player.status === 'deleted' ? null : player.email) : booking.customerPhone,
       note: booking.note,
       players: playersOf(booking),
       payment: paymentOf(booking),

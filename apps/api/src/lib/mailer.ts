@@ -11,6 +11,19 @@ export interface Mailer {
   send(mail: Mail): Promise<void>;
 }
 
+// A domain that can never exist (RFC 2606).
+const DELETED_DOMAIN = '@deleted.invalid';
+
+/** Takes the place of a deleted player's address, which has to be unique. */
+export const placeholderEmail = (userId: string) => `${userId}${DELETED_DOMAIN}`;
+
+/** Around the mailer of the whole app, so that no email anywhere goes to a deleted account. */
+export const withoutDeleted = (mailer: Mailer): Mailer => ({
+  send: async (mail) => {
+    if (!mail.to.endsWith(DELETED_DOMAIN)) await mailer.send(mail);
+  },
+});
+
 /**
  * What can be logged about an email that was not sent. The library's own error has the
  * address in its message, its stack and several fields, and mail servers quote it as they like,

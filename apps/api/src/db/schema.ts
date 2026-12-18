@@ -63,7 +63,8 @@ export const users = mysqlTable('users', {
   email: varchar('email', { length: 254 }).notNull().unique(),
   passwordHash: varchar('password_hash', { length: 255 }).notNull(),
   role: mysqlEnum('role', USER_ROLES).notNull(),
-  status: mysqlEnum('status', ['active', 'suspended']).notNull().default('active'),
+  /** `deleted`: only the id is left, so that matches, chats and payments of others stay whole. Never active again. */
+  status: mysqlEnum('status', ['active', 'suspended', 'deleted']).notNull().default('active'),
   firstName: varchar('first_name', { length: 60 }).notNull(),
   lastName: varchar('last_name', { length: 60 }).notNull(),
   avatarFile: varchar('avatar_file', { length: 100 }),
@@ -103,6 +104,40 @@ export const pendingRegistrations = mysqlTable(
     index('pending_registrations_expires_idx').on(table.expiresAt),
   ],
 );
+
+/** What is still to be done for a deleted account, and afterwards the proof that it was. No personal data. */
+export const accountDeletions = mysqlTable(
+  'account_deletions',
+  {
+    userId: varchar('user_id', { length: 36 })
+      .primaryKey()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    deletedAt: date('deleted_at').notNull().$defaultFn(() => new Date()),
+    /** They also took their messages away from the others. */
+    hidesMessages: boolean('hides_messages').notNull(),
+    /** Bookings are cancelled, matches left, and nothing written meanwhile is left. */
+    erasedAt: date('erased_at'),
+    /** The saved cards are gone from the provider too. */
+    completedAt: date('completed_at'),
+    nextStepAt: date('next_step_at').notNull().$defaultFn(() => new Date()),
+    attempts: int('attempts').notNull().default(0),
+  },
+  (table) => [index('account_deletions_due_idx').on(table.completedAt, table.nextStepAt)],
+);
+
+/**
+ * Who a deleted player was, only for those who paid online: for settling their money and for
+ * legal claims. Never shown in matches, chats or lists, and read only by `modules/deletion`.
+ */
+export const deletedIdentities = mysqlTable('deleted_identities', {
+  userId: varchar('user_id', { length: 36 })
+    .primaryKey()
+    .references(() => users.id, { onDelete: 'cascade' }),
+  email: varchar('email', { length: 254 }).notNull(),
+  firstName: varchar('first_name', { length: 60 }).notNull(),
+  lastName: varchar('last_name', { length: 60 }).notNull(),
+  locale: mysqlEnum('locale', LOCALES).notNull(),
+});
 
 /** Single-use links sent by email. Only a hash of the token is stored. */
 export const authTokens = mysqlTable(
@@ -405,6 +440,8 @@ export const messages = mysqlTable(
     senderId: userRef('sender_id'),
     event: mysqlEnum('event', ROOM_EVENTS),
     body: varchar('body', { length: MESSAGE_MAX_LENGTH }).notNull(),
+    /** Taken away from the others by its sender. The text stays a while, for reports. */
+    hiddenAt: date('hidden_at'),
     createdAt: createdAt(),
   },
   (table) => [index('messages_conversation_idx').on(table.conversationId, table.id)],

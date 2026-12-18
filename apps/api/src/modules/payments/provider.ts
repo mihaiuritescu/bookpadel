@@ -73,6 +73,8 @@ export interface PaymentProvider {
   chargeSavedCard(charge: SavedCardCharge): Promise<ChargeAnswer>;
   /** What became of a charge, without sending it again. Null when there is none. */
   findCharge(lookup: ChargeLookup): Promise<ChargeState | null>;
+  /** Deletes a saved customer and with it the card. Also fine when it is gone already. */
+  forgetCustomer(account: string, customerId: string): Promise<void>;
   /** False when it cannot be done at all. True can still turn into a failure weeks later. */
   refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<boolean>;
 }

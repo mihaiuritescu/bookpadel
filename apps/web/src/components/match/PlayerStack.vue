@@ -1,9 +1,11 @@
 <script setup lang="ts">
 import type { Match } from '@bookpadel/shared';
 import { computed } from 'vue';
+import { usePersonName } from '@/composables/usePersonName.ts';
 import UserAvatar from '@/components/UserAvatar.vue';
 
 const props = defineProps<{ match: Match }>();
+const { nameOr } = usePersonName();
 const people = computed(() =>
   props.match.players
     .filter((entry) => entry.status === 'joined')
@@ -22,7 +24,7 @@ const people = computed(() =>
       <UserAvatar v-for="person in people" :key="person.id" :user="person" :size="28" class="item" />
       <span v-for="spot in match.freeSpots" :key="spot" class="item free" />
     </span>
-    <span class="visually-hidden">{{ people.map((person) => person.firstName).join(', ') }}.</span>
+    <span class="visually-hidden">{{ people.map((person) => nameOr(person.firstName)).join(', ') }}.</span>
     <span class="text-sm text-muted">{{ $t('match.freeSpots', match.freeSpots) }}</span>
   </span>
 </template>

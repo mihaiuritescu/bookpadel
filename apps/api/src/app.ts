@@ -20,7 +20,7 @@ import { ImageStore } from './lib/images.ts';
 import { BackgroundTasks } from './lib/background.ts';
 import { SafeLogController, withSafeLogging } from './lib/logging.ts';
 import { Realtime } from './lib/realtime.ts';
-import type { Mailer } from './lib/mailer.ts';
+import { withoutDeleted, type Mailer } from './lib/mailer.ts';
 import { PdfFiles } from './lib/pdf-files.ts';
 import { checkTrustedProxies } from './lib/proxies.ts';
 import { adminRoutes } from './modules/admin/routes.ts';
@@ -34,6 +34,8 @@ import { chatRoutes, inboxRoutes } from './modules/chat/routes.ts';
 import { ChatService } from './modules/chat/service.ts';
 import { clubRoutes } from './modules/clubs/routes.ts';
 import { ClubService } from './modules/clubs/service.ts';
+import { deletionRoutes } from './modules/deletion/routes.ts';
+import { AccountDeletion } from './modules/deletion/service.ts';
 import { exportRoutes } from './modules/export/routes.ts';
 import { DataExport } from './modules/export/service.ts';
 import { inviteLinkRoutes, matchRoutes } from './modules/matches/routes.ts';
@@ -65,6 +67,7 @@ declare module 'fastify' {
     background: BackgroundTasks;
     payments: PaymentService;
     invoices: InvoiceRequests;
+    deletion: AccountDeletion;
     /** Lets tests break a payment on purpose. */
     simulatedPayments: SimulatedProvider;
   }
@@ -104,7 +107,8 @@ function toErrorBody(error: FastifyError | AppError): { status: number; body: Ap
   return respond(500, 'internal');
 }
 
-export async function buildApp({ config, db, redis, mailer, logger = true }: AppDeps) {
+export async function buildApp({ config, db, redis, mailer: anyMailer, logger = true }: AppDeps) {
+  const mailer = withoutDeleted(anyMailer);
   if (config.NODE_ENV === 'production') checkTrustedProxies(config.TRUSTED_PROXIES);
   const app = Fastify({
     logger: withSafeLogging(logger),
@@ -190,6 +194,9 @@ export async function buildApp({ config, db, redis, mailer, logger = true }: App
   const matches = new MatchService(db, mailer, config, background, realtime, notifications, chat, payments);
   const bookings = new BookingService(db, mailer, config, background, matches, payments, billing);
   const auth = new AuthService(db, mailer, config);
+  const deletion = new AccountDeletion(db, config, mailer, images, background, realtime, bookings, matches, payments, app.log);
+  app.decorate('deletion', deletion);
+  await app.register(deletionRoutes, { prefix: '/api/me/deletion', deletion });
   await app.register(authRoutes, { prefix: '/api/auth', db, auth, background, realtime });
   await app.register(meRoutes, { prefix: '/api/me', db, images });
   await app.register(exportRoutes, {

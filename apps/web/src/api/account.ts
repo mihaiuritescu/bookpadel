@@ -1,5 +1,7 @@
 import type {
   ChangePasswordInput,
+  DeleteAccountInput,
+  DeletionPlan,
   LoginInput,
   RegisterInput,
   SessionResponse,
@@ -19,6 +21,9 @@ export const accountApi = {
   forgotPassword: (email: string) => http.post('/auth/forgot-password', { email }),
   resetPassword: (token: string, password: string) => http.post('/auth/reset-password', { token, password }),
   changePassword: (input: ChangePasswordInput) => http.post('/auth/change-password', input),
+  deletionPlan: () => http.get<DeletionPlan>('/me/deletion').then(({ data }) => data),
+  /** Longer than others: it first closes open payment pages at Stripe. */
+  remove: (input: DeleteAccountInput) => http.post('/me/deletion', input, { timeout: 90_000 }),
   prepareExport: (password: string) => http.post('/me/export', { password }),
   /** A plain link, once prepared: the browser downloads it with its cookies. */
   exportUrl: '/api/me/export',

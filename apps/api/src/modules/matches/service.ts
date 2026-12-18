@@ -408,13 +408,13 @@ export class MatchService {
   }
 
   /** Also takes back a request to join. The organiser cannot leave, only cancel. */
-  async leave(user: UserRow, bookingId: string): Promise<void> {
+  async leave(user: UserRow, bookingId: string, at = new Date()): Promise<void> {
     const status = await this.change(bookingId, async (tx, match) => {
       const entry = match.entries.find((item) => item.userId === user.id);
       const canLeave = entry?.status === 'joined' || entry?.status === 'requested';
       if (!entry || !canLeave || match.booking.organiserId === user.id) throw notFound();
       if (entry.status === 'requested') await this.requireNoBlock(tx, match, user.id);
-      await this.payments.playerLeaves(tx, match.booking, entry, false);
+      await this.payments.playerLeaves(tx, match.booking, entry, false, at);
       await tx.delete(bookingPlayers).where(eq(bookingPlayers.id, entry.id));
       await leaveRoom(tx, bookingId, user.id);
       return entry.status;
@@ -425,6 +425,21 @@ export class MatchService {
     }
     this.payments.followUp(bookingId);
     await this.broadcast(bookingId, [user.id]);
+  }
+
+  /** A deleted player's invitations, requests and refusals. Where they played, they stay. */
+  async forget(userId: string): Promise<void> {
+    const gone = await this.db
+      .select({ id: bookingPlayers.id, bookingId: bookingPlayers.bookingId })
+      .from(bookingPlayers)
+      .where(and(eq(bookingPlayers.userId, userId), ne(bookingPlayers.status, 'joined')));
+    for (const { id, bookingId } of gone) {
+      await transactionWithRetry(this.db, async (tx) => {
+        await tx.select({ id: bookings.id }).from(bookings).where(eq(bookings.id, bookingId)).for('update');
+        await tx.delete(bookingPlayers).where(and(eq(bookingPlayers.id, id), ne(bookingPlayers.status, 'joined')));
+      });
+      await this.broadcast(bookingId, []);
+    }
   }
 
   /** Everyone in the match hears about it, except the person who cancelled. */

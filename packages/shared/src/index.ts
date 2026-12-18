@@ -9,4 +9,5 @@ export * from './bookings.ts';
 export * from './social.ts';
 export * from './payments.ts';
 export * from './invoices.ts';
+export * from './deletion.ts';
 export * from './add-to-calendar.ts';

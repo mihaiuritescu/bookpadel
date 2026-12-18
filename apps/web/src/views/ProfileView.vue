@@ -8,6 +8,7 @@ import AvatarUpload from '@/components/AvatarUpload.vue';
 import CompanyForm from '@/components/billing/CompanyForm.vue';
 import PersonForm from '@/components/billing/PersonForm.vue';
 import DataExport from '@/components/DataExport.vue';
+import DeleteAccount from '@/components/DeleteAccount.vue';
 import LevelPicker from '@/components/LevelPicker.vue';
 import LoadState from '@/components/LoadState.vue';
 import PasswordField from '@/components/PasswordField.vue';
@@ -178,6 +179,11 @@ const password = useForm(
     <section>
       <h2>{{ $t('dataExport.title') }}</h2>
       <DataExport :email="session.user.email" :is-player="session.user.role === 'player'" />
+    </section>
+
+    <section v-if="session.user.role === 'player'">
+      <h2>{{ $t('deleteAccount.title') }}</h2>
+      <DeleteAccount :email="session.user.email" />
     </section>
   </div>
 </template>

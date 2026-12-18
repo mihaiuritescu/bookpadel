@@ -4,6 +4,7 @@ import { mdiTennisBall } from '@mdi/js';
 import { useI18n } from 'vue-i18n';
 import Skel from '@/components/Skel.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
+import { usePersonName } from '@/composables/usePersonName.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useSessionStore } from '@/stores/session.ts';
 
@@ -14,19 +15,21 @@ defineProps<{
 const session = useSessionStore();
 const { t } = useI18n();
 const { shortDay, ago } = useFormat();
+const { fullNameOf, firstNameOf } = usePersonName();
 
 /** The date comes first: people often play at the same club. */
 function title(item: Conversation) {
-  if (item.other) return `${item.other.firstName} ${item.other.lastName}`;
+  if (item.other) return fullNameOf(item.other);
   return item.match ? `${shortDay(item.match.date)}, ${formatTime(item.match.start)}, ${item.match.clubName}` : '';
 }
 function preview(item: Conversation) {
   const last = item.lastMessage;
   if (item.request === 'received') return t('messages.request');
   if (!last) return t('messages.first');
-  if (last.event) return t(`messages.events.${last.event}`, { name: last.sender?.firstName });
+  if (last.event) return t(`messages.events.${last.event}`, { name: firstNameOf(last.sender) });
   if (last.sender?.id === session.user?.id) return t('messages.you', { text: last.body });
-  return item.match ? `${last.sender?.firstName}: ${last.body}` : last.body;
+  const text = last.isDeleted ? t('messages.deleted') : last.body;
+  return item.match ? `${firstNameOf(last.sender)}: ${text}` : text;
 }
 </script>
 

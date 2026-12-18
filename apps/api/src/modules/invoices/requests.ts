@@ -25,6 +25,7 @@ import type { Realtime } from '../../lib/realtime.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import { loadMailData } from '../bookings/mail-data.ts';
 import { bookingTime, type BookingRow } from '../bookings/time.ts';
+import { tellDeletedPlayer } from '../deletion/identity.ts';
 import type { NotificationService } from '../notifications/service.ts';
 import type { BillingService } from './billing.ts';
 
@@ -236,6 +237,11 @@ export class InvoiceRequests {
       const data = await loadMailData(this.db, booking.id);
       const [payer] = await this.db.select().from(users).where(eq(users.id, payerId));
       if (!data || !payer) return;
+      if (payer.status === 'deleted') {
+        const deps = { db: this.db, mailer: this.mailer, config: this.config };
+        await tellDeletedPlayer(deps, payerId, booking.id, view.amount, { kind: 'invoice_issued', number });
+        return;
+      }
       const { date, start } = bookingTime(booking, data.timezone);
       await this.notifications.send([payerId], 'invoice_issued', {
         match: { id: booking.id, clubName: data.club, date, start },

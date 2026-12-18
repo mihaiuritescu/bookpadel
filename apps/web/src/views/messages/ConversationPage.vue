@@ -3,7 +3,7 @@ import { MESSAGE_MAX_LENGTH, type ChatMessage, type ContactResponse, type Conver
 import { mdiArrowLeft, mdiSend } from '@mdi/js';
 import { computed, nextTick, onBeforeUnmount, onMounted, ref, useTemplateRef } from 'vue';
 import { useI18n } from 'vue-i18n';
-import { useRouter } from 'vue-router';
+import { RouterLink, useRouter } from 'vue-router';
 import { ApiError } from '@/api/client.ts';
 import { chatApi } from '@/api/social.ts';
 import LoadState from '@/components/LoadState.vue';
@@ -16,6 +16,7 @@ import { useFormat } from '@/composables/useFormat.ts';
 import { useLive } from '@/composables/useLive.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
 
 // Either an existing conversation (id) or a first message to a player (playerId).
 const props = defineProps<{ id?: string; playerId?: string }>();
@@ -179,6 +180,7 @@ async function answer(accept: boolean) {
   } else await router.replace({ name: 'messages' });
 }
 
+const { isDeleted, fullNameOf, firstNameOf } = usePersonName();
 const other = computed(() => conversation.value?.other ?? contact.value?.player);
 const notice = computed(() => {
   if (conversation.value?.isBlocked || contact.value?.mode === 'blocked') return t('messages.cannotWrite');
@@ -205,12 +207,17 @@ const lines = computed(() =>
         <Skel width="40px" height="40px" class="rounded-full!" />
         <strong><Skel width="9em" /></strong>
       </template>
-      <RouterLink v-else-if="other" :to="{ name: 'player', params: { id: other.id } }" class="title">
+      <component
+        :is="isDeleted(other) ? 'div' : RouterLink"
+        v-else-if="other"
+        v-bind="isDeleted(other) ? {} : { to: { name: 'player', params: { id: other.id } } }"
+        class="title"
+      >
         <UserAvatar :user="other" :size="40" />
-        <h2>{{ other.firstName }} {{ other.lastName }}</h2>
-      </RouterLink>
+        <h2>{{ fullNameOf(other) }}</h2>
+      </component>
       <!-- Also for someone who looks suspended: a report must stay possible after they block you. -->
-      <PlayerActions v-if="state === 'ready' && other" :player-id="other.id" class="ml-auto" @blocked="load" />
+      <PlayerActions v-if="state === 'ready' && other" :player-id="other.id" :is-gone="isDeleted(other)" class="ml-auto" @blocked="load" />
       <RouterLink v-else-if="conversation?.match" :to="{ name: 'booking', params: { id: conversation.match.id } }" class="title">
         <span class="min-w-0">
           <h2>{{ conversation.match.clubName }}</h2>
@@ -232,12 +239,13 @@ const lines = computed(() =>
         </div>
         <template v-for="line in lines" :key="line.message.id">
           <p v-if="line.isNewDay" class="event font-semibold">{{ messageDay(line.message.createdAt) }}</p>
-          <p v-if="line.message.event" class="event">{{ $t(`messages.events.${line.message.event}`, { name: line.message.sender?.firstName }) }}</p>
+          <p v-if="line.message.event" class="event">{{ $t(`messages.events.${line.message.event}`, { name: firstNameOf(line.message.sender) }) }}</p>
           <div v-else class="bubble-row" :class="{ mine: line.isMine, start: line.isStart }">
             <UserAvatar v-if="isRoom && !line.isMine && line.message.sender" :user="line.message.sender" :size="28" :class="{ invisible: !line.isStart }" />
             <div class="bubble">
-              <strong v-if="isRoom && !line.isMine && line.isStart" class="block text-sm">{{ line.message.sender?.firstName }}</strong>
-              <span class="wrap-anywhere whitespace-pre-wrap">{{ line.message.body }}</span>
+              <strong v-if="isRoom && !line.isMine && line.isStart" class="block text-sm">{{ firstNameOf(line.message.sender) }}</strong>
+              <em v-if="line.message.isDeleted" class="text-muted">{{ $t('messages.deleted') }}</em>
+              <span v-else class="wrap-anywhere whitespace-pre-wrap">{{ line.message.body }}</span>
               <time :datetime="line.message.createdAt">{{ clock(line.message.createdAt) }}</time>
             </div>
           </div>
@@ -247,7 +255,7 @@ const lines = computed(() =>
     <v-btn v-if="missed" color="primary" class="missed" @click="scrollToEnd">{{ $t('messages.newer') }}</v-btn>
 
     <footer v-if="conversation?.request === 'received' && !conversation.isBlocked">
-      <p>{{ $t('messages.requestReceived', { name: other?.firstName }) }}</p>
+      <p>{{ $t('messages.requestReceived', { name: firstNameOf(other) }) }}</p>
       <div class="mt-3 flex gap-2">
         <v-btn color="primary" :loading="answering" @click="answer(true)">{{ $t('match.accept') }}</v-btn>
         <v-btn variant="text" :disabled="answering" @click="answer(false)">{{ $t('match.decline') }}</v-btn>

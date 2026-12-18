@@ -174,6 +174,18 @@ export class StripeProvider implements PaymentProvider {
     return found;
   }
 
+  /**
+   * Not redaction: redacted payments can no longer be refunded and lose every dispute.
+   * The key needs write access to Customers for this.
+   */
+  async forgetCustomer(account: string, customerId: string): Promise<void> {
+    try {
+      await this.stripe.customers.del(customerId, {}, { stripeAccount: account });
+    } catch (error) {
+      if (!(error instanceof Stripe.errors.StripeInvalidRequestError && error.code === 'resource_missing')) throw error;
+    }
+  }
+
   async refund(refund: { refundId: string; account: string; intentId: string; amount: number }): Promise<boolean> {
     try {
       const { status } = await this.stripe.refunds.create(

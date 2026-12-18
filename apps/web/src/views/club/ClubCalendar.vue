@@ -25,6 +25,7 @@ import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 import { useToday } from '@/composables/useToday.ts';
 import { useToastStore } from '@/stores/toast.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
 
 const props = defineProps<{ club: ClubDetails }>();
 const ROW_PX = 30;
@@ -110,7 +111,8 @@ function onSaved(updated: CalendarResponse) {
 const viewing = ref<CalendarEntry>();
 const viewOpen = ref(false);
 const reason = ref('');
-const titleOf = (entry: CalendarEntry) => (entry.kind === 'block' ? t('calendar.blocked') : (entry.customerName ?? ''));
+const { nameOr } = usePersonName();
+const titleOf = (entry: CalendarEntry) => (entry.kind === 'block' ? t('calendar.blocked') : nameOr(entry.customerName));
 function paymentText({ status, payment, price: total }: CalendarEntry) {
   if (!payment) return '';
   if (status === 'pending') return t('clubPayments.calendar.pending');
@@ -213,7 +215,7 @@ async function cancel(entry: CalendarEntry) {
           <p class="text-lg font-semibold">{{ playing(viewing.start, viewing.duration) }}</p>
           <p v-if="viewing.kind === 'player'">{{ $t('calendar.player') }}</p>
           <p v-if="viewing.customerContact" class="wrap-anywhere">{{ viewing.customerContact }}</p>
-          <p v-if="viewing.players.length > 0" class="wrap-anywhere">{{ $t('match.players') }}: {{ viewing.players.join(', ') }}</p>
+          <p v-if="viewing.players.length > 0" class="wrap-anywhere">{{ $t('match.players') }}: {{ viewing.players.map(nameOr).join(', ') }}</p>
           <p v-if="viewing.payment" :class="{ 'font-semibold text-[rgb(var(--v-theme-error))]': viewing.payment.state === 'overdue' }">{{ paymentText(viewing) }}</p>
           <p v-else-if="viewing.price !== null">{{ price(viewing.price) }}</p>
           <p v-if="viewing.note" class="mt-2 wrap-anywhere">{{ viewing.note }}</p>

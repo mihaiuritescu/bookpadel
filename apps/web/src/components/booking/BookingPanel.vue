@@ -185,7 +185,7 @@ if (earlierId && session.user?.role === 'player') {
     .get(earlierId)
     .then((match) => {
       const others = match.players.flatMap((entry) =>
-        entry.status === 'joined' && entry.player && entry.player.id !== session.user?.id ? entry.player.firstName : [],
+        entry.status === 'joined' && entry.player?.firstName && entry.player.id !== session.user?.id ? entry.player.firstName : [],
       );
       if (match.myStatus === 'joined' && others.length > 0) group.value = others;
     })

@@ -1,5 +1,5 @@
 import type { LoginInput, RegisterInput } from '@bookpadel/shared';
-import { and, eq, gt, lt, sql } from 'drizzle-orm';
+import { and, eq, gt, lt, ne, sql } from 'drizzle-orm';
 import type { Config } from '../../config.ts';
 import { isDuplicateKeyError, type Db } from '../../db/client.ts';
 import { authTokens, pendingRegistrations, playerProfiles, users } from '../../db/schema.ts';
@@ -133,7 +133,7 @@ export class AuthService {
   }
 
   private async findByEmail(email: string): Promise<UserRow | undefined> {
-    const [user] = await this.db.select().from(users).where(eq(users.email, email));
+    const [user] = await this.db.select().from(users).where(and(eq(users.email, email), ne(users.status, 'deleted')));
     return user;
   }
 

@@ -25,6 +25,8 @@ export async function startFakeStripe() {
      * `processing`: the answer comes before the end. `declined`: the card is refused.
      */
     charge: 'ok' as 'ok' | 'lost' | 'down' | 'processing' | 'declined',
+    /** Deleting customers: `forbidden` is a key without write access to them. */
+    customers: 'ok' as 'ok' | 'forbidden' | 'missing',
     /** Reading and listing charges fails. */
     lookupDown: false,
     /** The answer to a charge waits for this. */
@@ -35,6 +37,7 @@ export async function startFakeStripe() {
   const keys = new Map<string, { body: string; status: number; answer: object }>();
   const charges: { key: string; description: string }[] = [];
   const reads: string[] = [];
+  const deletedCustomers: { id: string; account: string }[] = [];
   let last = 0;
   const id = (prefix: string) => `${prefix}_${Date.now().toString(36)}${++last}`;
 
@@ -130,6 +133,13 @@ export async function startFakeStripe() {
       return send(status, answer);
     }
 
+    if (kind === 'customers' && request.method === 'DELETE') {
+      if (behaviour.customers === 'forbidden') return send(403, failure('invalid_request_error', 'No permission'));
+      if (behaviour.customers === 'missing') return send(404, failure('invalid_request_error', 'No such customer', { code: 'resource_missing' }));
+      deletedCustomers.push({ id: first!, account });
+      return send(200, { id: first, object: 'customer', deleted: true });
+    }
+
     if (kind === 'refunds') {
       return send(200, { id: id('re'), object: 'refund', status: 'succeeded', amount: Number(form.get('amount')) });
     }
@@ -144,6 +154,7 @@ export async function startFakeStripe() {
     keys,
     charges,
     reads,
+    deletedCustomers,
     addIntent,
     /** Someone pays on a checkout page. False when it is closed. */
     payPage(pageUrl: string): boolean {
@@ -158,9 +169,10 @@ export async function startFakeStripe() {
       return true;
     },
     reset() {
-      Object.assign(behaviour, { charge: 'ok', lookupDown: false, gate: null });
+      Object.assign(behaviour, { charge: 'ok', customers: 'ok', lookupDown: false, gate: null });
       charges.length = 0;
       reads.length = 0;
+      deletedCustomers.length = 0;
     },
     close() {
       server.closeAllConnections();

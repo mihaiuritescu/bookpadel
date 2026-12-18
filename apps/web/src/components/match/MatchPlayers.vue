@@ -7,6 +7,7 @@ import { matchApi } from '@/api/social.ts';
 import PlayerActions from '@/components/social/PlayerActions.vue';
 import PlayerLine from '@/components/social/PlayerLine.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
+import { usePersonName } from '@/composables/usePersonName.ts';
 import { useAction } from '@/composables/useAction.ts';
 import { useSessionStore } from '@/stores/session.ts';
 
@@ -15,6 +16,7 @@ const emit = defineEmits<{ changed: [match: Match] }>();
 const session = useSessionStore();
 const { t } = useI18n();
 const { pending, run } = useAction();
+const { isDeleted, fullNameOf } = usePersonName();
 
 const withStatus = (status: MatchPlayer['status']) => props.match.players.filter((entry) => entry.status === status);
 const groups = computed(() =>
@@ -31,7 +33,7 @@ const groups = computed(() =>
 );
 
 const nameOf = (entry: MatchPlayer) =>
-  entry.player ? `${entry.player.firstName} ${entry.player.lastName}` : (entry.guestName ?? '');
+  entry.player ? fullNameOf(entry.player) : entry.guestName || t('match.guest');
 function noteOf(entry: MatchPlayer) {
   const role = entry.isOrganiser ? t('match.organiser') : entry.player?.id === session.user?.id ? t('match.you') : null;
   const paid = entry.hasPaid && props.match.payment.mode === 'split' ? t('pay.paid') : null;
@@ -65,12 +67,12 @@ async function removeAsked(entry: MatchPlayer) {
           <v-btn v-if="canChange && !entry.isOrganiser" variant="text" :aria-label="`${$t('match.remove')}: ${nameOf(entry)}`" @click="ask(entry)">
             {{ $t('match.remove') }}
           </v-btn>
-          <PlayerActions v-if="isOther(entry)" :player-id="entry.player.id" :name="nameOf(entry)" @blocked="reload" />
+          <PlayerActions v-if="isOther(entry)" :player-id="entry.player.id" :name="nameOf(entry)" :is-gone="isDeleted(entry.player)" @blocked="reload" />
         </PlayerLine>
         <div v-else class="flex items-center gap-3 py-2">
           <UserAvatar :user="{ firstName: entry.guestName ?? '', lastName: '', avatarUrl: null }" :size="44" />
           <span class="grow">
-            <strong class="block wrap-anywhere">{{ entry.guestName }}</strong>
+            <strong class="block wrap-anywhere">{{ nameOf(entry) }}</strong>
             <span class="text-sm text-muted">{{ $t('match.guest') }}</span>
           </span>
           <v-btn v-if="canChange" variant="text" :aria-label="`${$t('match.remove')}: ${nameOf(entry)}`" @click="ask(entry)">{{ $t('match.remove') }}</v-btn>

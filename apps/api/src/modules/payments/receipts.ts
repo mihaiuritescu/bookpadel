@@ -13,6 +13,7 @@ import {
 import { and, asc, eq, gte, isNotNull, lt, ne } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
 import { bookings, courts, payments, refunds, users, type clubs } from '../../db/schema.ts';
+import { nameIn } from '../../lib/names.ts';
 import { fullName } from '../social/players.ts';
 
 type ClubRow = typeof clubs.$inferSelect;
@@ -143,7 +144,7 @@ export function receiptsCsv(receipts: ReceiptsResponse, locale: Locale): string 
         csvCell(day.date),
         csvCell(line.time),
         csvCell(text[line.kind]),
-        csvCell(line.payerName),
+        csvCell(nameIn(locale, line.payerName)),
         money(line.kind === 'refund' ? -line.amount : line.amount),
         csvCell(line.hasInvoiceRequest ? text.yes : text.no),
         csvCell(`${line.booking.date} ${formatTime(line.booking.start)}`),
