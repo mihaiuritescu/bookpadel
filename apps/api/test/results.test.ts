@@ -642,6 +642,17 @@ describe('levels from matches', () => {
     expect(await levelOf(first)).toBe(afterwards.after);
   });
 
+  it('takes a match out of the level and the statistics when its booking is cancelled', async () => {
+    const match = await confirmedMatch();
+    await idle();
+    const [first] = match.players as [Player];
+    expect(await levelOf(first)).toBeGreaterThan(3);
+    await t.db.update(bookings).set({ status: 'cancelled' }).where(eq(bookings.id, match.id));
+    await t.app.results.tick();
+    expect(await levelOf(first)).toBe(3);
+    expect(((await first.send('GET', '/api/me/stats')).json() as PlayerStats).played).toBe(0);
+  });
+
   it('takes the level back when a correction makes the match friendly', async () => {
     const match = await confirmedMatch();
     await idle();

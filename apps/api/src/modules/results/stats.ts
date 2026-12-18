@@ -30,7 +30,7 @@ export async function playerStats(db: Db, userId: string): Promise<PlayerStats> 
     .from(matchResultPlayers)
     .innerJoin(matchResults, eq(matchResults.id, matchResultPlayers.resultId))
     .innerJoin(bookings, eq(bookings.id, matchResults.bookingId))
-    .where(and(eq(matchResultPlayers.userId, userId), confirmed));
+    .where(and(eq(matchResultPlayers.userId, userId), confirmed, eq(bookings.status, 'confirmed')));
   mine.sort((first, second) => second.startsAt.getTime() - first.startsAt.getTime());
 
   const stats: PlayerStats = {
