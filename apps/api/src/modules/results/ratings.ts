@@ -1,4 +1,4 @@
-import { and, asc, desc, eq, gt, inArray, isNotNull, lt, or } from 'drizzle-orm';
+import { and, asc, desc, eq, gt, inArray, isNotNull, lt, ne, or } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import { transactionWithRetry, type Db, type Transaction } from '../../db/client.ts';
 import { bookings, locks, matchResultPlayers, matchResults, playerProfiles } from '../../db/schema.ts';
@@ -39,6 +39,7 @@ export class Ratings {
     try {
       do {
         this.isAskedAgain = false;
+        await this.markCancelled();
         for (let round = 0; round < MOST_ROUNDS; round++) {
           if (!(await this.workInEarliest())) break;
         }
@@ -48,6 +49,24 @@ export class Ratings {
     } finally {
       this.isRunning = false;
     }
+  }
+
+  /**
+   * A match that was cancelled after its result counted no longer counts: its result is marked, so
+   * that its effect is taken out. Nothing needs to tell this part when a booking is cancelled.
+   */
+  private async markCancelled(): Promise<void> {
+    const stale = await this.db
+      .selectDistinct({ id: matchResults.id })
+      .from(matchResultPlayers)
+      .innerJoin(matchResults, eq(matchResults.id, matchResultPlayers.resultId))
+      .innerJoin(bookings, eq(bookings.id, matchResults.bookingId))
+      .where(and(isNotNull(matchResultPlayers.levelAfter), ne(bookings.status, 'confirmed'), eq(matchResults.ratingPending, false)));
+    if (stale.length === 0) return;
+    await this.db
+      .update(matchResults)
+      .set({ ratingPending: true })
+      .where(inArray(matchResults.id, stale.map(({ id }) => id)));
   }
 
   /** Returns whether there was something to do. */
@@ -70,7 +89,7 @@ export class Ratings {
 
     const isFromHere = or(gt(bookings.endsAt, from.endsAt), and(eq(bookings.endsAt, from.endsAt), gtOrEqual(matchResults.id, from.id)));
     const order = await tx
-      .select({ id: matchResults.id })
+      .select({ id: matchResults.id, bookingStatus: bookings.status })
       .from(matchResults)
       .innerJoin(bookings, eq(bookings.id, matchResults.bookingId))
       .where(isFromHere)
@@ -87,7 +106,7 @@ export class Ratings {
           .for('update')
       ).map((result) => [result.id, result]),
     );
-    const results = order.flatMap(({ id }) => (locked.has(id) ? [{ result: locked.get(id)! }] : []));
+    const results = order.flatMap(({ id, bookingStatus }) => (locked.has(id) ? [{ result: locked.get(id)!, bookingStatus }] : []));
     const rows = await tx
       .select()
       .from(matchResultPlayers)
@@ -128,9 +147,9 @@ export class Ratings {
       // Who declared nothing, and whose profile is gone, is told apart below: from a level kept with the match.
     }
 
-    for (const { result } of results) {
+    for (const { result, bookingStatus } of results) {
       const mine = rows.filter((row) => row.resultId === result.id && row.userId !== null);
-      const isRated = result.status === 'confirmed' && result.isCompetitive && mine.length > 0;
+      const isRated = result.status === 'confirmed' && bookingStatus === 'confirmed' && result.isCompetitive && mine.length > 0;
       if (!isRated) {
         const stale = mine.filter((row) => row.levelAfter !== null);
         if (stale.length > 0) {
