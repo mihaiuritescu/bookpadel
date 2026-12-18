@@ -48,6 +48,7 @@
 - A refund the club makes in its own Stripe dashboard counts as the club lowering the price: the booking stays, nobody is charged for that amount at the deadline, and it shrinks the invoice or asks for a credit note like any refund. It needs the webhook.
 - Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
 - A player account nobody used for 3 years (no login, visit or new password) gets an email a month before the end of the third year, and is deleted a month later, with the normal deletion: messages stay as "deleted player". Any visit in between cancels it. Not touched: players with a booking, match or money still going on, suspended players, clubs and admins. 3 years is a rule of ours (GDPR 5(1)(e)), not a legal period.
+- A player can wait for a time with no free court: a day, a start and a length, on any court of the club. Where a court is free they book it instead. When a court is given back (a cancellation by the player or the club, a payment page that ran out, a deleted account), everyone waiting for that time gets a notification and an email, within 15 seconds. Nothing is held and nothing is booked for them: whoever books first has it, and the message says so. A list holds 25 players and a player waits for 10 times at most. A time that is full again tells them again the next time. Whoever gets a match at that time, or is suspended, is not told, and an entry ends when its time starts. Clubs see how many wait for a time, never who. Entries are in the data download and erased with the account.
 - Anyone can search clubs and see free times; booking needs a player account.
 - Approved clubs can change anything without a new approval.
 - Login with email and password. Google later.
@@ -71,7 +72,7 @@
 
 ## Later
 
-Waitlist, recurring bookings, club reviews, tournaments and lessons.
+Recurring bookings, club reviews, tournaments and lessons.
 
 ## Match results
 

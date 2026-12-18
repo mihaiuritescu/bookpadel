@@ -1,4 +1,4 @@
-import { formatTime, type Locale, type Match } from '@bookpadel/shared';
+import { formatTime, toLocal, type Locale, type Match } from '@bookpadel/shared';
 import { asc, eq } from 'drizzle-orm';
 import type { Db } from '../../db/client.ts';
 import {
@@ -7,6 +7,7 @@ import {
   clubs,
   courts,
   favouriteClubs,
+  waitlistEntries,
   invoiceDocuments,
   notifications,
   payments,
@@ -197,6 +198,12 @@ export async function exportSocial(db: Db, social: SocialService, userId: string
     .where(eq(favouriteClubs.userId, userId))
     .orderBy(asc(favouriteClubs.createdAt));
   // Without the name: a report can be about any id, so it would tell the name behind each one.
+  const waiting = await db
+    .select({ club: clubs, startsAt: waitlistEntries.startsAt, duration: waitlistEntries.duration, notifiedAt: waitlistEntries.notifiedAt, createdAt: waitlistEntries.createdAt })
+    .from(waitlistEntries)
+    .innerJoin(clubs, eq(clubs.id, waitlistEntries.clubId))
+    .where(eq(waitlistEntries.userId, userId))
+    .orderBy(asc(waitlistEntries.startsAt));
   const reported = await db
     .select({ reason: reports.reason, details: reports.details, createdAt: reports.createdAt })
     .from(reports)
@@ -208,6 +215,10 @@ export async function exportSocial(db: Db, social: SocialService, userId: string
     friendRequestsSent: sent.map(fullName),
     blockedByMe: blocked.map(fullName),
     favouriteClubs: favourites,
+    waitingFor: waiting.map(({ club, startsAt, duration, notifiedAt, createdAt }) => {
+      const { date, minute } = toLocal(startsAt, club.timezone);
+      return { clubName: club.name, date, time: formatTime(minute), durationMinutes: duration, toldAt: notifiedAt, createdAt };
+    }),
     reportsIMade: reported,
   };
 }

@@ -3,6 +3,8 @@ import {
   addDays,
   daysBetween,
   freeStarts,
+  isFreeAt,
+  waitableTimes,
   quoteBooking,
   slotMoments,
   toLocal,
@@ -120,5 +122,44 @@ describe('freeStarts', () => {
     const now = toMoment('2026-12-14', h(18), TZ)!;
     expect(find({ now })[0]?.start).toBe(h(18.5));
     expect(find({ now: new Date('2026-12-15T10:00:00Z') })).toEqual([]);
+  });
+});
+
+describe('waiting for a time', () => {
+  const schedule: BookableSchedule = {
+    hours: WEEKDAYS.map((weekday) => ({ weekday, start: h(8), end: h(22) })),
+    priceRules: [{ courtId: null, weekdays: [...WEEKDAYS], start: h(8), end: h(22), pricePerHour: 10_000 }],
+    closures: [],
+  };
+  const now = new Date('2030-06-03T05:00:00Z');
+  const date = '2030-06-05';
+  const base = { schedule, durations: [60, 90], courtIds: ['a', 'b'], date, timezone: TZ, now };
+  const free = (courtId: string, taken: string[]) =>
+    freeStarts({ schedule, durations: [60, 90], courtId, date, timezone: TZ, now, taken: new Set(taken.map((time) => Date.parse(time))) });
+
+  it('is a priced time where no court is free', () => {
+    // 18:00 to 19:00 local is 15:00 to 16:00 UTC in summer.
+    const busy = ['2030-06-05T15:00:00Z', '2030-06-05T15:30:00Z'];
+    const full = waitableTimes({ ...base, free: [free('a', busy), free('b', busy)] });
+    expect(full).toContainEqual({ start: h(18), duration: 60 });
+    expect(full).toContainEqual({ start: h(17.5), duration: 60 });
+    expect(full).toContainEqual({ start: h(18), duration: 90 });
+    expect(full).not.toContainEqual({ start: h(19), duration: 60 });
+    expect(full).not.toContainEqual({ start: h(16), duration: 60 });
+  });
+
+  it('is not offered where one court is free, or where nothing can be booked', () => {
+    const busy = ['2030-06-05T15:00:00Z', '2030-06-05T15:30:00Z'];
+    const onlyA = waitableTimes({ ...base, free: [free('a', busy), free('b', [])] });
+    expect(onlyA).toEqual([]);
+    const all = waitableTimes({ ...base, free: [free('a', []), free('b', [])] });
+    expect(all).toEqual([]);
+    expect(isFreeAt([free('a', busy), free('b', [])], { start: h(18), duration: 60 })).toBe(true);
+    expect(isFreeAt([free('a', busy)], { start: h(18), duration: 60 })).toBe(false);
+    // Closed, and already started, are not worth waiting for.
+    const closed = waitableTimes({ ...base, free: [[], []] });
+    expect(closed).not.toContainEqual({ start: h(3), duration: 60 });
+    expect(closed).not.toContainEqual({ start: h(23), duration: 60 });
+    expect(waitableTimes({ ...base, now: new Date('2030-06-05T15:10:00Z'), free: [[], []] })).not.toContainEqual({ start: h(18), duration: 60 });
   });
 });

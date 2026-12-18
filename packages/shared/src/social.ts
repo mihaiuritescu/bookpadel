@@ -231,6 +231,7 @@ export const NOTIFICATION_TYPES = [
   'payment_refund_failed',
   'invoice_issued',
   'payment_late',
+  'waitlist_free',
   'result_submitted',
   'result_confirmed',
   'result_rejected',
@@ -243,6 +244,8 @@ export type NotificationType = (typeof NOTIFICATION_TYPES)[number];
 export interface NotificationData {
   actor?: { id: string; name: string };
   match?: { id: string; clubName: string; date: string; start: number };
+  /** A time at a club that a player was waiting for. */
+  waitlist?: { clubId: string; clubName: string; date: string; start: number; duration: number };
   /** In bani. */
   amount?: number;
 }

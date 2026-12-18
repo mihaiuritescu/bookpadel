@@ -476,6 +476,29 @@ export const favouriteClubs = mysqlTable(
   (table) => [primaryKey({ columns: [table.userId, table.clubId] }), index('favourite_clubs_club_idx').on(table.clubId)],
 );
 
+/**
+ * A player waiting for a time with no free court. Nothing is held for them: when a court is given
+ * back they are told, and whoever books first has it. `notifiedAt` is cleared when the time is full
+ * again, so a second cancellation tells them again.
+ */
+export const waitlistEntries = mysqlTable(
+  'waitlist_entries',
+  {
+    id: id(),
+    userId: userRef('user_id').notNull(),
+    clubId: clubId(),
+    startsAt: date('starts_at').notNull(),
+    duration: smallint('duration').notNull(),
+    notifiedAt: date('notified_at'),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('waitlist_entries_unique_idx').on(table.userId, table.clubId, table.startsAt, table.duration),
+    index('waitlist_entries_club_time_idx').on(table.clubId, table.startsAt),
+    index('waitlist_entries_time_idx').on(table.startsAt),
+  ],
+);
+
 export const reports = mysqlTable(
   'reports',
   {

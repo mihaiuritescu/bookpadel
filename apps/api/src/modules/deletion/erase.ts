@@ -13,6 +13,7 @@ import {
   payments,
   playerProfiles,
   users,
+  waitlistEntries,
 } from '../../db/schema.ts';
 import type { ImageStore } from '../../lib/images.ts';
 import { placeholderEmail } from '../../lib/mailer.ts';
@@ -52,6 +53,7 @@ export async function eraseAccount(tx: Transaction, images: ImageStore, userId: 
   await tx.delete(playerProfiles).where(eq(playerProfiles.userId, userId));
   await tx.delete(billingDetails).where(eq(billingDetails.userId, userId));
   await tx.delete(favouriteClubs).where(eq(favouriteClubs.userId, userId));
+  await tx.delete(waitlistEntries).where(eq(waitlistEntries.userId, userId));
   await tx.delete(notifications).where(eq(notifications.userId, userId));
   await tx.delete(authTokens).where(eq(authTokens.userId, userId));
   await tx.delete(friendships).where(or(eq(friendships.requesterId, userId), eq(friendships.addresseeId, userId)));

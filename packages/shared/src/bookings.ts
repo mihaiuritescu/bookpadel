@@ -1,6 +1,6 @@
 import { z } from 'zod';
 import type { ClubDetails } from './clubs.ts';
-import type { FreeStart } from './availability.ts';
+import type { FreeStart, WaitableTime } from './availability.ts';
 import { BILL_TO } from './invoices.ts';
 import { PAYMENT_MODES, type MatchPayment } from './payments.ts';
 import { COUNTIES, COURT_TYPES, DAY_MINUTES, DURATIONS, SLOT_MINUTES, type County } from './constants.ts';
@@ -106,6 +106,8 @@ export type PublicClub = Omit<ClubDetails, 'status' | 'statusNote' | 'priceRules
 export interface AvailabilityResponse {
   date: string;
   courts: { courtId: string; starts: FreeStart[] }[];
+  /** Times that are priced but have no free court: a player can wait for one to be given back. */
+  full: WaitableTime[];
 }
 
 export interface BookingTime {
@@ -133,7 +135,32 @@ export interface CalendarEntry extends BookingTime {
   payment: Pick<MatchPayment, 'mode' | 'state' | 'paid' | 'outstanding'> | null;
 }
 
+/** How many players wait for a time with no free court. Never who. */
+export interface CalendarWaiting extends WaitableTime {
+  count: number;
+}
+
 export interface CalendarResponse {
   date: string;
   entries: CalendarEntry[];
+  waiting: CalendarWaiting[];
+}
+
+export const joinWaitlistSchema = z.object({
+  clubId: z.string().max(36),
+  date: z.iso.date(),
+  start: startMinute,
+  duration: z.literal(DURATIONS),
+});
+export type JoinWaitlistInput = z.output<typeof joinWaitlistSchema>;
+
+export interface WaitlistEntry extends WaitableTime {
+  id: string;
+  clubId: string;
+  clubName: string;
+  date: string;
+  /** The club's local time has the same `date` and `start`; this is when the player joined. */
+  createdAt: string;
+  /** A court was given back and the player was told. Nothing is held for them. */
+  notified: boolean;
 }
