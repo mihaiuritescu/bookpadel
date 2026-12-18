@@ -41,9 +41,9 @@ function nextHour(club: Club): number {
 }
 
 /** Four players, a match that ended half an hour ago. The first two play together against the others. */
-async function played(options: { club?: Club; guests?: number; minutesAgo?: number } = {}) {
+async function played(options: { club?: Club; guests?: number; minutesAgo?: number; people?: Player[] } = {}) {
   const club = options.club ?? (await createClub(t));
-  const people = [await newPlayer(), await newPlayer(), await newPlayer(), await newPlayer()];
+  const people = options.people ?? [await newPlayer(), await newPlayer(), await newPlayer(), await newPlayer()];
   const [organiser, ...rest] = people as [Player, Player, Player, Player];
   const guests = options.guests ?? 0;
   const booking = (await organiser.send('POST', '/api/bookings', at(club.courtId, nextHour(club)))).json().booking as Match;
@@ -555,5 +555,102 @@ describe('the data download', () => {
     const withResult = matches.find((entry) => entry.result);
     expect(withResult?.result).toMatchObject({ status: 'confirmed', winner: 'a', enteredByMe: true });
     expect(withResult?.result?.teamA).toHaveLength(2);
+  });
+});
+
+describe('levels from matches', () => {
+  const levelOf = async (player: Player) => (await player.user()).player.level as number;
+  const myLevel = async (player: Player, id: string) => (await view(player, id)).result?.myLevel ?? null;
+
+  it('moves everyone in a competitive match: the winners up, the losers down', async () => {
+    const match = await confirmedMatch();
+    await idle();
+    const [winner, partner, loser, other] = match.players as [Player, Player, Player, Player];
+    expect(await levelOf(winner)).toBeGreaterThan(3);
+    expect(await levelOf(partner)).toBeGreaterThan(3);
+    expect(await levelOf(loser)).toBeLessThan(3);
+    expect(await levelOf(other)).toBeLessThan(3);
+    expect(await myLevel(winner, match.id)).toEqual({ before: 3, after: await levelOf(winner) });
+    const stats = (await winner.send('GET', '/api/me/stats')).json() as PlayerStats;
+    expect(stats.levels).toEqual([await levelOf(winner)]);
+    expect((await winner.user()).player).toMatchObject({ isLevelLocked: true, levelReliability: expect.any(Number) });
+  });
+
+  it('leaves levels alone after a friendly match', async () => {
+    const match = await confirmedMatch({ isCompetitive: false });
+    await idle();
+    for (const player of match.players) expect(await levelOf(player)).toBe(3);
+    expect(await myLevel(match.players[0]!, match.id)).toBeNull();
+    expect((await match.players[0]!.user()).player.isLevelLocked).toBe(false);
+  });
+
+  it('lets the level be declared again until a match counted, and then not any more', async () => {
+    const match = await played();
+    const [first, , third] = match.players as [Player, Player, Player];
+    expect((await first.send('PATCH', '/api/me', { level: 5 })).statusCode).toBe(200);
+    expect(await levelOf(first)).toBe(5);
+    await enter(first, match.id, input(match.teams));
+    await answer(third, match.id, true);
+    await idle();
+    const locked = await first.send('PATCH', '/api/me', { level: 2 });
+    expect(locked.statusCode).toBe(409);
+    expect(code(locked)).toBe('level_locked');
+    expect((await first.send('PATCH', '/api/me', { preferredSide: 'left' })).statusCode).toBe(200);
+  });
+
+  it('works matches in the order they were played, whenever they were confirmed', async () => {
+    const club = await createClub(t);
+    const earlier = await played({ club, minutesAgo: 600 });
+    const later = await played({ club, minutesAgo: 60, people: earlier.players });
+    const [first, , third] = earlier.players as [Player, Player, Player, Player];
+    // The later match is confirmed first.
+    await enter(first, later.id, input(later.teams));
+    await answer(third, later.id, true);
+    await idle();
+    expect((await myLevel(first, later.id))?.before).toBe(3);
+    await enter(first, earlier.id, input(earlier.teams));
+    await answer(third, earlier.id, true);
+    await idle();
+    const start = await myLevel(first, earlier.id);
+    expect(start?.before).toBe(3);
+    expect((await myLevel(first, later.id))?.before).toBe(start?.after);
+    expect(await levelOf(first)).toBe((await myLevel(first, later.id))?.after);
+    expect(await levelOf(first)).toBeGreaterThan(start!.after);
+  });
+
+  it('works a corrected result in again, and the matches after it', async () => {
+    const club = await createClub(t);
+    const earlier = await played({ club, minutesAgo: 600 });
+    const later = await played({ club, minutesAgo: 60, people: earlier.players });
+    const [first, , third] = earlier.players as [Player, Player, Player, Player];
+    for (const match of [earlier, later]) {
+      await enter(first, match.id, input(match.teams));
+      await answer(third, match.id, true);
+    }
+    await idle();
+    expect((await myLevel(first, earlier.id))!.after).toBeGreaterThan(3);
+    const before = (await myLevel(first, later.id))!;
+    // The other team won the first match after all.
+    expect((await change(first, earlier.id, input(earlier.teams, { sets: swapped }))).statusCode).toBe(200);
+    expect((await answerChange(third, earlier.id, true)).statusCode).toBe(200);
+    await idle();
+    const corrected = (await myLevel(first, earlier.id))!;
+    expect(corrected.after).toBeLessThan(3);
+    const afterwards = (await myLevel(first, later.id))!;
+    expect(afterwards.before).toBe(corrected.after);
+    expect(afterwards.after).not.toBe(before.after);
+    expect(await levelOf(first)).toBe(afterwards.after);
+  });
+
+  it('takes the level back when a correction makes the match friendly', async () => {
+    const match = await confirmedMatch();
+    await idle();
+    const [first, , third] = match.players as [Player, Player, Player];
+    expect(await levelOf(first)).toBeGreaterThan(3);
+    expect((await change(first, match.id, input(match.teams, { isCompetitive: false }))).statusCode).toBe(200);
+    expect((await answerChange(third, match.id, true)).statusCode).toBe(200);
+    await idle();
+    expect(await levelOf(first)).toBe(3);
+    expect(await myLevel(first, match.id)).toBeNull();
   });
 });

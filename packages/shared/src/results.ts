@@ -203,6 +203,8 @@ export interface MatchResult {
   change: MatchResultChange | null;
   /** When the last correction was accepted. */
   changedAt: string | null;
+  /** What this match did to my level; only once it is worked out, and only for competitive matches. */
+  myLevel: { before: number; after: number } | null;
 }
 
 // ---- Statistics and the club ranking
@@ -223,6 +225,8 @@ export interface PlayerStats {
   streak: number;
   partners: StatsCompanion[];
   rivals: StatsCompanion[];
+  /** The level after each of the last competitive matches, the oldest first. */
+  levels: number[];
 }
 
 export interface StatsCompanion {

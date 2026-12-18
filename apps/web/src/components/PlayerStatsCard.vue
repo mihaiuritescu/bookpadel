@@ -29,6 +29,9 @@ useLive('match', () => void load());
       <span v-for="(result, index) in stats.form" :key="index" class="chip" :class="result">{{ $t(`stats.${result}Short`) }}</span>
       <span v-if="Math.abs(stats.streak) >= 2" class="text-muted">{{ $t(stats.streak > 0 ? 'stats.winStreak' : 'stats.lossStreak', { n: Math.abs(stats.streak) }) }}</span>
     </p>
+    <p v-if="stats.levels.length >= 2" class="mt-2 text-muted" data-testid="level-history">
+      {{ $t('stats.levelHistory', { levels: stats.levels.map((level) => level.toFixed(2)).join(' → ') }) }}
+    </p>
     <template v-for="group in [{ key: 'partners', list: stats.partners }, { key: 'rivals', list: stats.rivals }]" :key="group.key">
       <template v-if="group.list.length > 0">
         <h3 class="mt-6 font-semibold">{{ $t(`stats.${group.key}`) }}</h3>

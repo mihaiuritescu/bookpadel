@@ -45,6 +45,7 @@ import { exportRoutes } from './modules/export/routes.ts';
 import { DataExport } from './modules/export/service.ts';
 import { inviteLinkRoutes, matchRoutes } from './modules/matches/routes.ts';
 import { resultRoutes } from './modules/results/routes.ts';
+import { Ratings } from './modules/results/ratings.ts';
 import { ResultService } from './modules/results/service.ts';
 import { MatchService } from './modules/matches/service.ts';
 import { meRoutes } from './modules/me/routes.ts';
@@ -232,7 +233,7 @@ export async function buildApp({ config, db, redis, mailer: anyMailer, logger = 
   await app.register(calendarRoutes, { prefix: '/api/club', bookings });
   await app.register(adminRoutes, { prefix: '/api/admin', clubs, social });
   await app.register(matchRoutes, { prefix: '/api/matches', matches });
-  const results = new ResultService(db, notifications, background, realtime, app.log);
+  const results = new ResultService(db, notifications, background, realtime, new Ratings(db, app.log), app.log);
   app.decorate('results', results);
   await app.register(resultRoutes, { prefix: '/api', results, matches, db });
   await app.register(inviteLinkRoutes, { prefix: '/api/invite-links', matches });

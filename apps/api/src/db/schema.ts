@@ -87,7 +87,12 @@ export const playerProfiles = mysqlTable('player_profiles', {
   userId: varchar('user_id', { length: 36 })
     .primaryKey()
     .references(() => users.id, { onDelete: 'cascade' }),
-  level: decimal('level', { precision: 2, scale: 1, mode: 'number' }),
+  /** The level now: what the player declared, then what their competitive matches made of it. */
+  level: decimal('level', { precision: 3, scale: 2, mode: 'number' }),
+  /** What the player declared, where the level starts. Cannot be changed once a match counted for it. */
+  startLevel: decimal('start_level', { precision: 2, scale: 1, mode: 'number' }),
+  /** How sure the app is of the level, 0 to 1: the less sure, the more a match moves it. */
+  levelReliability: decimal('level_reliability', { precision: 3, scale: 2, mode: 'number' }).notNull().default(0),
   preferredSide: mysqlEnum('preferred_side', PREFERRED_SIDES),
   isSearchable: boolean('is_searchable').notNull().default(true),
   updatedAt: updatedAt(),
@@ -391,14 +396,22 @@ export const matchResults = mysqlTable(
     decidedAt: date('decided_at'),
     /** Until it counts without an answer. */
     confirmsAt: date('confirms_at').notNull(),
+    /** Its level changes have to be worked out again, from this match on. */
+    ratingPending: boolean('rating_pending').notNull().default(false),
     /** A correction that waits for the other team. The result above counts until it is accepted. */
     change: json('change').$type<ResultChangeRecord>(),
     changedAt: date('changed_at'),
     createdAt: createdAt(),
     updatedAt: updatedAt(),
   },
-  (table) => [index('match_results_status_idx').on(table.status, table.confirmsAt)],
+  (table) => [
+    index('match_results_status_idx').on(table.status, table.confirmsAt),
+    index('match_results_rating_idx').on(table.ratingPending),
+  ],
 );
+
+/** One row per name, locked to make one piece of work run at a time, also on several servers. */
+export const locks = mysqlTable('locks', { name: varchar('name', { length: 40 }).primaryKey() });
 
 export const matchResultPlayers = mysqlTable(
   'match_result_players',
@@ -414,6 +427,11 @@ export const matchResultPlayers = mysqlTable(
     /** Empty for a guest. Kept here so that statistics need no join to find a person. */
     userId: varchar('user_id', { length: 36 }).references(() => users.id),
     team: mysqlEnum('team', ['a', 'b']).notNull(),
+    /** What this match did to the player's level. Only for confirmed competitive matches. */
+    levelBefore: decimal('level_before', { precision: 3, scale: 2, mode: 'number' }),
+    levelAfter: decimal('level_after', { precision: 3, scale: 2, mode: 'number' }),
+    reliabilityBefore: decimal('reliability_before', { precision: 3, scale: 2, mode: 'number' }),
+    reliabilityAfter: decimal('reliability_after', { precision: 3, scale: 2, mode: 'number' }),
   },
   (table) => [
     uniqueIndex('match_result_players_entry_idx').on(table.resultId, table.entryId),

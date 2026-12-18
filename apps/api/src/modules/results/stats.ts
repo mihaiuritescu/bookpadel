@@ -15,6 +15,7 @@ import { notFound } from '../../errors.ts';
 import { findPlayersFor, fullName } from '../social/players.ts';
 
 const FORM_LENGTH = 5;
+const LEVELS_SHOWN = 20;
 const COMPANIONS_SHOWN = 3;
 const DAY_MS = 24 * 60 * 60 * 1000;
 /** "This month" is the last 30 days: nobody starts from zero on the first. */
@@ -45,7 +46,12 @@ export async function playerStats(db: Db, userId: string): Promise<PlayerStats> 
     streak: 0,
     partners: [],
     rivals: [],
+    levels: [],
   };
+  stats.levels = [...mine]
+    .reverse()
+    .flatMap(({ row }) => (row.levelAfter === null ? [] : [row.levelAfter]))
+    .slice(-LEVELS_SHOWN);
   for (const { row, result } of mine) {
     const isWin = result.winner === row.team;
     stats.played++;

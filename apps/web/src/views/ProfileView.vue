@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { changePasswordSchema, updateMeSchema, type PreferredSide } from '@bookpadel/shared';
-import { onMounted, ref } from 'vue';
+import { computed, onMounted, ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { accountApi } from '@/api/account.ts';
 import { billingApi } from '@/api/billing.ts';
@@ -44,10 +44,16 @@ const game = useForm(
     preferredSide: (user.player?.preferredSide ?? null) as PreferredSide | null,
   },
   async (input) => {
-    await session.update(input);
+    // A level that comes from matches is not sent back: it cannot be set by hand any more.
+    await session.update(isLevelLocked.value ? { preferredSide: input.preferredSide } : input);
     toast.show(t('profile.saved'));
   },
 );
+const isLevelLocked = computed(() => session.user?.player?.isLevelLocked ?? false);
+const reliability = computed(() => {
+  const value = session.user?.player?.levelReliability ?? 0;
+  return value < 0.34 ? 'low' : value < 0.67 ? 'medium' : 'high';
+});
 
 const privacy = useAction();
 const isSearchable = ref(user.player?.isSearchable ?? true);
@@ -115,7 +121,11 @@ const password = useForm(
       <h2>{{ $t('profile.game') }}</h2>
       <form novalidate class="max-w-lg" @submit.prevent="game.onSubmit">
         <v-alert v-if="game.formError.value" type="error" role="alert" class="mb-4">{{ game.formError.value }}</v-alert>
-        <LevelPicker v-model="game.values.level" :error="game.errors.value.level" />
+        <div v-if="isLevelLocked" data-testid="computed-level">
+          <p class="text-h6">{{ $t('profile.levelNow', { level: (session.user.player?.level ?? 0).toFixed(1) }) }}</p>
+          <p class="text-muted">{{ $t(`profile.reliability.${reliability}`) }}. {{ $t('profile.levelComputed') }}</p>
+        </div>
+        <LevelPicker v-else v-model="game.values.level" :error="game.errors.value.level" />
         <SidePicker v-model="game.values.preferredSide" class="mt-6" :error="game.errors.value.preferredSide" />
         <v-btn type="submit" color="primary" class="mt-6" :loading="game.pending.value">{{ $t('profile.save') }}</v-btn>
       </form>

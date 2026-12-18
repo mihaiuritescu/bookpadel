@@ -140,6 +140,9 @@ export const en: MessageSchema = {
     title: 'Profile',
     details: 'Your details',
     game: 'Your game',
+    levelNow: 'Your level: {level}',
+    levelComputed: 'It comes from your competitive matches, so it can no longer be set by hand. It moves with each one.',
+    reliability: { low: 'Not sure yet', medium: 'Fairly sure', high: 'Sure' },
     security: 'Password',
     save: 'Save changes',
     saved: 'Your changes were saved.',
@@ -576,6 +579,7 @@ export const en: MessageSchema = {
     againWith: 'We will also invite: {names}.',
   },
   results: {
+    myLevel: 'Your level: {before} → {after}',
     title: 'Result',
     enter: 'Enter the result',
     enterAgain: 'Enter the result again',
@@ -640,6 +644,7 @@ export const en: MessageSchema = {
     },
   },
   stats: {
+    levelHistory: 'Level after your last matches: {levels}',
     title: 'Your matches',
     hint: 'From matches where the other team confirmed the result.',
     empty: 'No results yet. After a match, one of you enters the score from the match page.',
@@ -1053,6 +1058,7 @@ export const en: MessageSchema = {
     too_many_invites: 'A match can have at most 10 unanswered invitations.',
     level_required: 'This match asks for a certain level. Add your level in your profile first.',
     level_mismatch: 'Your level does not fit this match.',
+    level_locked: 'Your level now comes from your competitive matches, so it can no longer be set by hand.',
     cannot_contact: 'You cannot contact this player.',
     player_unavailable: 'This player is not available for this match.',
     request_pending: 'You can write again once they answer.',
