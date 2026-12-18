@@ -9,6 +9,10 @@ export type ResultFormat = (typeof RESULT_FORMATS)[number];
 export const RESULT_ENTRY_DAYS = 7;
 /** An opponent who does not answer has accepted after this long. */
 export const RESULT_AUTO_CONFIRM_HOURS = 24;
+/** A result that counts can be corrected for this long after the match. */
+export const RESULT_CHANGE_DAYS = 30;
+/** A correction nobody answers is dropped after this long, and the result stays as it was. */
+export const RESULT_CHANGE_ANSWER_DAYS = 7;
 
 /** Games, or points in a super tie-break. */
 export interface SetScore {
@@ -143,6 +147,41 @@ export interface ResultPlayer {
   guestName: string | null;
 }
 
+/** What is stored for a correction that waits for an answer. Times are ISO text. */
+export interface ResultChangeRecord {
+  submittedBy: string;
+  submittedAt: string;
+  expiresAt: string;
+  format: ResultFormat;
+  sets: SetScore[];
+  winner: ResultTeam;
+  setsA: number;
+  setsB: number;
+  isCompetitive: boolean;
+  /** The places in the match. */
+  teamA: string[];
+  teamB: string[];
+}
+
+/** A correction of a result that counts. The result stays as it is until the other team says yes. */
+export interface MatchResultChange {
+  format: ResultFormat;
+  sets: SetScore[];
+  winner: ResultTeam;
+  setsA: number;
+  setsB: number;
+  isCompetitive: boolean;
+  teamA: ResultPlayer[];
+  teamB: ResultPlayer[];
+  submittedBy: string;
+  submittedAt: string;
+  expiresAt: string;
+  /** I am on the other team than who proposed it. */
+  canAnswer: boolean;
+  /** I proposed it. */
+  canWithdraw: boolean;
+}
+
 export interface MatchResult {
   status: ResultStatus;
   format: ResultFormat;
@@ -160,6 +199,10 @@ export interface MatchResult {
   confirmsAt: string | null;
   /** I am on the other team than who entered it, and it waits for an answer. */
   canAnswer: boolean;
+  /** A correction that waits for the other team. */
+  change: MatchResultChange | null;
+  /** When the last correction was accepted. */
+  changedAt: string | null;
 }
 
 // ---- Statistics and the club ranking

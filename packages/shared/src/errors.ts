@@ -58,6 +58,7 @@ export const ERROR_CODES = [
   'result_score_invalid',
   'result_guests_competitive',
   'result_not_allowed',
+  'result_change_pending',
 ] as const;
 export type ErrorCode = (typeof ERROR_CODES)[number];
 

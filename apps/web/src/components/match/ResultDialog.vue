@@ -7,7 +7,7 @@ import { useAction } from '@/composables/useAction.ts';
 import { usePersonName } from '@/composables/usePersonName.ts';
 import { useSessionStore } from '@/stores/session.ts';
 
-const props = defineProps<{ match: Match }>();
+const props = defineProps<{ match: Match; mode?: 'enter' | 'change' }>();
 const emit = defineEmits<{ close: []; changed: [match: Match] }>();
 const { t } = useI18n();
 const session = useSessionStore();
@@ -22,15 +22,29 @@ const hasGuest = computed(() => places.value.some((entry) => !entry.player));
 const nameOf = (entry: MatchPlayer) => (entry.player ? fullNameOf(entry.player) : entry.guestName || t('match.guest'));
 
 // My team is "a": it is written first, and the score is read from my side.
-const partnerId = ref<string | null>(isSingles.value ? null : (others.value.length === 1 ? others.value[0]!.id : null));
-const format = ref<ResultFormat>('best_of_3');
 type Row = { a: number | null; b: number | null; superTieBreak: boolean };
-const rows = reactive<Row[]>([
-  { a: null, b: null, superTieBreak: false },
-  { a: null, b: null, superTieBreak: false },
-  { a: null, b: null, superTieBreak: false },
-]);
-const isCompetitive = ref(!hasGuest.value);
+const isChange = props.mode === 'change';
+/** A correction starts from what counts now, read from my side. */
+const current = (() => {
+  const result = props.match.result;
+  if (!isChange || !result) return null;
+  const isMineA = result.teamA.some((place) => place.player?.id === session.user?.id);
+  const myTeam = isMineA ? result.teamA : result.teamB;
+  return {
+    partner: myTeam.find((place) => place.player?.id !== session.user?.id)?.id ?? null,
+    format: result.format,
+    sets: result.sets.map((set): Row => ({ a: isMineA ? set.a : set.b, b: isMineA ? set.b : set.a, superTieBreak: !!set.superTieBreak })),
+    isCompetitive: result.isCompetitive,
+  };
+})();
+const partnerId = ref<string | null>(
+  current?.partner ?? (isSingles.value ? null : others.value.length === 1 ? others.value[0]!.id : null),
+);
+const format = ref<ResultFormat>(current?.format ?? 'best_of_3');
+const rows = reactive<Row[]>(
+  [0, 1, 2].map((index) => current?.sets[index] ?? { a: null, b: null, superTieBreak: false }),
+);
+const isCompetitive = ref(current?.isCompetitive ?? !hasGuest.value);
 const visibleRows = computed(() => (format.value === 'one_set' ? rows.slice(0, 1) : rows));
 
 /** What was filled in: a row that is half empty counts as a mistake, an empty one as not played. */
@@ -73,21 +87,21 @@ async function save() {
     async () =>
       emit(
         'changed',
-        await resultApi.enter(props.match.id, {
+        await (isChange ? resultApi.change : resultApi.enter)(props.match.id, {
           format: format.value,
           sets: entered.value.sets,
           isCompetitive: isCompetitive.value,
           ...teams.value!,
         }),
       ),
-    t('results.sent'),
+    t(isChange ? 'results.change.sent' : 'results.sent'),
   );
   if (done) emit('close');
 }
 </script>
 
 <template>
-  <v-card :title="$t('results.enter')">
+  <v-card :title="$t(isChange ? 'results.change.title' : 'results.enter')">
     <v-card-text>
       <form id="result-form" novalidate class="flex flex-col gap-5" @submit.prevent="save">
         <fieldset v-if="!isSingles" class="m-0 border-0 p-0">
@@ -134,13 +148,13 @@ async function save() {
           <v-switch v-model="isCompetitive" :disabled="hasGuest" :label="$t('results.competitive')" color="primary" hide-details />
           <p class="text-sm text-muted">{{ $t(hasGuest ? 'results.competitiveGuest' : 'results.competitiveHint') }}</p>
         </div>
-        <p class="text-sm text-muted">{{ $t('results.confirmHint') }}</p>
+        <p class="text-sm text-muted">{{ $t(isChange ? 'results.change.hint' : 'results.confirmHint') }}</p>
       </form>
     </v-card-text>
     <v-card-actions>
       <v-spacer />
       <v-btn variant="text" @click="$emit('close')">{{ $t('common.cancel') }}</v-btn>
-      <v-btn type="submit" form="result-form" variant="flat" color="primary" :loading="pending" :disabled="!canSave">{{ $t('results.save') }}</v-btn>
+      <v-btn type="submit" form="result-form" variant="flat" color="primary" :loading="pending" :disabled="!canSave">{{ $t(isChange ? 'results.change.save' : 'results.save') }}</v-btn>
     </v-card-actions>
   </v-card>
 </template>

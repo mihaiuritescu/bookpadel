@@ -4,7 +4,7 @@ import type { Db, Transaction } from '../../db/client.ts';
 import { bookingPlayers, bookings, clubs, conversations, courts, playerProfiles, users } from '../../db/schema.ts';
 import { bookingTime } from '../bookings/time.ts';
 import type { PaymentService } from '../payments/service.ts';
-import { isFull, isResultWindowOpen, loadResults } from '../results/load.ts';
+import { isChangeWindowOpen, isFull, isResultWindowOpen, loadResults } from '../results/load.ts';
 import { toPlayerSummary } from '../social/players.ts';
 
 /** Matches as one person may see them, in the order of the ids. */
@@ -99,6 +99,13 @@ export async function loadMatches(
         isResultWindowOpen(booking.endsAt, now) &&
         isFull(court.type, joined) &&
         (results.get(booking.id)?.status ?? 'rejected') === 'rejected',
+      canChangeResult:
+        mine === 'joined' &&
+        booking.kind === 'player' &&
+        booking.status === 'confirmed' &&
+        isChangeWindowOpen(booking.endsAt, now) &&
+        results.get(booking.id)?.status === 'confirmed' &&
+        !results.get(booking.id)?.change,
     };
   });
   return ids.flatMap((id) => found.find((match) => match.id === id) ?? []);
