@@ -1,5 +1,6 @@
 import { Readable } from 'node:stream';
 import { DEFAULT_TIMEZONE, exportDataSchema, todayIn } from '@bookpadel/shared';
+import type { FastifyReply } from 'fastify';
 import type { FastifyPluginAsyncZod } from 'fastify-type-provider-zod';
 import type { Redis } from 'ioredis';
 import type { Config } from '../../config.ts';
@@ -7,7 +8,7 @@ import { AppError, forbidden } from '../../errors.ts';
 import { verifyPassword } from '../../lib/passwords.ts';
 import { createLimiter } from '../../lib/rate-limit.ts';
 import { hashToken, randomToken } from '../../lib/secrets.ts';
-import { zip } from '../../lib/zip.ts';
+import { zip, type ZipEntry } from '../../lib/zip.ts';
 import { currentUser, requireUser, type UserRow } from '../../plugins/session.ts';
 import type { DataExport } from './service.ts';
 
@@ -65,12 +66,14 @@ export const exportRoutes: FastifyPluginAsyncZod<{ redis: Redis; config: Config;
       const user = currentUser(request);
       const token = request.cookies[COOKIE];
       if (!token || (await redis.get(ticketKey(token))) !== ownerOf(user)) throw forbidden();
-      const entries = await exports.entriesFor(user);
-      return reply
-        .type('application/zip')
-        .header('content-disposition', `attachment; filename="bookpadel-${todayIn(DEFAULT_TIMEZONE)}.zip"`)
-        .header('cache-control', 'private, no-store')
-        .send(Readable.from(zip(entries), { objectMode: false }));
+      return sendExport(reply, await exports.entriesFor(user));
     },
   );
 };
+
+export const sendExport = (reply: FastifyReply, entries: AsyncIterable<ZipEntry>) =>
+  reply
+    .type('application/zip')
+    .header('content-disposition', `attachment; filename="bookpadel-${todayIn(DEFAULT_TIMEZONE)}.zip"`)
+    .header('cache-control', 'private, no-store')
+    .send(Readable.from(zip(entries), { objectMode: false }));

@@ -19,7 +19,8 @@ const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
 
 <template>
   <div>
-    <template v-if="match.status === 'pending' || match.status === 'expired'">{{ price(match.price ?? 0) }}</template>
+    <span v-if="match.price === null" class="text-muted">{{ $t('pay.notKept') }}</span>
+    <template v-else-if="match.status === 'pending' || match.status === 'expired'">{{ price(match.price ?? 0) }}</template>
     <template v-else-if="match.payment.mode === 'club'">
       {{ price(match.price ?? 0) }}, {{ $t('pay.atClub') }}<br />
       <span class="text-muted">{{ $t('match.perPlayer', { price: price((match.price ?? 0) / match.capacity) }) }}</span>

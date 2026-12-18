@@ -24,8 +24,9 @@ import { placeholderEmail } from '../../lib/mailer.ts';
  * The row in `users` stays, emptied: deleting it would take bookings, other people's
  * conversations and the spots that decide what is owed with it.
  *
- * Kept: matches played, payments and refunds, requested invoices, reports, and messages (which
- * are only hidden). Room memberships stay too: they say who the other one in a conversation was.
+ * Kept, until `retention.ts` erases them: payments and refunds, requested invoices, reports, and
+ * messages (which are only hidden). Matches played and room memberships stay: they say who played
+ * and who the other one in a conversation was.
  */
 
 /** Repeating it is safe, and catches what a request that was already running wrote afterwards. */

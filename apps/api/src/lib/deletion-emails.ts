@@ -9,7 +9,12 @@ export function accountDeletedMail(
   locale: Locale,
   name: string,
   link: string,
-  { hasPayments, hidesMessages, contact }: { hasPayments: boolean; hidesMessages: boolean; contact: string | undefined },
+  {
+    hasPayments,
+    hidesMessages,
+    wasSuspended,
+    contact,
+  }: { hasPayments: boolean; hidesMessages: boolean; wasSuspended: boolean; contact: string | undefined },
 ) {
   const say = (ro: string, en: string) => (locale === 'ro' ? ro : en);
   const details: [string, string][] = [
@@ -40,6 +45,17 @@ export function accountDeletedMail(
             'stay without your name while someone in the conversation has an account',
           ),
     ],
+    ...(wasSuspended
+      ? ([
+          [
+            say('Adresa ta, ca amprentă', 'Your address, as a fingerprint'),
+            say(
+              'cu motivul, până la 3 ani: contul era suspendat, așa că adresa nu poate fi folosită pentru unul nou',
+              'with the reason, up to 3 years: the account was suspended, so the address cannot be used for a new one',
+            ),
+          ],
+        ] as [string, string][])
+      : []),
     [say('Sesizările', 'Reports'), say('până la 6 luni după închiderea lor', 'until 6 months after they are closed')],
   ];
   return renderMail(

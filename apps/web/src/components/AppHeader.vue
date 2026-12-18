@@ -9,6 +9,7 @@ import {
   mdiLogout,
   mdiMagnify,
   mdiMessageOutline,
+  mdiShieldAccountOutline,
   mdiTennisBall,
 } from '@mdi/js';
 import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
@@ -65,6 +66,7 @@ const links = computed(() => {
       return [
         { name: 'admin-clubs', label: 'clubs', icon: mdiMagnify } as const,
         { name: 'admin-reports', label: 'reports', icon: mdiFlagOutline } as const,
+        { name: 'admin-data-requests', label: 'dataRequests', icon: mdiShieldAccountOutline } as const,
       ];
     default:
       return [search];

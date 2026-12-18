@@ -23,6 +23,7 @@ export async function createTestApp(env: Record<string, string> = {}) {
     UPLOADS_DIR: uploadsDir,
     PRIVATE_DIR: privateDir,
     COOKIE_SECURE: 'false',
+    EMAIL_HASH_KEY: 'a key only for tests, long enough for production',
     TRUSTED_PROXIES: '10.0.0.1',
     // Nothing listens here: tests never ask the real tax office.
     ANAF_PUBLIC_URL: 'http://127.0.0.1:9',

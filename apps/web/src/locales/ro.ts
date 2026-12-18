@@ -1,5 +1,6 @@
 export const ro = {
   nav: {
+    dataRequests: 'Cereri',
     login: 'Intră în cont',
     register: 'Creează cont',
     home: 'Acasă',
@@ -21,6 +22,8 @@ export const ro = {
     skip: 'Sari la conținut',
   },
   titles: {
+    adminDataRequests: 'Cereri privind datele',
+    dataRequest: 'Datele tale personale',
     landing: 'Rezervă terenuri de padel',
     login: 'Intră în cont',
     register: 'Creează cont',
@@ -146,6 +149,32 @@ export const ro = {
     photoHint: 'JPG, PNG sau WebP, cel mult 10 MB',
     photoSaved: 'Poza a fost salvată.',
     photoRemoved: 'Poza a fost ștearsă.',
+  },
+  privacyContact: {
+    suspended: 'Ca să îți descarci datele, să ștergi contul sau să contești suspendarea, scrie',
+    deletion: 'Ca să ștergi acest cont, scrie',
+    at: 'la',
+    team: 'echipei BookPadel.',
+  },
+  dataRequest: {
+    title: 'Datele tale personale',
+    lead: 'Contul tău este suspendat. Cu acest link îți poți totuși descărca datele sau șterge contul.',
+    invalid: 'Linkul nu mai este valabil. Scrie echipei BookPadel pentru altul.',
+    barred: 'Pentru că este suspendat contul, se păstrează o amprentă a adresei cu motivul, cel mult 3 ani, iar până atunci adresa nu poate fi folosită pentru un cont nou.',
+  },
+  dataRequests: {
+    lead: 'Pentru jucătorii suspendați care cer prin email. Linkul ajunge doar la adresa contului, așa că nu le vezi niciodată datele.',
+    search: 'Verifică',
+    account: '{name}, cont din {date}.',
+    suspended: 'Contul este suspendat. Cu linkul își poate descărca datele sau șterge contul, timp de 7 zile.',
+    send: 'Trimite linkul',
+    sent: 'Linkul a fost trimis.',
+    canDoItThemselves: 'Contul este activ: o poate face din profil.',
+    notPlayer: 'Nu este un cont de jucător. Conturile de club și de administrator se rezolvă manual.',
+    none: 'Niciun cont nu are această adresă.',
+    barred: 'Un cont cu această adresă a fost șters cât era suspendat, pe {since}. Adresa este refuzată până pe {until}.',
+    allow: 'Permite din nou adresa',
+    allowed: 'Adresa poate fi folosită din nou.',
   },
   deleteAccount: {
     title: 'Ștergerea contului',
@@ -727,6 +756,7 @@ export const ro = {
     suspendText: '{name} va fi deconectat și nu va mai putea intra în cont.',
   },
   pay: {
+    notKept: 'Detaliile plății nu se mai păstrează.',
     title: 'Cum plătești',
     split: 'Fiecare își plătește partea',
     splitNow: 'acum {amount}',
