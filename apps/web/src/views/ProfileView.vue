@@ -13,6 +13,7 @@ import DeleteAccount from '@/components/DeleteAccount.vue';
 import LevelPicker from '@/components/LevelPicker.vue';
 import LoadState from '@/components/LoadState.vue';
 import PasswordField from '@/components/PasswordField.vue';
+import PlayerStatsCard from '@/components/PlayerStatsCard.vue';
 import SidePicker from '@/components/SidePicker.vue';
 import Skel from '@/components/Skel.vue';
 import { useAction } from '@/composables/useAction.ts';
@@ -118,6 +119,14 @@ const password = useForm(
         <SidePicker v-model="game.values.preferredSide" class="mt-6" :error="game.errors.value.preferredSide" />
         <v-btn type="submit" color="primary" class="mt-6" :loading="game.pending.value">{{ $t('profile.save') }}</v-btn>
       </form>
+    </section>
+
+    <section v-if="session.user.role === 'player'">
+      <div>
+        <h2>{{ $t('stats.title') }}</h2>
+        <p class="mt-2 text-muted">{{ $t('stats.hint') }}</p>
+      </div>
+      <PlayerStatsCard />
     </section>
 
     <section v-if="session.user.player">

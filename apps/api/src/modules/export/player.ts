@@ -76,6 +76,17 @@ export async function exportMatches(db: Db, matches: MatchService, userId: strin
       status,
       isOrganiser,
     })),
+    result: match.result && {
+      status: match.result.status,
+      format: match.result.format,
+      sets: match.result.sets,
+      winner: match.result.winner,
+      isCompetitive: match.result.isCompetitive,
+      enteredByMe: match.result.submittedBy === userId,
+      enteredAt: match.result.submittedAt,
+      teamA: match.result.teamA.map(({ player, guestName }) => nameIn(locale, player ? fullName(player) : guestName)),
+      teamB: match.result.teamB.map(({ player, guestName }) => nameIn(locale, player ? fullName(player) : guestName)),
+    },
   }));
 }
 

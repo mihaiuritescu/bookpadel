@@ -24,6 +24,9 @@ import { placeholderEmail } from '../../lib/mailer.ts';
  * The row in `users` stays, emptied: deleting it would take bookings, other people's
  * conversations and the spots that decide what is owed with it.
  *
+ * Match results stay as they are: they hold only ids, and the statistics and club rankings of the
+ * other players are made of them. A deleted player has no name there and is not ranked.
+ *
  * Kept, until `retention.ts` erases them: payments and refunds, requested invoices, reports, and
  * messages (which are only hidden). Matches played and room memberships stay: they say who played
  * and who the other one in a conversation was.

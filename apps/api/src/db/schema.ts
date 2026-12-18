@@ -18,6 +18,8 @@ import {
   PAYMENT_STATES,
   PAYMENT_STATUSES,
   PREFERRED_SIDES,
+  RESULT_FORMATS,
+  RESULT_STATUSES,
   REFUND_STATUSES,
   REPORT_REASONS,
   ROOM_EVENTS,
@@ -31,6 +33,7 @@ import {
   type Duration,
   type InvoiceBuyer,
   type NotificationData,
+  type SetScore,
 } from '@bookpadel/shared';
 import {
   type AnyMySqlColumn,
@@ -360,6 +363,57 @@ export const bookingPlayers = mysqlTable(
   (table) => [
     uniqueIndex('booking_players_booking_user_idx').on(table.bookingId, table.userId),
     index('booking_players_user_status_idx').on(table.userId, table.status),
+  ],
+);
+
+/**
+ * What a match ended with. Entered by one player, it counts when one of the other team says it is
+ * true, or when none says it is not for 24 hours. Only ids of people: names come from `users`, so
+ * a deleted player's name is gone and the result stays for everyone else's statistics.
+ */
+export const matchResults = mysqlTable(
+  'match_results',
+  {
+    id: id(),
+    bookingId: bookingRef().notNull().unique(),
+    status: mysqlEnum('status', RESULT_STATUSES).notNull(),
+    format: mysqlEnum('format', RESULT_FORMATS).notNull(),
+    sets: json('sets').notNull().$type<SetScore[]>(),
+    winner: mysqlEnum('winner', ['a', 'b']).notNull(),
+    setsA: tinyint('sets_a').notNull(),
+    setsB: tinyint('sets_b').notNull(),
+    isCompetitive: boolean('is_competitive').notNull(),
+    submittedBy: userRef('submitted_by').notNull(),
+    submittedAt: date('submitted_at').notNull(),
+    /** Who said yes or no. Empty when nobody answered in time. */
+    decidedBy: varchar('decided_by', { length: 36 }),
+    decidedAt: date('decided_at'),
+    /** Until it counts without an answer. */
+    confirmsAt: date('confirms_at').notNull(),
+    createdAt: createdAt(),
+    updatedAt: updatedAt(),
+  },
+  (table) => [index('match_results_status_idx').on(table.status, table.confirmsAt)],
+);
+
+export const matchResultPlayers = mysqlTable(
+  'match_result_players',
+  {
+    id: id(),
+    resultId: varchar('result_id', { length: 36 })
+      .notNull()
+      .references(() => matchResults.id, { onDelete: 'cascade' }),
+    /** The place in the match. */
+    entryId: varchar('entry_id', { length: 36 })
+      .notNull()
+      .references(() => bookingPlayers.id),
+    /** Empty for a guest. Kept here so that statistics need no join to find a person. */
+    userId: varchar('user_id', { length: 36 }).references(() => users.id),
+    team: mysqlEnum('team', ['a', 'b']).notNull(),
+  },
+  (table) => [
+    uniqueIndex('match_result_players_entry_idx').on(table.resultId, table.entryId),
+    index('match_result_players_user_idx').on(table.userId, table.resultId),
   ],
 );
 

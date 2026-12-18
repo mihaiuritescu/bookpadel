@@ -71,7 +71,18 @@
 
 ## Later
 
-Waitlist, match results and statistics, recurring bookings, club reviews, tournaments and lessons.
+Waitlist, recurring bookings, club reviews, tournaments and lessons.
+
+## Match results
+
+Modelled on Playtomic's rules, with tennis' scoring for the ratings later.
+
+- **Done: results, statistics and club ranking.** After a match, one player enters who played with whom and the score (best of 3 sets, or one set; a super tie-break to 10 may decide the third). A score is checked by one function, `checkScore` in `packages/shared/src/results.ts`, which the form, the API and `POST /api/matches/score/validate` all use. One of the other team says it is true, or it counts by itself after 24 hours; if they turn it down, anyone can enter it again for a week after the match. A confirmed result cannot be changed in the app.
+- A result is friendly or competitive, chosen when it is entered. A match with a guest is always friendly; with only guests on the other team it counts at once.
+- Statistics (profile): played, won, lost, sets, form, who they played with and against most. Only confirmed results.
+- Club ranking (club page, players only): 100 points for a win and 25 for each set won, in competitive matches at that club, for the last 30 days or all time. It is a reason to book at the same club. Players who cannot be found by name, who blocked or were blocked by the viewer, and deleted players are left out.
+- **Next: the level.** Computed from confirmed competitive matches only, starting from the level a player declared. Each match raises or lowers it, by how far the result is from what the two teams' levels predict (Elo on team averages, as UTR does with games), and by how sure the app is of each player's level (new players move more). Not built yet.
+- Open: a wrong confirmed result has no way back except asking an admin; entering results again and again with the same friends can farm the ranking.
 
 ## Before going public
 

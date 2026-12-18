@@ -10,6 +10,7 @@ import LoadState from '@/components/LoadState.vue';
 import InviteDialog from '@/components/match/InviteDialog.vue';
 import MatchInvoices from '@/components/match/MatchInvoices.vue';
 import MatchPlayers from '@/components/match/MatchPlayers.vue';
+import MatchResult from '@/components/match/MatchResult.vue';
 import PaymentDetails from '@/components/match/PaymentDetails.vue';
 import PaymentDue from '@/components/match/PaymentDue.vue';
 import PendingPayment from '@/components/match/PendingPayment.vue';
@@ -221,6 +222,8 @@ const { firstNameOf } = usePersonName();
         <v-btn :to="{ name: 'club-page', params: { id: match.club.id }, query: { date: match.date } }" color="primary" size="large" class="mt-3">{{ $t('pay.tryAgain') }}</v-btn>
       </section>
       <PaymentDue v-else-if="isDue" :match="match" class="answer" />
+
+      <MatchResult v-if="isBooked" :match="match" @changed="set" />
 
       <div class="columns">
         <section v-if="isBooked">
