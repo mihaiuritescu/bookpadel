@@ -257,7 +257,7 @@ export class ResultService {
     const people = await transactionWithRetry(this.db, async (tx) => {
       const { joined } = await this.lockMatch(tx, user, bookingId);
       const [result] = await tx.select().from(matchResults).where(eq(matchResults.bookingId, bookingId));
-      if (!result?.change || result.change.submittedBy !== user.id) throw notFound();
+      if (!result?.change || !isChangeLive(result.change, new Date()) || result.change.submittedBy !== user.id) throw notFound();
       await tx.update(matchResults).set({ change: null }).where(eq(matchResults.id, result.id));
       return joined.flatMap((entry) => entry.userId ?? []);
     });

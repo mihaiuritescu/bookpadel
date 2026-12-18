@@ -21,6 +21,8 @@ const MOST_ROUNDS = 5;
  */
 export class Ratings {
   private isRunning = false;
+  /** Asked for while a run was going: it may have missed what was marked meanwhile. */
+  private isAskedAgain = false;
 
   constructor(
     private readonly db: Db,
@@ -29,12 +31,18 @@ export class Ratings {
 
   /** Works in every result that was marked. Safe to call at any time and from several servers. */
   async run(): Promise<void> {
-    if (this.isRunning) return;
+    if (this.isRunning) {
+      this.isAskedAgain = true;
+      return;
+    }
     this.isRunning = true;
     try {
-      for (let round = 0; round < MOST_ROUNDS; round++) {
-        if (!(await this.workInEarliest())) return;
-      }
+      do {
+        this.isAskedAgain = false;
+        for (let round = 0; round < MOST_ROUNDS; round++) {
+          if (!(await this.workInEarliest())) break;
+        }
+      } while (this.isAskedAgain);
     } catch (error) {
       this.log.error({ err: error }, 'Could not work results into levels');
     } finally {
@@ -61,15 +69,25 @@ export class Ratings {
     await tx.select().from(locks).where(eq(locks.name, 'ratings')).for('update');
 
     const isFromHere = or(gt(bookings.endsAt, from.endsAt), and(eq(bookings.endsAt, from.endsAt), gtOrEqual(matchResults.id, from.id)));
-    // Locked, so that a result that is confirmed meanwhile waits and is marked for the next round.
-    const results = await tx
-      .select({ result: matchResults, endsAt: bookings.endsAt })
+    const order = await tx
+      .select({ id: matchResults.id })
       .from(matchResults)
       .innerJoin(bookings, eq(bookings.id, matchResults.bookingId))
       .where(isFromHere)
-      .orderBy(asc(bookings.endsAt), asc(matchResults.id))
-      .for('update');
-    if (results.length === 0) return;
+      .orderBy(asc(bookings.endsAt), asc(matchResults.id));
+    if (order.length === 0) return;
+    // Only the results are locked, never the bookings (others lock a booking, then its result), and
+    // read again once locked: one that is confirmed meanwhile waits, and is marked for the next round.
+    const locked = new Map(
+      (
+        await tx
+          .select()
+          .from(matchResults)
+          .where(inArray(matchResults.id, order.map(({ id }) => id)))
+          .for('update')
+      ).map((result) => [result.id, result]),
+    );
+    const results = order.flatMap(({ id }) => (locked.has(id) ? [{ result: locked.get(id)! }] : []));
     const rows = await tx
       .select()
       .from(matchResultPlayers)
@@ -126,7 +144,9 @@ export class Ratings {
       // Whoever has no level yet starts at that of the others in this match.
       for (const row of mine) {
         if (states.has(row.userId!)) continue;
-        const kept = row.levelBefore;
+        // Only someone whose profile is gone keeps what they had: for anyone else it would hold
+        // the effect of matches that may have been taken out since.
+        const kept = profiles.has(row.userId!) ? null : row.levelBefore;
         const others = mine.flatMap((other) => (other !== row ? (states.get(other.userId!)?.level ?? []) : []));
         states.set(row.userId!, { level: kept ?? guessLevel(others), reliability: row.reliabilityBefore ?? 0 });
       }
