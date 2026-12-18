@@ -47,6 +47,7 @@
 - Anything paid twice or too late is returned automatically. Stripe's fee for a returned payment is lost for the club.
 - A refund the club makes in its own Stripe dashboard counts as the club lowering the price: the booking stays, nobody is charged for that amount at the deadline, and it shrinks the invoice or asks for a credit note like any refund. It needs the webhook.
 - Scheduled work (holds, deadlines, refunds) is found in the database every 15 seconds instead of using a job queue: nothing can get lost between two systems.
+- A player account nobody used for 3 years (no login, visit or new password) gets an email a month before the end of the third year, and is deleted a month later, with the normal deletion: messages stay as "deleted player". Any visit in between cancels it. Not touched: players with a booking, match or money still going on, suspended players, clubs and admins. 3 years is a rule of ours (GDPR 5(1)(e)), not a legal period.
 - Anyone can search clubs and see free times; booking needs a player account.
 - Approved clubs can change anything without a new approval.
 - Login with email and password. Google later.

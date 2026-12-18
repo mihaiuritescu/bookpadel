@@ -17,6 +17,13 @@ export const PROOF_YEARS = 3;
 /** Who deleted their account while suspended cannot come straight back. */
 export const BARRED_YEARS = 3;
 
+/** An account nobody used for this long is deleted, GDPR article 5(1)(e): kept no longer than needed. */
+export const UNUSED_YEARS = 3;
+/** From the warning email to the deletion. */
+export const WARNING_DAYS = 30;
+/** How exact "last used" is kept. Fewer writes, and less to know about when someone was online. */
+export const ACTIVITY_GRAIN_DAYS = 1;
+
 const DAY_MS = 24 * 60 * 60 * 1000;
 
 export const daysBefore = (now: Date, days: number) => new Date(now.getTime() - days * DAY_MS);

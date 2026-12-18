@@ -13,8 +13,9 @@ export function accountDeletedMail(
     hasPayments,
     hidesMessages,
     wasSuspended,
+    wasUnused,
     contact,
-  }: { hasPayments: boolean; hidesMessages: boolean; wasSuspended: boolean; contact: string | undefined },
+  }: { hasPayments: boolean; hidesMessages: boolean; wasSuspended: boolean; wasUnused: boolean; contact: string | undefined },
 ) {
   const say = (ro: string, en: string) => (locale === 'ro' ? ro : en);
   const details: [string, string][] = [
@@ -63,10 +64,15 @@ export function accountDeletedMail(
     {
       subject: say('Contul tău BookPadel a fost șters', 'Your BookPadel account was deleted'),
       greeting: say(`Salut, ${name}!`, `Hi ${name},`),
-      body: say(
-        'Ți-am șters contul și profilul. Rezervările viitoare se anulează și meciurile viitoare se părăsesc după regulile obișnuite. Ștergerea nu poate fi anulată. Iată ce se mai păstrează:',
-        'We deleted your account and profile. Upcoming bookings are cancelled and upcoming matches left by the usual rules. This cannot be undone. This is what is still kept:',
-      ),
+      body: wasUnused
+        ? say(
+            'Ți-am șters contul și profilul, pentru că nu l-ai folosit de 3 ani și nu ne-ai răspuns la avertisment. Ștergerea nu poate fi anulată, dar îți poți face oricând un cont nou. Iată ce se mai păstrează:',
+            'We deleted your account and profile because it was not used for 3 years and the warning we sent was not answered. This cannot be undone, but you can make a new account any time. This is what is still kept:',
+          )
+        : say(
+            'Ți-am șters contul și profilul. Rezervările viitoare se anulează și meciurile viitoare se părăsesc după regulile obișnuite. Ștergerea nu poate fi anulată. Iată ce se mai păstrează:',
+            'We deleted your account and profile. Upcoming bookings are cancelled and upcoming matches left by the usual rules. This cannot be undone. This is what is still kept:',
+          ),
       details,
       button: say('Deschide BookPadel', 'Open BookPadel'),
       footer: contact
@@ -142,6 +148,38 @@ export function settlementMail(
         'Primești acest mesaj doar pentru că plata aceasta era în curs când ți-ai șters contul.',
         'You only get this message because this payment was unfinished when you deleted your account.',
       ),
+    },
+    link,
+  );
+}
+
+/** A month before an account nobody used for 3 years is deleted. Logging in is all it takes to keep it. */
+export function unusedWarningMail(locale: Locale, name: string, link: string, deletionDate: string, contact: string | undefined) {
+  const say = (ro: string, en: string) => (locale === 'ro' ? ro : en);
+  return renderMail(
+    locale,
+    {
+      subject: say('Contul tău BookPadel va fi șters', 'Your BookPadel account will be deleted'),
+      greeting: say(`Salut, ${name}!`, `Hi ${name},`),
+      body: say(
+        `Nu ai folosit contul de 3 ani. Îl ștergem pe ${deletionDate}, ca să nu păstrăm datele tale fără rost. Ca să îl păstrezi, intră în cont înainte de această dată: nu trebuie să faci nimic altceva.`,
+        `You have not used your account for 3 years. We will delete it on ${deletionDate}, so that we do not keep your data for no reason. To keep it, log in before that date: nothing else is needed.`,
+      ),
+      details: [
+        [say('Ce se șterge', 'What is deleted'), say('profilul, poza, prietenii, favoritele, notificările', 'profile, photo, friends, favourites, notifications')],
+        [
+          say('Mesajele tale', 'Your messages'),
+          say('rămân fără numele tău cât timp cineva din conversație mai are cont', 'stay without your name while someone in the conversation has an account'),
+        ],
+        [
+          say('Plățile online', 'Online payments'),
+          say('se păstrează separat, pentru termenele legale, după ștergere', 'are kept apart for the legal periods after deletion'),
+        ],
+      ],
+      button: say('Intră în cont', 'Log in'),
+      footer: contact
+        ? say(`Întrebări despre datele tale: ${contact}.`, `Questions about your data: ${contact}.`)
+        : say('Întrebări despre datele tale: scrie echipei BookPadel.', 'Questions about your data: write to the BookPadel team.'),
     },
     link,
   );

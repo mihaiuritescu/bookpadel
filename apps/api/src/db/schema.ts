@@ -71,9 +71,13 @@ export const users = mysqlTable('users', {
   locale: mysqlEnum('locale', LOCALES).notNull(),
   /** Sessions remember this number. Raising it logs the user out everywhere. */
   sessionEpoch: int('session_epoch').notNull().default(0),
+  /** Last login or visit, to the day. Accounts nobody has used for 3 years are deleted. */
+  lastActiveAt: date('last_active_at').notNull().$defaultFn(() => new Date()),
+  /** When the email came that says the account will be deleted. Cleared by any visit. */
+  inactivityWarnedAt: date('inactivity_warned_at'),
   createdAt: createdAt(),
   updatedAt: updatedAt(),
-});
+}, (table) => [index('users_last_active_idx').on(table.status, table.role, table.lastActiveAt)]);
 
 export const playerProfiles = mysqlTable('player_profiles', {
   userId: varchar('user_id', { length: 36 })
