@@ -513,6 +513,7 @@ export const en: MessageSchema = {
   alerts: {
     book: 'Book',
     view: 'View',
+    reply: 'Reply',
   },
   waitlist: {
     justFreed: 'A court just became free at this time.',

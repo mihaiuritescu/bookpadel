@@ -1,12 +1,22 @@
 <script setup lang="ts">
-import type { AppNotification } from '@bookpadel/shared';
+import type { AppNotification, ChatMessage } from '@bookpadel/shared';
+import { useRoute } from 'vue-router';
 import { useLive } from '@/composables/useLive.ts';
 import { useAlertsStore } from '@/stores/alerts.ts';
+import { useSessionStore } from '@/stores/session.ts';
 import LiveAlertCard from './LiveAlertCard.vue';
 
 /** A notification that arrives while the app is open: visible, with the next step in one tap. A few at once. */
 const alerts = useAlertsStore();
+const session = useSessionStore();
+const route = useRoute();
 useLive('notification', (notification: AppNotification) => alerts.push(notification));
+useLive('message', (message: ChatMessage) => {
+  // Only what someone else wrote, and not in the chat that is open: it is on the screen already.
+  if (!message.sender || message.sender.id === session.user?.id || message.event || message.isDeleted) return;
+  const open = route.name === 'conversation' ? route.params.id === message.conversationId : route.name === 'message-player' && route.params.playerId === message.sender.id;
+  if (!open) alerts.pushMessage(message);
+});
 </script>
 
 <template>

@@ -1,18 +1,37 @@
 <script setup lang="ts">
 import { mdiClose } from '@mdi/js';
-import type { AppNotification } from '@bookpadel/shared';
 import { onBeforeUnmount, onMounted } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useNotificationInfo } from '@/composables/useNotificationInfo.ts';
-import { FADES_AFTER_MS, useAlertsStore } from '@/stores/alerts.ts';
+import { usePersonName } from '@/composables/usePersonName.ts';
+import { type AlertItem, FADES_AFTER_MS, useAlertsStore } from '@/stores/alerts.ts';
 
 /** One alert. Its time starts when it appears on screen, not when it came, so that one that waited is read too. */
-const props = defineProps<{ item: AppNotification }>();
+const props = defineProps<{ item: AlertItem }>();
 const alerts = useAlertsStore();
 const { t } = useI18n();
 const { text, detail, target } = useNotificationInfo();
+const { fullNameOf } = usePersonName();
 const stays = alerts.staysUntilClosed(props.item);
-const action = t(props.item.type === 'waitlist_free' ? 'alerts.book' : 'alerts.view');
+const { title, subtitle, link, action } = (() => {
+  const item = props.item;
+  if (item.kind === 'message') {
+    const sender = item.message.sender;
+    return {
+      title: sender ? fullNameOf(sender) : t('nav.messages'),
+      subtitle: item.message.body,
+      link: { name: 'conversation', params: { id: item.message.conversationId } },
+      action: t('alerts.reply'),
+    };
+  }
+  const note = item.notification;
+  return {
+    title: text(note),
+    subtitle: detail(note),
+    link: target(note),
+    action: t(note.type === 'waitlist_free' ? 'alerts.book' : 'alerts.view'),
+  };
+})();
 let timer: ReturnType<typeof setTimeout> | undefined;
 onMounted(() => {
   if (!stays) timer = setTimeout(() => alerts.dismiss(props.item.id), FADES_AFTER_MS);
@@ -23,11 +42,11 @@ onBeforeUnmount(() => clearTimeout(timer));
 <template>
   <div class="card">
     <div :role="stays ? 'alert' : 'status'" class="body">
-      <strong class="block">{{ text(item) }}</strong>
-      <span v-if="detail(item)" class="block text-sm">{{ detail(item) }}</span>
+      <strong class="block">{{ title }}</strong>
+      <span v-if="subtitle" class="block text-sm" :class="{ preview: item.kind === 'message' }">{{ subtitle }}</span>
     </div>
     <div class="actions">
-      <v-btn color="secondary" variant="flat" :to="target(item)" @click="alerts.dismiss(item.id)">{{ action }}</v-btn>
+      <v-btn color="secondary" variant="flat" :to="link" @click="alerts.dismiss(item.id)">{{ action }}</v-btn>
       <v-btn :icon="mdiClose" variant="text" size="small" :aria-label="$t('common.close')" @click="alerts.dismiss(item.id)" />
     </div>
   </div>
@@ -51,6 +70,12 @@ onBeforeUnmount(() => clearTimeout(timer));
   min-width: 0;
   color: var(--color-ink);
   overflow-wrap: anywhere;
+}
+.preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
 }
 .actions {
   display: flex;
