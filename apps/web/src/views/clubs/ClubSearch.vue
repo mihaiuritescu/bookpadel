@@ -8,7 +8,7 @@ import {
   type CourtType,
 } from '@bookpadel/shared';
 import { mdiMagnify } from '@mdi/js';
-import { computed, ref, watch } from 'vue';
+import { computed, nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { useRoute, useRouter } from 'vue-router';
 import { bookingApi } from '@/api/bookings.ts';
 import ClubResult from '@/components/booking/ClubResult.vue';
@@ -78,6 +78,29 @@ async function search(nextPage = 1) {
   }
 }
 
+// The next page is fetched when the end of the list comes near the screen.
+const end = ref<HTMLElement | null>(null);
+const watcher =
+  typeof IntersectionObserver === 'undefined'
+    ? null
+    : new IntersectionObserver(
+        (entries) => {
+          if (entries.some((entry) => entry.isIntersecting) && hasMore.value && state.value === 'ready') void search(page.value + 1);
+        },
+        { rootMargin: '400px 0px' },
+      );
+// A new observation reports at once whether the end is in view, so a page that did not fill the screen is followed by the next.
+watch(
+  [end, () => clubs.value.length, state],
+  async () => {
+    await nextTick();
+    watcher?.disconnect();
+    if (end.value && state.value === 'ready') watcher?.observe(end.value);
+  },
+  { flush: 'post' },
+);
+onBeforeUnmount(() => watcher?.disconnect());
+
 // Waits for a pause in typing. The address keeps the filters for the back button.
 let timer: ReturnType<typeof setTimeout> | undefined;
 watch(
@@ -137,9 +160,9 @@ watch(
     <LoadState v-if="state === 'failed' || (clubs.length === 0 && page === 0)" :failed="state === 'failed'" class="mt-7" @retry="search(failedPage)">
       <ClubResult v-for="row in 3" :key="row" :club="null" date="" type="" />
     </LoadState>
-    <v-btn v-if="hasMore && state !== 'failed'" variant="outlined" color="primary" class="mt-6" :loading="state === 'loading' && !isReplacing" :disabled="isReplacing" @click="search(page + 1)">
-      {{ $t('search.more') }}
-    </v-btn>
+    <div v-if="hasMore && state !== 'failed'" ref="end" class="more" aria-hidden="true">
+      <ClubResult v-if="state === 'loading' && !isReplacing" :club="null" date="" type="" />
+    </div>
   </div>
 </template>
 
@@ -165,6 +188,9 @@ watch(
   .filters > * {
     grid-column: auto !important;
   }
+}
+.more {
+  min-height: 1px;
 }
 .results {
   margin: 28px 0 0;

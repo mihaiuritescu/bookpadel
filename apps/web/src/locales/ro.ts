@@ -436,7 +436,6 @@ export const ro = {
     doubles: 'un teren dublu | {n} terenuri duble | {n} de terenuri duble',
     singles: 'un teren simplu | {n} terenuri simple | {n} de terenuri simple',
     priceFrom: 'de la {price}/h',
-    more: 'Arată mai multe cluburi',
   },
   favourites: {
     label: 'Club favorit: {club}',
