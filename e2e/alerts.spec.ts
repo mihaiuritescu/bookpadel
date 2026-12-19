@@ -28,3 +28,28 @@ test('a burst shows three alerts at once and the next one when a place is free',
   // The menu and the bell are not covered while they show.
   await expect(page.getByRole('button', { name: /Notificări/ })).toBeVisible();
 });
+
+test('a new message from the same chat changes its card in place, without another one coming and going', async ({ page }) => {
+  await login(page, 'ioana@bookpadel.local');
+  await page.goto('/clubs');
+  const message = (n: number) =>
+    page.evaluate((id) => {
+      const alerts = (document.querySelector('#app') as any).__vue_app__.config.globalProperties.$pinia._s.get('alerts');
+      alerts.pushMessage({ id: `m-${id}`, conversationId: 'c1', sender: { id: 'x', firstName: 'Ana', lastName: 'M', avatarUrl: null }, event: null, body: `mesaj ${id}`, isDeleted: false, createdAt: new Date().toISOString() });
+    }, n);
+  await message(1);
+  const cards = page.locator('.stack .card');
+  await expect(cards).toHaveCount(1);
+  await page.waitForTimeout(400); // Until it has slid in.
+  const top = (await cards.first().boundingBox())!.y;
+  await message(2);
+  // Never two cards, not even for the length of a fade.
+  const counts: number[] = [];
+  for (let i = 0; i < 10; i++) {
+    counts.push(await cards.count());
+    await page.waitForTimeout(40);
+  }
+  expect(Math.max(...counts)).toBe(1);
+  await expect(cards.first()).toContainText('mesaj 2');
+  expect((await cards.first().boundingBox())!.y).toBe(top);
+});

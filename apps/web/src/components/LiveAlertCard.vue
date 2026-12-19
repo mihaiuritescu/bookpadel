@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { mdiClose } from '@mdi/js';
-import { onBeforeUnmount, onMounted } from 'vue';
+import { computed, onBeforeUnmount, onMounted, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useNotificationInfo } from '@/composables/useNotificationInfo.ts';
 import { usePersonName } from '@/composables/usePersonName.ts';
@@ -13,7 +13,7 @@ const { t } = useI18n();
 const { text, detail, target } = useNotificationInfo();
 const { fullNameOf } = usePersonName();
 const stays = alerts.staysUntilClosed(props.item);
-const { title, subtitle, link, action } = (() => {
+const shown = computed(() => {
   const item = props.item;
   if (item.kind === 'message') {
     const sender = item.message.sender;
@@ -31,22 +31,26 @@ const { title, subtitle, link, action } = (() => {
     link: target(note),
     action: t(note.type === 'waitlist_free' ? 'alerts.book' : 'alerts.view'),
   };
-})();
-let timer: ReturnType<typeof setTimeout> | undefined;
-onMounted(() => {
-  if (!stays) timer = setTimeout(() => alerts.dismiss(props.item.id), FADES_AFTER_MS);
 });
+let timer: ReturnType<typeof setTimeout> | undefined;
+function start() {
+  clearTimeout(timer);
+  if (!stays) timer = setTimeout(() => alerts.dismiss(props.item.id), FADES_AFTER_MS);
+}
+onMounted(start);
+// A newer message in the same chat arrives in this card, and has its own 15 seconds.
+watch(() => props.item, start);
 onBeforeUnmount(() => clearTimeout(timer));
 </script>
 
 <template>
   <div class="card">
     <div :role="stays ? 'alert' : 'status'" class="body">
-      <strong class="block">{{ title }}</strong>
-      <span v-if="subtitle" class="block text-sm" :class="{ preview: item.kind === 'message' }">{{ subtitle }}</span>
+      <strong class="block">{{ shown.title }}</strong>
+      <span v-if="shown.subtitle" class="block text-sm" :class="{ preview: item.kind === 'message' }">{{ shown.subtitle }}</span>
     </div>
     <div class="actions">
-      <v-btn color="secondary" variant="flat" :to="link" @click="alerts.dismiss(item.id)">{{ action }}</v-btn>
+      <v-btn color="secondary" variant="flat" :to="shown.link" @click="alerts.dismiss(item.id)">{{ shown.action }}</v-btn>
       <v-btn :icon="mdiClose" variant="text" size="small" :aria-label="$t('common.close')" @click="alerts.dismiss(item.id)" />
     </div>
   </div>
