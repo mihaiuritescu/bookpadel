@@ -511,6 +511,7 @@ export const ro = {
   alerts: {
     book: 'Rezervă',
     view: 'Vezi',
+    reply: 'Răspunde',
   },
   waitlist: {
     justFreed: 'Un teren tocmai s-a eliberat la această oră.',

@@ -1,4 +1,4 @@
-import type { AppNotification, NotificationType } from '@bookpadel/shared';
+import type { AppNotification, ChatMessage, NotificationType } from '@bookpadel/shared';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
 import { MAX_ALERTS, useAlertsStore, VISIBLE_ALERTS } from './alerts.ts';
@@ -11,16 +11,18 @@ const note = (type: NotificationType): AppNotification => ({
   createdAt: new Date().toISOString(),
 });
 
+const wrap = (notification: AppNotification) => ({ kind: 'notification' as const, id: notification.id, notification });
+
 beforeEach(() => setActivePinia(createPinia()));
 
 describe('alerts', () => {
   it('waits for the player on a free court, an invitation and a result, and fades for the rest', () => {
     const alerts = useAlertsStore();
     for (const type of ['waitlist_free', 'match_invite', 'result_submitted'] as const) {
-      expect(alerts.staysUntilClosed(note(type)), type).toBe(true);
+      expect(alerts.staysUntilClosed(wrap(note(type))), type).toBe(true);
     }
     for (const type of ['match_joined', 'payment_failed', 'friend_request', 'result_confirmed'] as const) {
-      expect(alerts.staysUntilClosed(note(type)), type).toBe(false);
+      expect(alerts.staysUntilClosed(wrap(note(type))), type).toBe(false);
     }
   });
 
@@ -47,7 +49,7 @@ describe('alerts', () => {
       expect(alerts.visible).toEqual([]);
       alerts.isBellOpen = false;
       alerts.push(note('waitlist_free'));
-      expect(alerts.visible[0]?.type).toBe('waitlist_free');
+      expect(alerts.visible[0]?.kind === 'notification' && alerts.visible[0].notification.type).toBe('waitlist_free');
     });
   });
 
@@ -70,5 +72,25 @@ describe('alerts', () => {
     expect(alerts.queue).toHaveLength(MAX_ALERTS);
     expect(alerts.visible.map((item) => item.id)).toEqual(invitations.slice(0, VISIBLE_ALERTS).map((item) => item.id));
     expect(alerts.queue.at(-1)?.id).toBe(invitations.at(-1)!.id);
+  });
+
+  it('shows a message, and a newer one from the same chat takes its place instead of piling up', () => {
+    const alerts = useAlertsStore();
+    const message = (conversationId: string): ChatMessage => ({
+      id: `m${++counter}`,
+      conversationId,
+      sender: { id: 'p1', firstName: 'Ana', lastName: 'Ionescu', avatarUrl: null },
+      event: null,
+      body: 'Salut',
+      isDeleted: false,
+      createdAt: new Date().toISOString(),
+    });
+    alerts.pushMessage(message('c1'));
+    alerts.push(note('match_joined'));
+    alerts.pushMessage(message('c1'));
+    alerts.pushMessage(message('c1'));
+    alerts.pushMessage(message('c2'));
+    expect(alerts.queue.map((item) => item.kind)).toEqual(['message', 'notification', 'message']);
+    expect(alerts.staysUntilClosed(alerts.queue[0]!)).toBe(false);
   });
 });

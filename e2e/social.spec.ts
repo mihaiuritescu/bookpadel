@@ -180,7 +180,19 @@ test('strangers meet through requests, and can block and report', async ({ page,
   await expect(bubble(page, 'Da, sâmbătă?')).toBeVisible();
   await send(page, 'Hai!');
   await expect(bubble(ioana, 'Hai!')).toBeVisible();
+  // No alert for what is written in the chat she is reading.
+  await expect(ioana.locator('.stack .card')).toHaveCount(0);
   await look(ioana, 'direct-chat');
+
+  // Elsewhere in the app a message is an alert, with a way to answer.
+  await ioana.goto('/friends');
+  await send(page, 'Ești pe aproape?');
+  const message = ioana.locator('.stack .card').filter({ hasText: 'Ești pe aproape?' });
+  await expect(message).toContainText(`${name} Țurcanu`);
+  await look(ioana, 'message-alert');
+  await message.getByRole('link', { name: 'Răspunde' }).click();
+  await expect(bubble(ioana, 'Ești pe aproape?')).toBeVisible();
+  await expect(ioana.locator('.stack .card')).toHaveCount(0);
 
   await ioana.goto('/friends');
   await ioana.getByRole('button', { name: new RegExp(`Acceptă cererea: ${name}`) }).click();
@@ -216,7 +228,7 @@ test('strangers meet through requests, and can block and report', async ({ page,
   const admin = await person(browser, 'admin@bookpadel.local');
   await admin.goto('/admin/reports');
   const report = admin.getByRole('article').filter({ hasText: name }).filter({ hasText: 'Trimite reclame.' });
-  await report.getByText('Mesajele dintre ei (3)').click();
+  await report.getByText('Mesajele dintre ei (4)').click();
   await expect(report.getByText('Cauți partener?')).toBeVisible();
   await look(admin, 'admin-reports');
   await report.getByRole('button', { name: 'Suspendă contul' }).click();
