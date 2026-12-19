@@ -438,7 +438,6 @@ export const en: MessageSchema = {
     doubles: '1 double court | {n} double courts',
     singles: '1 single court | {n} single courts',
     priceFrom: 'from {price}/h',
-    more: 'Show more clubs',
   },
   favourites: {
     label: 'Favourite club: {club}',
