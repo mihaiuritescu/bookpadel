@@ -6,6 +6,7 @@ export default defineConfig({
   workers: 1,
   timeout: 45_000,
   reporter: 'list',
+  globalTeardown: './cleanup.ts',
   use: { baseURL: 'http://localhost:5173', locale: 'ro-RO', trace: 'retain-on-failure' },
   projects: [
     { name: 'desktop', use: { ...devices['Desktop Chrome'] } },

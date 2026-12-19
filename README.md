@@ -65,6 +65,8 @@ docker compose --profile test up -d stripe-mock  # once, for the Stripe tests
 docker compose run --rm api npm test          # shared, API and web tests
 docker compose run --rm api npm run typecheck
 docker compose run --rm e2e                   # browser tests, app must be running
+# afterwards the tests delete the accounts they registered (e2e-…@example.ro) and everything those own,
+# clubs included; to keep a test club, change its owner's address (e2e/cleanup.ts)
 
 # after editing apps/api/src/db/schema.ts (applied on the next API start)
 docker compose run --rm --user "$(id -u):$(id -g)" api npm run db:generate -w @bookpadel/api -- --name=what_changed
