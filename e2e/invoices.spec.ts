@@ -89,7 +89,7 @@ test('a player asks for a company invoice, the club makes it, and corrects it af
 
   await page.getByRole('button', { name: 'Anulează rezervarea' }).click();
   await page.getByRole('dialog').getByRole('button', { name: 'Anulează rezervarea' }).click();
-  await expect(page.getByText(/se întorc pe card/)).toBeVisible();
+  await expect(page.getByRole('main').getByText(/se întorc pe card/)).toBeVisible();
   await club.reload();
   const note = club.getByRole('listitem').filter({ hasText: company }).filter({ hasText: 'Pentru factura BP 101' });
   await expect(note).toBeVisible();

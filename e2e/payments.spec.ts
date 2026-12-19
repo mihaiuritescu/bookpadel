@@ -59,7 +59,7 @@ test('a split booking is paid by each player, live, and returned when cancelled'
   await page.getByRole('button', { name: 'Anulează rezervarea' }).click();
   await expect(page.getByText('Toți cei care au plătit primesc banii înapoi.')).toBeVisible();
   await page.getByRole('dialog').getByRole('button', { name: 'Anulează rezervarea' }).click();
-  await expect(page.getByText(/se întorc pe card/)).toBeVisible();
+  await expect(page.getByRole('main').getByText(/se întorc pe card/)).toBeVisible();
   await expect(vlad.getByText('Organizatorul a anulat acest meci.')).toBeVisible();
   await vlad.getByRole('button', { name: /^Notificări/ }).click();
   await expect(vlad.getByText(`${share} se întorc pe cardul tău`).first()).toBeVisible();
