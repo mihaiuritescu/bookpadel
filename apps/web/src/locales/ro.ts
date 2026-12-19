@@ -471,6 +471,7 @@ export const ro = {
     closed: 'Închis',
   },
   bookings: {
+    emptyWaiting: 'Nu aștepți nicio oră. Când o oră este ocupată, alege-o în calendarul clubului ca să fii anunțat când se eliberează un teren.',
     pending: 'Invitații',
     emptyPending: 'Nicio invitație fără răspuns.',
     cancelledByOrganiser: 'Organizatorul a anulat acest meci.',
@@ -508,7 +509,25 @@ export const ro = {
     title: 'Padel la {club}',
     phone: 'Telefon club',
   },
+  waitlist: {
+    tab: 'Așteptare',
+    tile: 'ocupat, poți aștepta',
+    title: 'Listă de așteptare',
+    explain:
+      'La această oră nu este niciun teren liber. Te anunțăm în aplicație și pe email când se eliberează unul. Nu este ținut pentru tine: îl primește cine rezervă primul.',
+    join: 'Anunță-mă când se eliberează un teren',
+    joined: 'Ești pe lista de așteptare.',
+    waitingNow: 'Aștepți această oră.',
+    leave: 'Nu mai aștept',
+    left: 'Nu mai aștepți această oră.',
+    notified: 'S-a eliberat un teren',
+    pickFull: 'Nimic liber pentru această durată. Alege o oră cu clopoțel ca să fii anunțat când se eliberează un teren.',
+    pickBell: 'Alege o oră. Clopoțelul înseamnă că e ocupat: te putem anunța când se eliberează un teren.',
+  },
   calendar: {
+    waitingTitle: 'Jucători care așteaptă un teren',
+    waitingHint: 'Ore la care toate terenurile sunt ocupate și jucători au cerut să fie anunțați când se eliberează unul.',
+    waitingCount: '1 jucător așteaptă | {n} jucători așteaptă',
     previous: 'Ziua anterioară',
     next: 'Ziua următoare',
     today: 'Azi',

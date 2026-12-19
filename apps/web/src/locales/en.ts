@@ -473,6 +473,7 @@ export const en: MessageSchema = {
     closed: 'Closed',
   },
   bookings: {
+    emptyWaiting: 'You are not waiting for any time. When a time is full, pick it in the club’s calendar to be told when a court is free.',
     pending: 'Invitations',
     emptyPending: 'No unanswered invitations.',
     cancelledByOrganiser: 'The organiser cancelled this match.',
@@ -510,7 +511,25 @@ export const en: MessageSchema = {
     title: 'Padel at {club}',
     phone: 'Club phone',
   },
+  waitlist: {
+    tab: 'Waiting',
+    tile: 'full, you can wait for it',
+    title: 'Waiting list',
+    explain:
+      'No court is free at this time. We will tell you in the app and by email when one is given back. It is not kept for you: whoever books first gets it.',
+    join: 'Tell me when a court is free',
+    joined: 'You are on the waiting list.',
+    waitingNow: 'You are waiting for this time.',
+    leave: 'Stop waiting',
+    left: 'You are no longer waiting for this time.',
+    notified: 'A court is free',
+    pickFull: 'Nothing free for this duration. Pick a time with a bell to be told when a court is free.',
+    pickBell: 'Pick a time. A bell means it is full: we can tell you when a court is free.',
+  },
   calendar: {
+    waitingTitle: 'Players waiting for a court',
+    waitingHint: 'Times where every court is taken and players asked to be told when one is free.',
+    waitingCount: '1 player waiting | {n} players waiting',
     previous: 'Previous day',
     next: 'Next day',
     today: 'Today',

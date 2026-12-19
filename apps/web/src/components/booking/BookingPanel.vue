@@ -14,6 +14,7 @@ import {
   type AvailabilityResponse,
   type PublicClub,
 } from '@bookpadel/shared';
+import { mdiBellOutline } from '@mdi/js';
 import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
@@ -29,6 +30,7 @@ import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 import { useToday } from '@/composables/useToday.ts';
 import { useBillingStore } from '@/stores/billing.ts';
+import { useWaitlistStore } from '@/stores/waitlist.ts';
 import { useLiveStore } from '@/stores/live.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import DateStrip from './DateStrip.vue';
@@ -39,6 +41,7 @@ const router = useRouter();
 const session = useSessionStore();
 const live = useLiveStore();
 const billing = useBillingStore();
+const waitlist = useWaitlistStore();
 const { t } = useI18n();
 const { day, moment, playing, price } = useFormat();
 const { pending, run, leaveTo } = useAction();
@@ -46,6 +49,7 @@ const name = useId();
 const side = useTemplateRef('side');
 
 const today = useToday(props.club.timezone);
+if (session.user?.role === 'player') void waitlist.load();
 
 // The choices live in the address, so they survive logging in and can be shared.
 const query = (key: string) => {
@@ -107,6 +111,10 @@ function freeByStart(day: AvailabilityResponse | undefined) {
   return found;
 }
 
+/** Starts with no free court at all, for the chosen length: a player can wait for these. */
+const waitableIn = (day: AvailabilityResponse | undefined) =>
+  new Set(day?.full.filter((item) => item.duration === duration.value).map((item) => item.start));
+
 // Every hour the club is open gets a tile, free or not. Opening hours are known
 // without waiting, so the grid is complete at once and keeps its size from day
 // to day; only prices and what is taken are filled in.
@@ -123,9 +131,11 @@ const isClosed = computed(
 const tiles = computed(() => {
   if (isClosed.value) return [];
   const free = freeByStart(availability.value);
+  const full = waitableIn(availability.value);
   return openStarts(weekdayOf(date.value)).map((start) => {
     const courts = free.get(start);
-    return { start, from: courts ? Math.min(...courts.map((court) => court.price)) : null };
+    // A full time can be waited for, if the club prices it.
+    return { start, from: courts ? Math.min(...courts.map((court) => court.price)) : null, waits: !courts && full.has(start) };
   });
 });
 /** Invisible tiles that make shorter days as tall as the longest one. */
@@ -134,10 +144,12 @@ const fillers = computed(() =>
   isClosed.value ? 0 : Math.max(0, ...WEEKDAYS.map((day) => openStarts(day).length)) - tiles.value.length,
 );
 const isFull = computed(() => !!availability.value && tiles.value.every((tile) => tile.from === null));
+const hasWaitable = computed(() => tiles.value.some((tile) => tile.waits));
 
 const free = computed(() => freeByStart(settled.value));
+const waitStarts = computed(() => waitableIn(settled.value));
 const start = computed({
-  get: () => [...free.value.keys()].find((item) => String(item) === query('start')) ?? null,
+  get: () => [...free.value.keys(), ...waitStarts.value].find((item) => String(item) === query('start')) ?? null,
   set: (value) => {
     choose({ start: String(value) });
     // On a phone the courts are below all the hours, out of sight.
@@ -147,6 +159,24 @@ const start = computed({
     });
   },
 });
+/** The chosen time is full, and the player can ask to be told when a court is free. */
+const isWaitable = computed(() => start.value !== null && !free.value.has(start.value) && waitStarts.value.has(start.value));
+const waitEntry = computed(() =>
+  settled.value && start.value !== null ? waitlist.find(props.club.id, settled.value.date, start.value, duration.value) : undefined,
+);
+async function wait() {
+  if (!settled.value || start.value === null) return;
+  const done = await run(
+    () => waitlist.join({ clubId: props.club.id, date: settled.value!.date, start: start.value!, duration: duration.value }),
+    t('waitlist.joined'),
+  );
+  // A court was free after all, or the time is gone: show what is true now.
+  if (!done) await load();
+}
+async function stopWaiting() {
+  const entry = waitEntry.value;
+  if (entry) await run(() => waitlist.leave(entry.id), t('waitlist.left'));
+}
 const freeCourts = computed(() => {
   const courts = start.value === null ? [] : (free.value.get(start.value) ?? []);
   return courts.map((item) => ({ ...item, court: props.club.courts.find((c) => c.id === item.courtId)! }));
@@ -263,12 +293,13 @@ async function book() {
         <legend class="mb-2 font-semibold">{{ $t('book.time') }}</legend>
         <p v-if="isClosed" class="closed">{{ $t('book.closedDay') }}</p>
         <div class="times">
-          <label v-for="tile in tiles" :key="tile.start" class="choice items-center px-1!" :class="{ taken: availability && tile.from === null }">
-            <input v-model="start" type="radio" :name="`${name}-start`" :value="tile.start" :disabled="tile.from === null" class="visually-hidden" />
+          <label v-for="tile in tiles" :key="tile.start" class="choice items-center px-1!" :class="{ taken: availability && tile.from === null && !tile.waits, waits: tile.waits }">
+            <input v-model="start" type="radio" :name="`${name}-start`" :value="tile.start" :disabled="tile.from === null && !tile.waits" class="visually-hidden" />
             <strong>{{ formatTime(tile.start) }}</strong>
             <span class="text-xs">
               <Skel v-if="!availability" width="3.5em" />
               <template v-else-if="tile.from !== null">{{ price(tile.from) }}</template>
+              <template v-else-if="tile.waits"><v-icon :icon="mdiBellOutline" size="16" aria-hidden="true" /><span class="visually-hidden">{{ $t('waitlist.tile') }}</span></template>
               <template v-else><span aria-hidden="true">–</span><span class="visually-hidden">{{ $t('book.unavailable') }}</span></template>
             </span>
           </label>
@@ -283,7 +314,27 @@ async function book() {
         <Skel v-for="row in 2" :key="row" height="64px" class="mb-2" />
       </template>
       <!-- Room for two lines: on phones the longer message wraps, and the page below must not move. -->
-      <p v-else-if="start === null" class="min-h-12 text-muted">{{ $t(isClosed ? 'book.otherDay' : isFull ? 'book.noTimes' : 'book.pickTime') }}</p>
+      <p v-else-if="start === null" class="min-h-12 text-muted">{{ $t(isClosed ? 'book.otherDay' : isFull ? (hasWaitable ? 'waitlist.pickFull' : 'book.noTimes') : hasWaitable ? 'waitlist.pickBell' : 'book.pickTime') }}</p>
+      <template v-else-if="isWaitable && settled">
+        <h2>{{ $t('waitlist.title') }}</h2>
+        <p class="mt-2">
+          <span class="day">{{ day(settled.date) }}</span>, {{ playing(start!, duration) }}
+        </p>
+        <p class="mt-3 text-sm text-muted">{{ $t('waitlist.explain') }}</p>
+        <div class="mt-4">
+          <template v-if="session.user?.role === 'player'">
+            <template v-if="waitEntry">
+              <p class="mb-3 font-medium">{{ $t('waitlist.waitingNow') }}</p>
+              <v-btn variant="outlined" size="large" block :loading="pending" @click="stopWaiting">{{ $t('waitlist.leave') }}</v-btn>
+            </template>
+            <v-btn v-else color="secondary" size="large" block :loading="pending" @click="wait">{{ $t('waitlist.join') }}</v-btn>
+          </template>
+          <v-btn v-else-if="!session.user" :to="{ name: 'login', query: { redirect: route.fullPath } }" color="primary" size="large" block>
+            {{ $t('book.login') }}
+          </v-btn>
+          <p v-else class="font-medium">{{ $t('book.playersOnly') }}</p>
+        </div>
+      </template>
       <template v-else>
         <fieldset>
           <legend class="mb-2 font-semibold">{{ $t('book.court') }}</legend>
@@ -370,6 +421,14 @@ async function book() {
 .taken strong {
   font-weight: 500;
   text-decoration: line-through;
+}
+/* Full, but a player can ask to be told when a court is free. */
+.waits {
+  background: #e6eee9;
+  color: var(--color-muted);
+}
+.waits strong {
+  font-weight: 500;
 }
 .closed {
   padding: 32px 24px;

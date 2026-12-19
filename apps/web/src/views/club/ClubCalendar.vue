@@ -209,6 +209,15 @@ async function cancel(entry: CalendarEntry) {
         @saved="onSaved"
       />
     </v-dialog>
+    <section v-if="calendar && calendar.waiting.length > 0" class="mt-6" aria-labelledby="waiting-title">
+      <h3 id="waiting-title">{{ $t('calendar.waitingTitle') }}</h3>
+      <p class="mb-2 text-sm text-muted">{{ $t('calendar.waitingHint') }}</p>
+      <ul class="m-0 list-none p-0">
+        <li v-for="item in calendar.waiting" :key="`${item.start}-${item.duration}`">
+          <strong>{{ playing(item.start, item.duration) }}</strong> · {{ $t('calendar.waitingCount', item.count) }}
+        </li>
+      </ul>
+    </section>
     <v-dialog v-model="viewOpen" max-width="460">
       <v-card v-if="viewing" :title="titleOf(viewing)" :subtitle="`${courtName(viewing)}, ${day(viewing.date)}`">
         <v-card-text>
