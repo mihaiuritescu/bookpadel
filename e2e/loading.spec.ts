@@ -197,3 +197,20 @@ test('a failed load says so and can be repeated', async ({ page }) => {
   await page.getByRole('button', { name: 'Încearcă din nou' }).click();
   await expect(page.getByRole('link', { name: 'Padel Demo București', exact: true })).toBeVisible();
 });
+
+test('the waiting list opens in the shape of its placeholder', async ({ page }) => {
+  await login(page, 'ioana@bookpadel.local');
+  await slowDown(page);
+  const entry = { id: 'e1', clubId: 'c1', clubName: 'Padel Demo București', date: '2026-09-20', start: 1200, duration: 90, createdAt: new Date().toISOString(), notified: true };
+  // Shown with the longest date name there is, which needs two lines on phones.
+  await page.route('**/api/waitlist', async (route) => {
+    await new Promise((resolve) => setTimeout(resolve, DELAY));
+    await route.fulfill({ json: { entries: [entry] } });
+  });
+  await page.goto('/bookings');
+  await page.getByText('Așteptare', { exact: true }).click();
+  const before = await topOf(page, '[inert] .row');
+  await seeSkeleton(page, 'waitlist');
+  expectSamePlace(before, await topOf(page, '.row'));
+  await expectStill(page, 'waiting list');
+});

@@ -1,17 +1,20 @@
 <script setup lang="ts">
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
 import { bookingApi } from '@/api/bookings.ts';
 import BookingRow from '@/components/booking/BookingRow.vue';
+import WaitlistList from '@/components/booking/WaitlistList.vue';
 import LoadState from '@/components/LoadState.vue';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 import { useLive } from '@/composables/useLive.ts';
 
-const scopes = ['upcoming', 'pending', 'past'] as const;
+const scopes = ['upcoming', 'pending', 'past', 'waiting'] as const;
 const emptyText = { upcoming: 'bookings.emptyUpcoming', pending: 'bookings.emptyPending', past: 'bookings.emptyPast' } as const;
 const scope = ref<(typeof scopes)[number]>('upcoming');
+// The waiting list has its own page of entries: switching to it does not load the bookings again.
+const listed = computed(() => (scope.value === 'waiting' ? 'upcoming' : scope.value));
 const { data: bookings, failed, load } = useKeyedLoad(
-  () => scope.value,
-  () => bookingApi.list(scope.value),
+  () => listed.value,
+  () => bookingApi.list(listed.value),
 );
 useLive('match', () => void load());
 useLive('resync', () => void load());
@@ -28,16 +31,17 @@ useLive('resync', () => void load());
       <div class="flex gap-2">
         <label v-for="option in scopes" :key="option" class="choice flex-1 items-center px-2! sm:min-w-32 sm:flex-none">
           <input v-model="scope" type="radio" name="scope" :value="option" class="visually-hidden" />
-          <strong>{{ $t(`bookings.${option}`) }}</strong>
+          <strong>{{ $t(option === 'waiting' ? 'waitlist.tab' : `bookings.${option}`) }}</strong>
         </label>
       </div>
     </fieldset>
-    <LoadState v-if="!bookings" :failed="failed" @retry="load">
+    <WaitlistList v-if="scope === 'waiting'" />
+    <LoadState v-else-if="!bookings" :failed="failed" @retry="load">
       <div class="flex flex-col gap-3"><BookingRow v-for="row in 3" :key="row" :booking="null" /></div>
     </LoadState>
     <ul v-else-if="bookings.length > 0" class="m-0 flex list-none flex-col gap-3 p-0">
       <li v-for="booking in bookings" :key="booking.id"><BookingRow :booking="booking" /></li>
     </ul>
-    <p v-else class="text-muted">{{ $t(emptyText[scope]) }}</p>
+    <p v-else class="text-muted">{{ $t(emptyText[scope as keyof typeof emptyText]) }}</p>
   </div>
 </template>
