@@ -11,6 +11,7 @@ import {
   toMoment,
   WEEKDAYS,
   weekdayOf,
+  type AppNotification,
   type AvailabilityResponse,
   type PublicClub,
 } from '@bookpadel/shared';
@@ -28,6 +29,7 @@ import Skel from '@/components/Skel.vue';
 import { useAction } from '@/composables/useAction.ts';
 import { useFormat } from '@/composables/useFormat.ts';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
+import { useLive } from '@/composables/useLive.ts';
 import { useToday } from '@/composables/useToday.ts';
 import { useBillingStore } from '@/stores/billing.ts';
 import { useWaitlistStore } from '@/stores/waitlist.ts';
@@ -84,6 +86,16 @@ const { data: availability, failed, load } = useKeyedLoad(
   () => date.value,
   (wanted) => bookingApi.availability(props.club.id, wanted),
 );
+/** A court that was just given back at a time this player waits for, while they are looking at the club. */
+const freed = ref<{ date: string; start: number }>();
+useLive('notification', (notification: AppNotification) => {
+  const { waitlist: time } = notification;
+  if (notification.type !== 'waitlist_free' || !time || time.clubId !== props.club.id) return;
+  freed.value = { date: time.date, start: time.start };
+  void load();
+});
+const isFreed = (tileStart: number) => freed.value?.date === date.value && freed.value.start === tileStart;
+
 /**
  * The latest answer, kept while the next one loads: the chosen courts stay in
  * place, dimmed, instead of disappearing and coming back.
@@ -293,7 +305,7 @@ async function book() {
         <legend class="mb-2 font-semibold">{{ $t('book.time') }}</legend>
         <p v-if="isClosed" class="closed">{{ $t('book.closedDay') }}</p>
         <div class="times">
-          <label v-for="tile in tiles" :key="tile.start" class="choice items-center px-1!" :class="{ taken: availability && tile.from === null && !tile.waits, waits: tile.waits }">
+          <label v-for="tile in tiles" :key="tile.start" class="choice items-center px-1!" :class="{ taken: availability && tile.from === null && !tile.waits, waits: tile.waits, freed: tile.from !== null && isFreed(tile.start) }">
             <input v-model="start" type="radio" :name="`${name}-start`" :value="tile.start" :disabled="tile.from === null && !tile.waits" class="visually-hidden" />
             <strong>{{ formatTime(tile.start) }}</strong>
             <span class="text-xs">
@@ -336,6 +348,7 @@ async function book() {
         </div>
       </template>
       <template v-else>
+        <p v-if="start !== null && isFreed(start)" class="mb-4 font-semibold text-turf" role="status">{{ $t('waitlist.justFreed') }}</p>
         <fieldset>
           <legend class="mb-2 font-semibold">{{ $t('book.court') }}</legend>
           <div class="flex flex-col gap-2">
@@ -421,6 +434,20 @@ async function book() {
 .taken strong {
   font-weight: 500;
   text-decoration: line-through;
+}
+/* A court was just given back here: the eye should find it. */
+.freed {
+  animation: freed 1.4s ease-in-out 3;
+}
+@keyframes freed {
+  0%, 100% { box-shadow: 0 0 0 0 transparent; }
+  50% { box-shadow: 0 0 0 5px rgb(var(--v-theme-secondary)); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .freed {
+    animation: none;
+    box-shadow: 0 0 0 3px rgb(var(--v-theme-secondary));
+  }
 }
 /* Full, but a player can ask to be told when a court is free. */
 .waits {

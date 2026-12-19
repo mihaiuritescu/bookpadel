@@ -511,7 +511,12 @@ export const en: MessageSchema = {
     title: 'Padel at {club}',
     phone: 'Club phone',
   },
+  alerts: {
+    book: 'Book',
+    view: 'View',
+  },
   waitlist: {
+    justFreed: 'A court just became free at this time.',
     tab: 'Waiting',
     tile: 'full, you can wait for it',
     title: 'Waiting list',
