@@ -509,7 +509,12 @@ export const ro = {
     title: 'Padel la {club}',
     phone: 'Telefon club',
   },
+  alerts: {
+    book: 'Rezervă',
+    view: 'Vezi',
+  },
   waitlist: {
+    justFreed: 'Un teren tocmai s-a eliberat la această oră.',
     tab: 'Așteptare',
     tile: 'ocupat, poți aștepta',
     title: 'Listă de așteptare',

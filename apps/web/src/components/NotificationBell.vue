@@ -5,6 +5,8 @@ import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
 import NotificationList from '@/components/NotificationList.vue';
 import { usePhone } from '@/composables/usePhone.ts';
+import { useLive } from '@/composables/useLive.ts';
+import { useAlertsStore } from '@/stores/alerts.ts';
 import { useLiveStore } from '@/stores/live.ts';
 
 /** A dropdown under the bell on larger screens, a full-screen panel on phones. */
@@ -15,6 +17,17 @@ const isPhone = usePhone();
 const open = ref(false);
 /** Both the dropdown and the panel open from the bell themselves; it has no click handler of its own. */
 const bell = ref<HTMLButtonElement>();
+const alerts = useAlertsStore();
+watch(open, (value) => (alerts.isBellOpen = value));
+
+// A short ring for something that just arrived, so that the eye finds the bell.
+const isRinging = ref(false);
+let ringTimer: ReturnType<typeof setTimeout> | undefined;
+useLive('notification', () => {
+  isRinging.value = true;
+  clearTimeout(ringTimer);
+  ringTimer = setTimeout(() => (isRinging.value = false), 1800);
+});
 
 const count = computed(() => live.counts.notifications);
 const label = computed(() =>
@@ -26,7 +39,7 @@ watch(() => route.fullPath, () => (open.value = false));
 
 <template>
   <button ref="bell" type="button" class="bell" :aria-label="label" aria-haspopup="dialog" :aria-expanded="open">
-    <span class="relative">
+    <span class="relative" :class="{ ringing: isRinging }">
       <v-icon :icon="mdiBellOutline" size="26" />
       <span v-if="count > 0" class="badge">{{ count > 99 ? '99+' : count }}</span>
     </span>
@@ -71,6 +84,23 @@ watch(() => route.fullPath, () => (open.value = false));
 .bell:focus-visible {
   outline: 3px solid var(--color-turf);
   outline-offset: -2px;
+}
+.ringing {
+  animation: ring 0.9s ease-in-out 2;
+  transform-origin: 50% 10%;
+}
+@keyframes ring {
+  0%, 100% { transform: rotate(0); }
+  15% { transform: rotate(14deg); }
+  30% { transform: rotate(-12deg); }
+  45% { transform: rotate(9deg); }
+  60% { transform: rotate(-6deg); }
+  75% { transform: rotate(3deg); }
+}
+@media (prefers-reduced-motion: reduce) {
+  .ringing {
+    animation: none;
+  }
 }
 .panel-head {
   display: flex;

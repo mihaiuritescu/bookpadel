@@ -84,7 +84,9 @@ test('a player waits for a full time, is told when a court is free, and the club
     await expect(others.getByText('Ioana')).toBeHidden();
     await look(others, 'waitlist-calendar');
 
-    // A court is given back. The next check, within 15 seconds, tells the player.
+    // The player is looking at that time when a court is given back.
+    await page.goto(timeUrl);
+    await expect(page.getByRole('heading', { name: 'Listă de așteptare' })).toBeVisible();
     await login(others, 'ana@bookpadel.local');
     expect((await others.request.post(`/api/bookings/${booked[0]!.id}/cancel`)).status()).toBe(200);
     await expect(async () => {
@@ -92,6 +94,19 @@ test('a player waits for a full time, is told when a court is free, and the club
       const { messages } = await (await request.get(`${MAILPIT}/api/v1/search?query=${query}`)).json();
       expect(messages.length).toBeGreaterThan(0);
     }).toPass({ timeout: 45_000 });
+
+    // The page says so by itself: an alert that waits for them, the tile and the courts.
+    const alert = page.getByRole('alert').filter({ hasText: 'S-a eliberat un teren la Padel Demo București' });
+    await expect(alert).toBeVisible();
+    await expect(page.getByText('Un teren tocmai s-a eliberat la această oră.')).toBeVisible();
+    await expect(page.getByText('Terenul 1', { exact: true })).toBeVisible();
+    expect(await page.title()).toMatch(/^\(\d+\) /);
+    await look(page, 'waitlist-alert');
+    // It is still there after the time a fading one would take, and goes when they act on it.
+    await page.waitForTimeout(16_000);
+    await expect(alert).toBeVisible();
+    await page.getByRole('link', { name: 'Rezervă', exact: true }).click();
+    await expect(alert).toBeHidden();
 
     await page.goto('/bookings');
     await page.getByText('Așteptare', { exact: true }).click();

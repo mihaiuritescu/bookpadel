@@ -48,10 +48,13 @@ test('a match fills up by invitation, guest and link, and its players chat live'
   await page.getByRole('button', { name: 'Gata' }).click();
   await expect(page.getByText('Nu au răspuns încă')).toBeVisible();
 
-  // Vlad's page was open all along: the bell counts without a reload.
+  // Vlad's page was open all along: the bell counts without a reload, and the invitation says so on its own.
   await expect(vlad.getByRole('button', { name: /Notificări, \d+ noi/ })).toBeVisible();
-  await vlad.getByRole('button', { name: /^Notificări/ }).click();
-  await vlad.getByRole('link', { name: /te invită la un meci/ }).first().click();
+  const invitation = vlad.getByRole('alert').filter({ hasText: 'te invită la un meci' });
+  await expect(invitation).toBeVisible();
+  await look(vlad, 'invite-alert');
+  await vlad.getByRole('link', { name: 'Vezi', exact: true }).click();
+  await expect(invitation).toBeHidden();
   await expect(vlad.getByText(/te invită la acest meci/)).toBeVisible();
   await look(vlad, 'invited');
   await vlad.getByRole('button', { name: 'Acceptă' }).click();

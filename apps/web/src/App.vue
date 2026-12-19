@@ -3,13 +3,16 @@ import { computed } from 'vue';
 import { useRoute } from 'vue-router';
 import AppHeader from '@/components/AppHeader.vue';
 import BottomNav from '@/components/BottomNav.vue';
+import LiveAlerts from '@/components/LiveAlerts.vue';
 import NavigationProgress from '@/components/NavigationProgress.vue';
+import { useTitleBadge } from '@/composables/useTitleBadge.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
 
 const toast = useToastStore();
 const session = useSessionStore();
 const route = useRoute();
+useTitleBadge();
 const hasBottomNav = computed(() => session.user?.role === 'player' && !route.meta.isChat);
 </script>
 
@@ -22,6 +25,7 @@ const hasBottomNav = computed(() => session.user?.role === 'player' && !route.me
       <RouterView />
     </main>
     <BottomNav v-if="hasBottomNav" class="lg:hidden!" />
+    <LiveAlerts />
     <v-snackbar v-model="toast.visible" location="top" :color="toast.kind === 'error' ? 'error' : 'primary'" :timeout="5000">
       <span role="status">{{ toast.text }}</span>
     </v-snackbar>
