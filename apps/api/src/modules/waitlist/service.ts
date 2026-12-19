@@ -1,4 +1,5 @@
 import {
+  freeOption,
   isFreeAt,
   slotMoments,
   toLocal,
@@ -11,7 +12,7 @@ import { and, asc, count, eq, gt, inArray, isNull, lte } from 'drizzle-orm';
 import type { FastifyBaseLogger } from 'fastify';
 import type { Config } from '../../config.ts';
 import { transactionWithRetry, type Db } from '../../db/client.ts';
-import { bookingPlayers, bookings, clubs, courts, users, waitlistEntries } from '../../db/schema.ts';
+import { bookingPlayers, bookings, bookingSlots, clubs, courts, users, waitlistEntries } from '../../db/schema.ts';
 import { AppError, notFound, unauthenticated } from '../../errors.ts';
 import type { Mailer } from '../../lib/mailer.ts';
 import { groupBy } from '../../lib/group-by.ts';
@@ -23,8 +24,12 @@ import type { NotificationService } from '../notifications/service.ts';
 
 type EntryRow = typeof waitlistEntries.$inferSelect;
 type ClubRow = typeof clubs.$inferSelect;
+type Told = Pick<UserRow, 'id' | 'email' | 'firstName' | 'locale'>;
 
 const MINUTE_MS = 60_000;
+const NONE: ReadonlySet<number> = new Set();
+/** Moments in one query: the list is sent to the database. */
+const MOMENTS_PER_QUERY = 500;
 
 const toEntry = (row: EntryRow, club: Pick<ClubRow, 'name' | 'timezone'>): WaitlistEntry => {
   const { date, minute } = toLocal(row.startsAt, club.timezone);
@@ -134,13 +139,26 @@ export class WaitlistService {
   }
 
   private async tellWaiting(now: Date): Promise<void> {
-    const rows = await this.db
-      .select({ entry: waitlistEntries, club: clubs, user: users })
+    // Each club once, not copied onto every entry that waits at it.
+    const entryRows = await this.db
+      .select({
+        entry: waitlistEntries,
+        user: { id: users.id, email: users.email, firstName: users.firstName, locale: users.locale },
+      })
       .from(waitlistEntries)
-      .innerJoin(clubs, eq(clubs.id, waitlistEntries.clubId))
       .innerJoin(users, eq(users.id, waitlistEntries.userId))
       // Whoever is suspended is neither told nor forgotten: the entry ends when its time does.
-      .where(and(eq(users.status, 'active'), eq(clubs.status, 'approved')));
+      .where(eq(users.status, 'active'));
+    if (entryRows.length === 0) return;
+    const clubRows = await this.db
+      .select()
+      .from(clubs)
+      .where(and(inArray(clubs.id, [...new Set(entryRows.map(({ entry }) => entry.clubId))]), eq(clubs.status, 'approved')));
+    const clubsById = new Map(clubRows.map((club) => [club.id, club]));
+    const rows = entryRows.flatMap(({ entry, user }) => {
+      const club = clubsById.get(entry.clubId);
+      return club ? [{ entry, club, user }] : [];
+    });
     if (rows.length === 0) return;
 
     const stillPlaying = await this.playing(rows.map((row) => row.user.id), now);
@@ -148,26 +166,35 @@ export class WaitlistService {
     for (const clubRows of byClub.values()) {
       const club = clubRows[0]!.club;
       const courtRows = await this.db.select().from(courts).where(and(eq(courts.clubId, club.id), eq(courts.isActive, true)));
-      const schedules = await loadSchedules(this.db, [club.id]);
-      const freeByDate = new Map<string, Awaited<ReturnType<typeof freeStartsByCourt>>>();
+      const schedule = (await loadSchedules(this.db, [club.id])).get(club.id)!;
+      // Only the times people wait for are looked at, not every time of the day.
+      const times = clubRows.map(({ entry, user }) => {
+        const { date, minute } = toLocal(entry.startsAt, club.timezone);
+        return { entry, user, date, minute, slots: slotMoments(date, minute, entry.duration, club.timezone) };
+      });
+      const taken = await this.takenSlots(
+        courtRows.map((court) => court.id),
+        times.flatMap((time) => time.slots ?? []),
+      );
+      const bookable = new Map<string, boolean>();
       // One message for each player and start, whatever lengths they asked for.
       const told = new Set<string>();
-      const sorted = [...clubRows].sort((a, b) => b.entry.duration - a.entry.duration);
-      for (const { entry, user } of sorted) {
+      const sorted = [...times].sort((a, b) => b.entry.duration - a.entry.duration);
+      for (const { entry, user, date, minute, slots } of sorted) {
         try {
-          const { date, minute } = toLocal(entry.startsAt, club.timezone);
           const endsAt = new Date(entry.startsAt.getTime() + entry.duration * MINUTE_MS);
           // Whoever has a match at that time no longer waits for it.
           if (stillPlaying.get(user.id)?.some((other) => other.startsAt < endsAt && other.endsAt > entry.startsAt)) {
             await this.db.delete(waitlistEntries).where(eq(waitlistEntries.id, entry.id));
             continue;
           }
-          let free = freeByDate.get(date);
-          if (!free) {
-            free = await freeStartsByCourt(this.db, [club], courtRows, schedules, date, now);
-            freeByDate.set(date, free);
-          }
-          const isFree = isFreeAt(courtRows.map((court) => free.get(court.id) ?? []), { start: minute, duration: entry.duration });
+          if (!bookable.has(date)) bookable.set(date, isBookableDate(club, date, now));
+          const isFree =
+            bookable.get(date)! &&
+            courtRows.some(
+              (court) =>
+                freeOption({ schedule, courtId: court.id, date, start: minute, duration: entry.duration, slots, now, taken: taken.get(court.id) ?? NONE }) !== null,
+            );
           if (!isFree && entry.notifiedAt) {
             // Full again, so the next court given back is worth telling them.
             await this.db.update(waitlistEntries).set({ notifiedAt: null }).where(eq(waitlistEntries.id, entry.id));
@@ -184,7 +211,7 @@ export class WaitlistService {
   }
 
   /** Told once, however many servers look: the first to mark it does. */
-  private async tell(entry: EntryRow, club: ClubRow, user: UserRow, date: string, start: number, endsAt: Date, now: Date, isRepeat: boolean) {
+  private async tell(entry: EntryRow, club: ClubRow, user: Told, date: string, start: number, endsAt: Date, now: Date, isRepeat: boolean) {
     const [claimed] = await this.db
       .update(waitlistEntries)
       .set({ notifiedAt: now })
@@ -198,6 +225,26 @@ export class WaitlistService {
       to: user.email,
       ...waitlistFreeMail(user.locale, user.firstName, { club: club.name, address: `${club.address}, ${club.city}`, startsAt: entry.startsAt, endsAt, timezone: club.timezone }, link),
     });
+  }
+
+  /** For each court, which of these half hours are taken. Only those are read, not the whole calendar. */
+  private async takenSlots(courtIds: string[], moments: Date[]): Promise<Map<string, Set<number>>> {
+    const taken = new Map<string, Set<number>>(courtIds.map((id) => [id, new Set()]));
+    const wanted = [...new Set(moments.map((moment) => moment.getTime()))];
+    if (courtIds.length === 0) return taken;
+    for (let from = 0; from < wanted.length; from += MOMENTS_PER_QUERY) {
+      const rows = await this.db
+        .select({ courtId: bookingSlots.courtId, startsAt: bookingSlots.startsAt })
+        .from(bookingSlots)
+        .where(
+          and(
+            inArray(bookingSlots.courtId, courtIds),
+            inArray(bookingSlots.startsAt, wanted.slice(from, from + MOMENTS_PER_QUERY).map((moment) => new Date(moment))),
+          ),
+        );
+      for (const row of rows) taken.get(row.courtId)!.add(row.startsAt.getTime());
+    }
+    return taken;
   }
 
   /** When each of these players has a match that has not ended. */
