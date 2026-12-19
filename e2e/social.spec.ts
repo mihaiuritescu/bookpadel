@@ -83,7 +83,8 @@ test('a match fills up by invitation, guest and link, and its players chat live'
   await newcomer.getByRole('link', { name: 'Completez mai târziu' }).click();
   await newcomer.getByRole('button', { name: 'Intră în meci' }).click();
   await expect(newcomer).toHaveURL(`/bookings/${matchId}`);
-  await expect(page.getByText(name)).toBeVisible();
+  // Not the alert that says they came in, which is on screen too.
+  await expect(page.getByRole('main').getByText(name)).toBeVisible();
   await expect(page.getByText('Loc liber')).toBeHidden();
   await look(page, 'match-full');
 

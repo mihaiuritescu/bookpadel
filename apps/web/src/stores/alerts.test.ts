@@ -1,7 +1,7 @@
 import type { AppNotification, NotificationType } from '@bookpadel/shared';
 import { createPinia, setActivePinia } from 'pinia';
 import { beforeEach, describe, expect, it } from 'vitest';
-import { MAX_ALERTS, useAlertsStore } from './alerts.ts';
+import { MAX_ALERTS, useAlertsStore, VISIBLE_ALERTS } from './alerts.ts';
 
 let counter = 0;
 const note = (type: NotificationType): AppNotification => ({
@@ -24,18 +24,17 @@ describe('alerts', () => {
     }
   });
 
-  it('shows one at a time, in the order they came, and ignores one it has already', () => {
+  it('shows a few at a time, in the order they came, the next when one goes, and ignores one it has already', () => {
     const alerts = useAlertsStore();
-    const [first, second] = [note('match_joined'), note('waitlist_free')];
-    alerts.push(first);
-    alerts.push(second);
-    alerts.push(first);
-    expect(alerts.queue).toHaveLength(2);
-    expect(alerts.current?.id).toBe(first.id);
-    alerts.dismiss();
-    expect(alerts.current?.id).toBe(second.id);
-    alerts.dismiss();
-    expect(alerts.current).toBeNull();
+    const all = Array.from({ length: 5 }, () => note('match_joined'));
+    for (const item of all) alerts.push(item);
+    alerts.push(all[0]!);
+    expect(alerts.queue).toHaveLength(5);
+    expect(alerts.visible.map((item) => item.id)).toEqual(all.slice(0, VISIBLE_ALERTS).map((item) => item.id));
+    alerts.dismiss(all[1]!.id);
+    expect(alerts.visible.map((item) => item.id)).toEqual([all[0]!.id, all[2]!.id, all[3]!.id]);
+    for (const item of [all[0]!, all[2]!, all[3]!, all[4]!]) alerts.dismiss(item.id);
+    expect(alerts.visible).toEqual([]);
   });
 
   it('shows nothing while the list of notifications is open, and drops what was waiting', () => {
@@ -43,33 +42,33 @@ describe('alerts', () => {
     alerts.push(note('match_joined'));
     alerts.isBellOpen = true;
     return Promise.resolve().then(() => {
-      expect(alerts.current).toBeNull();
+      expect(alerts.visible).toEqual([]);
       alerts.push(note('waitlist_free'));
-      expect(alerts.current).toBeNull();
+      expect(alerts.visible).toEqual([]);
       alerts.isBellOpen = false;
       alerts.push(note('waitlist_free'));
-      expect(alerts.current?.type).toBe('waitlist_free');
+      expect(alerts.visible[0]?.type).toBe('waitlist_free');
     });
   });
 
   it('keeps a flood to a few, never the one on screen, and keeps what needs an answer first', () => {
     const alerts = useAlertsStore();
-    const onScreen = note('match_left');
-    alerts.push(onScreen);
+    const onScreen = Array.from({ length: VISIBLE_ALERTS }, () => note('match_left'));
+    for (const item of onScreen) alerts.push(item);
     const asked = note('match_invite');
     alerts.push(asked);
-    for (let i = 0; i < 10; i++) alerts.push(note('match_joined'));
+    for (let i = 0; i < 30; i++) alerts.push(note('match_joined'));
     expect(alerts.queue).toHaveLength(MAX_ALERTS);
-    expect(alerts.queue[0]?.id).toBe(onScreen.id);
+    expect(alerts.visible.map((item) => item.id)).toEqual(onScreen.map((item) => item.id));
     expect(alerts.queue.map((item) => item.id)).toContain(asked.id);
   });
 
   it('drops the oldest waiting one when only invitations come', () => {
     const alerts = useAlertsStore();
-    const invitations = Array.from({ length: 8 }, () => note('match_invite'));
+    const invitations = Array.from({ length: MAX_ALERTS + 4 }, () => note('match_invite'));
     for (const invitation of invitations) alerts.push(invitation);
     expect(alerts.queue).toHaveLength(MAX_ALERTS);
-    expect(alerts.queue[0]?.id).toBe(invitations[0]!.id);
+    expect(alerts.visible.map((item) => item.id)).toEqual(invitations.slice(0, VISIBLE_ALERTS).map((item) => item.id));
     expect(alerts.queue.at(-1)?.id).toBe(invitations.at(-1)!.id);
   });
 });
