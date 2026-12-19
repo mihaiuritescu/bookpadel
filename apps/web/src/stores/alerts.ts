@@ -26,7 +26,9 @@ export const useAlertsStore = defineStore('alerts', () => {
   const staysUntilClosed = (item: AlertItem) => item.kind === 'notification' && STAYS_UNTIL_CLOSED.includes(item.notification.type);
 
   function add(item: AlertItem, replaces?: (other: AlertItem) => boolean) {
-    if (isBellOpen.value || queue.value.some((other) => other.id === item.id)) return;
+    const isSeen = (other: AlertItem) =>
+      other.id === item.id && (item.kind !== 'message' || (other.kind === 'message' && other.message.id === item.message.id));
+    if (isBellOpen.value || queue.value.some(isSeen)) return;
     const next = [...queue.value];
     // A new message in a chat that already has an alert takes its place, so that one chat does not fill the queue.
     const same = replaces ? next.findIndex(replaces) : -1;
@@ -43,7 +45,8 @@ export const useAlertsStore = defineStore('alerts', () => {
   const push = (notification: AppNotification) => add({ kind: 'notification', id: notification.id, notification });
   const pushMessage = (message: ChatMessage) =>
     add(
-      { kind: 'message', id: `message-${message.id}`, message },
+      // The same id for the whole chat: its card changes in place, with no card leaving and another coming.
+      { kind: 'message', id: `chat-${message.conversationId}`, message },
       (other) => other.kind === 'message' && other.message.conversationId === message.conversationId,
     );
 

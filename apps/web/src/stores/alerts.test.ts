@@ -92,5 +92,9 @@ describe('alerts', () => {
     alerts.pushMessage(message('c2'));
     expect(alerts.queue.map((item) => item.kind)).toEqual(['message', 'notification', 'message']);
     expect(alerts.staysUntilClosed(alerts.queue[0]!)).toBe(false);
+    const first = alerts.queue[0]!;
+    // The card of a chat stays the same one, with the newest message in it.
+    expect(first.id).toBe('chat-c1');
+    expect(first.kind === 'message' && first.message.body).toBe('Salut');
   });
 });
