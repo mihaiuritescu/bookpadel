@@ -63,6 +63,31 @@ export interface FreeStart {
   options: StartOption[];
 }
 
+/**
+ * What it costs to book one court at one time, or null when it cannot be booked: the club has no
+ * price for it, the clocks change inside it, it has started, or a half hour of it is taken. The one
+ * rule for a free time: `freeStarts` and the waiting list both use it.
+ */
+export function freeOption(input: {
+  schedule: BookableSchedule;
+  courtId: string;
+  date: string;
+  start: number;
+  duration: number;
+  /** The half hours of the time, from `slotMoments`. */
+  slots: readonly Date[] | null;
+  now: Date;
+  /** Start of every half hour already taken on this court, in milliseconds. */
+  taken: ReadonlySet<number>;
+}): StartOption | null {
+  const { schedule, courtId, date, start, duration, slots, now, taken } = input;
+  // Prices first: it is the cheap check and rules out most of the night.
+  const price = quoteBooking(schedule, courtId, date, start, duration);
+  if (price === null) return null;
+  if (!slots || slots[0]! <= now || slots.some((slot) => taken.has(slot.getTime()))) return null;
+  return { duration, price };
+}
+
 /** Every time one court can still be booked on a date. */
 export function freeStarts(input: {
   schedule: BookableSchedule;
@@ -79,13 +104,11 @@ export function freeStarts(input: {
   for (let start = 0; start < DAY_MINUTES; start += SLOT_MINUTES) {
     const options: StartOption[] = [];
     for (const duration of durations) {
-      // Prices first: it is the cheap check and rules out most of the night.
-      const price = quoteBooking(schedule, courtId, date, start, duration);
-      if (price === null) continue;
+      // Cheap checks first: most of the night has no price, so no moments are worked out for it.
+      if (quoteBooking(schedule, courtId, date, start, duration) === null) continue;
       const slots = slotMoments(date, start, duration, timezone);
-      if (slots && slots[0]! > now && slots.every((slot) => !taken.has(slot.getTime()))) {
-        options.push({ duration, price });
-      }
+      const option = freeOption({ schedule, courtId, date, start, duration, slots, now, taken });
+      if (option) options.push(option);
     }
     if (options.length > 0) found.push({ start, options });
   }

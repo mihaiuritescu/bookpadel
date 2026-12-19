@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import {
   addDays,
   daysBetween,
+  freeOption,
   freeStarts,
   isFreeAt,
   waitableTimes,
@@ -161,5 +162,34 @@ describe('waiting for a time', () => {
     expect(closed).not.toContainEqual({ start: h(3), duration: 60 });
     expect(closed).not.toContainEqual({ start: h(23), duration: 60 });
     expect(waitableTimes({ ...base, now: new Date('2030-06-05T15:10:00Z'), free: [[], []] })).not.toContainEqual({ start: h(18), duration: 60 });
+  });
+});
+
+describe('one free time', () => {
+  const schedule: BookableSchedule = {
+    hours: WEEKDAYS.map((weekday) => ({ weekday, start: h(8), end: h(22) })),
+    priceRules: [{ courtId: null, weekdays: [...WEEKDAYS], start: h(8), end: h(22), pricePerHour: 10_000 }],
+    closures: [],
+  };
+  const durations = [60, 90, 120];
+  const now = new Date('2030-06-05T09:10:00Z');
+
+  /** Whatever `freeStarts` says for the whole day, `freeOption` says for each time on its own, also across a clock change. */
+  it.each(['2030-06-05', '2030-03-31', '2030-10-27'])('agrees with the times of the day on %s', (date) => {
+    // About a third of the half hours of the day are taken, in a fixed pattern.
+    const taken = new Set<number>();
+    for (let minute = 0; minute < h(26); minute += 30) {
+      const moment = toMoment(date, minute, TZ);
+      if (moment && (minute / 30) % 3 === 0) taken.add(moment.getTime());
+    }
+    const day = freeStarts({ schedule, durations, courtId: 'a', date, timezone: TZ, now, taken });
+    for (let start = 0; start < h(24); start += 30) {
+      for (const duration of durations) {
+        const slots = slotMoments(date, start, duration, TZ);
+        const option = freeOption({ schedule, courtId: 'a', date, start, duration, slots, now, taken });
+        const listed = day.find((entry) => entry.start === start)?.options.find((item) => item.duration === duration) ?? null;
+        expect(option).toEqual(listed);
+      }
+    }
   });
 });
