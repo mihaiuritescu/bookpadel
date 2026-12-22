@@ -36,7 +36,7 @@ export const useThemeStore = defineStore('theme', () => {
     theme,
     (name) => {
       document.documentElement.dataset.theme = name;
-      vuetify.theme.global.name.value = name;
+      vuetify.theme.change(name);
       // The colour of the browser's own bar on phones.
       let meta = document.querySelector<HTMLMetaElement>('meta[name="theme-color"]');
       if (!meta) {

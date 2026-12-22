@@ -316,7 +316,7 @@ const { firstNameOf } = usePersonName();
  * when a long date replaces it. Wider, every date fits on one line.
  */
 /*
- * The state line of an open match, "Confirmată · Meci deschis · Nivel 2,5–4,5", needs up to 19
+ * The state line of an open match, "Confirmată · Meci deschis · Nivel 2,5–4,5", needs up to 22
  * times its size: on narrow phones it gets smaller rather than wrap, and its height stays that of
  * the placeholder's line.
  */
@@ -324,7 +324,7 @@ const { firstNameOf } = usePersonName();
   line-height: 1.5rem;
 }
 .ticket .state.long {
-  font-size: min(1rem, calc(100cqi / 19));
+  font-size: min(1rem, calc(100cqi / 22));
 }
 .ticket .separator {
   display: none;
