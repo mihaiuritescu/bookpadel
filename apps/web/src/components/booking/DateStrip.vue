@@ -43,7 +43,6 @@ onMounted(async () => {
   overflow-x: auto;
   padding: 3px 3px 10px;
   margin-inline: -3px;
-  scrollbar-width: thin;
 }
 label {
   position: relative;

@@ -58,6 +58,10 @@
     --v-font-body: var(--font-sans);
     --v-font-heading: var(--font-sans);
     font-family: var(--font-sans);
+    /* The scroll bar's room is always kept, so a short page and a long one are the same width and nothing shifts between them. */
+    scrollbar-gutter: stable;
+    /* The floating bars cover the edges of the screen: whatever scrolls into view (a focused field, an anchor) stops short of them. */
+    scroll-padding-block: calc(var(--layout-top-bar-height) + 24px) calc(var(--layout-tab-bar-height) + 24px);
   }
 
   h1,
@@ -273,11 +277,147 @@
     border-radius: var(--radius-pill);
   }
 
+  /*
+   * A field the browser filled in has text, but Vuetify does not know before the first touch, so its label
+   * would stay over the text. Both browser names are written apart: one unknown selector drops its whole rule.
+   */
+  .v-field:has(input:-webkit-autofill) .v-label.v-field-label {
+    visibility: hidden;
+  }
+  .v-field:has(input:-webkit-autofill) .v-label.v-field-label--floating {
+    visibility: unset;
+  }
+  .v-field--variant-outlined:has(input:-webkit-autofill) .v-field__outline__notch::before {
+    opacity: 0;
+  }
+  .v-field:has(input:autofill) .v-label.v-field-label {
+    visibility: hidden;
+  }
+  .v-field:has(input:autofill) .v-label.v-field-label--floating {
+    visibility: unset;
+  }
+  .v-field--variant-outlined:has(input:autofill) .v-field__outline__notch::before {
+    opacity: 0;
+  }
+
   .v-overlay__content > .v-card {
     border-radius: var(--radius-xl);
   }
 
   .v-snackbar__wrapper {
     border-radius: var(--radius-lg);
+  }
+}
+
+/* Small touches that make the app feel alive. All of it is off for people who ask for less motion. */
+@media (prefers-reduced-motion: no-preference) {
+  .page-enter-active {
+    transition: opacity var(--motion-base) var(--motion-ease);
+  }
+  .page-leave-active {
+    transition: opacity var(--motion-fast) var(--motion-ease);
+  }
+  .page-enter-from,
+  .page-leave-to {
+    opacity: 0;
+  }
+
+  /* Pressing anything pressable gives a little. */
+  .v-btn,
+  .choice,
+  .price-tile,
+  button.tile,
+  a.tile {
+    transition-property: transform, background-color, box-shadow, opacity, color, border-color;
+    transition-duration: var(--motion-fast);
+    transition-timing-function: var(--motion-ease);
+  }
+  .v-btn:not(.v-btn--disabled):active,
+  .choice:active,
+  button.tile:active,
+  a.tile:active {
+    transform: scale(0.97);
+  }
+  @media (hover: hover) {
+    .v-btn--variant-flat:not(.v-btn--disabled):hover,
+    .v-btn--variant-elevated:not(.v-btn--disabled):hover {
+      transform: translateY(-1px);
+    }
+    .v-btn--variant-flat:not(.v-btn--disabled):active,
+    .v-btn--variant-elevated:not(.v-btn--disabled):active {
+      transform: scale(0.97);
+    }
+  }
+
+  /* Things that appear (cards, lists, dialogs) ease in instead of popping. */
+  .v-card {
+    animation: soft-in var(--motion-slow) var(--motion-ease) both;
+  }
+  .v-overlay--active .v-card {
+    animation: none;
+  }
+  .v-list-item,
+  .v-chip {
+    transition: background-color var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
+  }
+  .v-snackbar__wrapper {
+    transition-duration: var(--motion-slow) !important;
+  }
+  .v-selection-control .v-selection-control__input {
+    transition: transform var(--motion-base) cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  .v-selection-control:active .v-selection-control__input {
+    transform: scale(0.88);
+  }
+  .v-field {
+    transition: box-shadow var(--motion-base) var(--motion-ease);
+  }
+  .v-field--focused {
+    box-shadow: 0 0 0 4px color-mix(in srgb, var(--c-focus) 18%, transparent);
+  }
+  .v-badge__badge,
+  .badge {
+    animation: pop-in var(--motion-slow) cubic-bezier(0.34, 1.56, 0.64, 1) both;
+  }
+
+  @keyframes soft-in {
+    from {
+      opacity: 0;
+      transform: translateY(6px);
+    }
+  }
+
+  @keyframes pop-in {
+    from {
+      opacity: 0;
+      transform: scale(0.6);
+    }
+  }
+}
+
+/* Scroll bars: thin, quiet, and only noticeable when pointed at. */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-track,
+::-webkit-scrollbar-corner {
+  background: transparent;
+}
+::-webkit-scrollbar-thumb {
+  border: 3px solid transparent;
+  border-radius: var(--radius-pill);
+  background: color-mix(in srgb, var(--c-text) 20%, transparent);
+  background-clip: padding-box;
+}
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in srgb, var(--c-text) 42%, transparent);
+  background-clip: padding-box;
+}
+/* Browsers without the pseudo-elements (Firefox) get the standard properties; Chrome would drop the rules above if it saw them. */
+@supports not selector(::-webkit-scrollbar) {
+  * {
+    scrollbar-width: thin;
+    scrollbar-color: color-mix(in srgb, var(--c-text) 28%, transparent) transparent;
   }
 }

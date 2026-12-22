@@ -9,7 +9,7 @@ const open = defineModel<boolean>({ required: true });
 </script>
 
 <template>
-  <v-dialog v-model="open" content-class="sheet-wrap" scrim="var(--c-scrim)" :scrollable="true">
+  <v-dialog v-model="open" content-class="sheet-wrap" transition="sheet-up" scrim="var(--c-scrim)" :scrollable="true">
     <GlassSurface class="sheet" role="dialog" aria-modal="true" :aria-label="title">
       <span class="grip" aria-hidden="true" />
       <div class="head">
@@ -36,6 +36,27 @@ const open = defineModel<boolean>({ required: true });
     width: 440px !important;
   }
 }
+/* Movement only, no fading: see the menus. It rises from the bottom, or slides in from the right where it is a side panel. */
+.sheet-up-enter-active,
+.sheet-up-leave-active {
+  transition: transform var(--motion-slow) var(--motion-ease);
+}
+.sheet-up-enter-from,
+.sheet-up-leave-to {
+  transform: translateY(100%);
+}
+@media (min-width: 1024px) {
+  .sheet-up-enter-from,
+  .sheet-up-leave-to {
+    transform: translateX(100%);
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .sheet-up-enter-active,
+  .sheet-up-leave-active {
+    transition: none;
+  }
+}
 </style>
 
 <style scoped>
@@ -45,7 +66,7 @@ const open = defineModel<boolean>({ required: true });
   max-height: 88dvh;
   padding: 8px 20px calc(20px + env(safe-area-inset-bottom, 0px));
   border-radius: var(--radius-xl) var(--radius-xl) 0 0;
-  background: var(--c-overlay);
+  background: linear-gradient(135deg, var(--c-glass-sheen), transparent 55%), color-mix(in srgb, var(--c-overlay) 90%, transparent);
   color: var(--c-text);
 }
 .grip {

@@ -1,5 +1,5 @@
 import { expect, type Page } from '@playwright/test';
-import { login, look, newEmail, PASSWORD, register, test } from './helpers.ts';
+import { login, look, newEmail, PASSWORD, register, switchToEnglish, test } from './helpers.ts';
 import { expectSize, nextUpload, noisyPng, rotatedJpeg } from './images.ts';
 
 const tab = (page: Page, name: string) =>
@@ -97,6 +97,9 @@ test('a club is set up, sent for approval and approved', async ({ page }) => {
   await saved(page);
   await page.reload();
   await page.getByLabel('Prețuri pentru').selectOption('Terenul mic');
+  // A saved price is a tile; its form opens with the pencil.
+  await expect(rule(1)).toContainText('90');
+  await rule(1).getByRole('button', { name: 'Modifică 1' }).click();
   await expect(rule(1).getByLabel('Lei pe oră')).toHaveValue('90');
 
   await tab(page, 'Prezentare');
@@ -120,7 +123,7 @@ test('a club is set up, sent for approval and approved', async ({ page }) => {
 
   await login(page, email, PASSWORD);
   await expect(page.getByText('Clubul este aprobat și apare')).toBeVisible();
-  await page.getByRole('button', { name: 'English' }).click();
+  await switchToEnglish(page);
   await expect(page.getByText('2 active courts')).toBeVisible();
   await look(page, 'club-overview-en');
 });
@@ -207,6 +210,8 @@ test('an admin asks for changes, the club sends it again, players see its closed
   await expect(page.getByText('Motiv: Adaugă o descriere a clubului.')).toBeVisible();
   await look(page, 'club-changes-requested');
   await tab(page, 'Detalii');
+  // The details show first; the form opens with the edit button.
+  await page.getByRole('button', { name: 'Modifică' }).click();
   await page.getByLabel('Descriere (opțional)').fill('Un teren acoperit, aproape de centru.');
   await page.getByRole('button', { name: 'Salvează' }).first().click();
   await saved(page);

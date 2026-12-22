@@ -41,6 +41,7 @@ export const en: MessageSchema = {
   },
   theme: {
     label: 'Appearance',
+    short: { system: 'Auto', light: 'Light', dark: 'Dark' },
     system: 'Same as device',
     light: 'Light',
     dark: 'Dark',
@@ -84,7 +85,9 @@ export const en: MessageSchema = {
     clubsText: 'Add your courts, opening hours and prices by time of day, from an account separate from your player one.',
     firstFree: 'First free court today',
     book: 'Book it',
-    noneToday: 'No free courts left today. Look at another day.',
+    firstFreeTomorrow: 'First free court tomorrow',
+    firstFreeOn: 'First free court · {day}',
+    noneSoon: 'No free courts in the next days. Try again later.',
     unavailable: 'The free courts could not be loaded right now.',
   },
   fields: {

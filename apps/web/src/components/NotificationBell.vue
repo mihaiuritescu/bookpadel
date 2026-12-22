@@ -1,22 +1,21 @@
 <script setup lang="ts">
-import { mdiBellOutline, mdiClose } from '@mdi/js';
+import { mdiBellOutline } from '@mdi/js';
 import { computed, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute } from 'vue-router';
+import HeaderMenu from '@/components/HeaderMenu.vue';
 import NotificationList from '@/components/NotificationList.vue';
 import { usePhone } from '@/composables/usePhone.ts';
 import { useLive } from '@/composables/useLive.ts';
 import { useAlertsStore } from '@/stores/alerts.ts';
 import { useLiveStore } from '@/stores/live.ts';
 
-/** A dropdown under the bell on larger screens, a full-screen panel on phones. */
+/** The bell's menu: a dropdown under it on larger screens, a sheet on phones, like every menu in the header. */
 const { t } = useI18n();
 const live = useLiveStore();
 const route = useRoute();
 const isPhone = usePhone();
 const open = ref(false);
-/** Both the dropdown and the panel open from the bell themselves; it has no click handler of its own. */
-const bell = ref<HTMLButtonElement>();
 const alerts = useAlertsStore();
 watch(open, (value) => (alerts.isBellOpen = value));
 
@@ -38,37 +37,25 @@ watch(() => route.fullPath, () => (open.value = false));
 </script>
 
 <template>
-  <button ref="bell" type="button" class="bell" :aria-label="label" aria-haspopup="dialog" :aria-expanded="open">
-    <span class="relative" :class="{ ringing: isRinging }">
-      <v-icon :icon="mdiBellOutline" size="26" />
-      <span v-if="count > 0" class="badge">{{ count > 99 ? '99+' : count }}</span>
-    </span>
-  </button>
-
-  <v-dialog v-if="isPhone" v-model="open" :activator="bell" fullscreen transition="dialog-bottom-transition" :aria-label="$t('nav.notifications')">
-    <div class="phone-panel">
-      <div class="panel-head">
-        <h2 class="text-xl">{{ $t('nav.notifications') }}</h2>
-        <v-btn :icon="mdiClose" variant="text" :aria-label="$t('common.close')" @click="open = false" />
-      </div>
-      <div class="grow overflow-y-auto">
-        <NotificationList @navigate="open = false" />
-      </div>
-    </div>
-  </v-dialog>
-  <v-menu v-else v-model="open" :activator="bell" location="bottom end" offset="8" :close-on-content-click="false">
-    <v-card class="dropdown" :aria-label="$t('nav.notifications')" role="dialog">
-      <h2 class="panel-head text-lg">{{ $t('nav.notifications') }}</h2>
-      <div class="overflow-y-auto">
-        <NotificationList @navigate="open = false" />
-      </div>
-    </v-card>
-  </v-menu>
+  <HeaderMenu v-model="open" :title="$t('nav.notifications')" :width="400">
+    <template #activator="{ props }">
+      <button v-bind="props" type="button" class="bell" :aria-label="label">
+        <span class="relative" :class="{ ringing: isRinging }">
+          <v-icon :icon="mdiBellOutline" size="26" />
+          <span v-if="count > 0" class="badge">{{ count > 99 ? '99+' : count }}</span>
+        </span>
+      </button>
+    </template>
+    <!-- On a phone the sheet has the title already. -->
+    <h2 v-if="!isPhone" class="panel-head text-lg">{{ $t('nav.notifications') }}</h2>
+    <NotificationList @navigate="open = false" />
+  </HeaderMenu>
 </template>
 
 <style scoped>
 .bell {
   display: inline-flex;
+  transition: transform var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
   align-items: center;
   justify-content: center;
   width: 44px;
@@ -105,25 +92,8 @@ watch(() => route.fullPath, () => (open.value = false));
 .panel-head {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   min-height: 56px;
-  padding: 8px 8px 8px 16px;
+  padding: 8px 16px;
   border-bottom: 1px solid var(--c-line);
-}
-.dropdown {
-  display: flex;
-  flex-direction: column;
-  width: min(400px, calc(100vw - 32px));
-  max-height: min(560px, calc(100dvh - 96px));
-}
-.dropdown .panel-head {
-  padding-right: 16px;
-}
-.phone-panel {
-  display: flex;
-  flex-direction: column;
-  height: 100dvh;
-  padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: var(--c-surface);
 }
 </style>

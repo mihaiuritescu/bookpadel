@@ -67,6 +67,8 @@ export interface ThemeColors {
   glassBg: string;
   glassBorder: string;
   glassHighlight: string;
+  /** A soft light across the top left of the glass, so that it reads as a surface and not as a tint. */
+  glassSheen: string;
   scrim: string;
   /** Five steps from cheap to expensive, each with its text colour. */
   price1: string;
@@ -120,9 +122,10 @@ const light: ThemeColors & ThemeEffects = {
   courtLine: '#ffffff',
   logoBackground: '#0d5238',
   logoLine: '#ffffff',
-  glassBg: 'rgba(255, 255, 255, 0.62)',
-  glassBorder: 'rgba(255, 255, 255, 0.95)',
-  glassHighlight: 'rgba(255, 255, 255, 0.9)',
+  glassBg: 'rgba(255, 255, 255, 0.4)',
+  glassBorder: 'rgba(255, 255, 255, 0.85)',
+  glassHighlight: 'rgba(255, 255, 255, 0.95)',
+  glassSheen: 'rgba(255, 255, 255, 0.55)',
   scrim: 'rgba(15, 21, 18, 0.38)',
   price1: '#cfe6da',
   onPrice1: '#083725',
@@ -172,9 +175,10 @@ const dark: ThemeColors & ThemeEffects = {
   courtLine: '#ffffff',
   logoBackground: '#0d5238',
   logoLine: '#ffffff',
-  glassBg: 'rgba(38, 46, 42, 0.58)',
-  glassBorder: 'rgba(255, 255, 255, 0.12)',
-  glassHighlight: 'rgba(255, 255, 255, 0.1)',
+  glassBg: 'rgba(38, 46, 42, 0.38)',
+  glassBorder: 'rgba(255, 255, 255, 0.18)',
+  glassHighlight: 'rgba(255, 255, 255, 0.22)',
+  glassSheen: 'rgba(255, 255, 255, 0.14)',
   scrim: 'rgba(0, 0, 0, 0.55)',
   price1: '#1f2e26',
   onPrice1: '#f1f5f1',
@@ -223,7 +227,7 @@ export const layout = {
   topBarHeight: '68px',
   tabBarHeight: '64px',
   /** The blur behind frosted glass. */
-  glassBlur: '26px',
+  glassBlur: '34px',
 } as const;
 
 export const zIndex = {
