@@ -1,10 +1,17 @@
 <script setup lang="ts">
+import type { RouteLocationRaw } from 'vue-router';
+
 // A bookable hour: the time, and the price under it. Taken ones stay visible but cannot be chosen.
-defineProps<{ time: string; price?: string; selected?: boolean; taken?: boolean }>();
+// With `to` it is a link to the page where the hour is booked, otherwise a button that can be chosen.
+defineProps<{ time: string; price?: string; selected?: boolean; taken?: boolean; to?: RouteLocationRaw }>();
 </script>
 
 <template>
-  <button type="button" class="slot" :class="{ selected, taken }" :aria-pressed="selected" :disabled="taken">
+  <RouterLink v-if="to" :to="to" class="slot">
+    <span class="time">{{ time }}</span>
+    <span v-if="price" class="price">{{ price }}</span>
+  </RouterLink>
+  <button v-else type="button" class="slot" :class="{ selected, taken }" :aria-pressed="selected" :disabled="taken">
     <span class="time">{{ time }}</span>
     <span v-if="price" class="price">{{ price }}</span>
   </button>
@@ -24,6 +31,8 @@ defineProps<{ time: string; price?: string; selected?: boolean; taken?: boolean 
   background: var(--c-surface-variant);
   color: var(--c-text);
   font: inherit;
+  color: var(--c-text);
+  text-decoration: none;
   cursor: pointer;
   transition: background var(--motion-fast) var(--motion-ease);
 }

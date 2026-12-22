@@ -2,6 +2,7 @@
 import { levelSchema, preferredSideSchema, type PreferredSide } from '@bookpadel/shared';
 import { useRouter } from 'vue-router';
 import { z } from 'zod';
+import BentoTile from '@/components/ui/BentoTile.vue';
 import LevelPicker from '@/components/LevelPicker.vue';
 import SidePicker from '@/components/SidePicker.vue';
 import { useForm } from '@/composables/useForm.ts';
@@ -33,9 +34,9 @@ const { values, errors, formError, pending, onSubmit } = useForm(
     <p class="mt-3 max-w-prose text-muted">{{ $t('welcome.lead') }}</p>
     <form novalidate class="mt-8" @submit.prevent="onSubmit">
       <v-alert v-if="formError" type="error" role="alert" class="mb-6">{{ formError }}</v-alert>
-      <div class="grid gap-10 md:grid-cols-[3fr_2fr] md:gap-16">
-        <LevelPicker v-model="values.level" :error="errors.level" />
-        <SidePicker v-model="values.preferredSide" :error="errors.preferredSide" />
+      <div class="grid gap-4 md:grid-cols-[3fr_2fr]">
+        <BentoTile><LevelPicker v-model="values.level" :error="errors.level" /></BentoTile>
+        <BentoTile><SidePicker v-model="values.preferredSide" :error="errors.preferredSide" /></BentoTile>
       </div>
       <div class="mt-8 flex flex-wrap gap-3">
         <v-btn type="submit" color="primary" size="large" :loading="pending">{{ $t('welcome.submit') }}</v-btn>

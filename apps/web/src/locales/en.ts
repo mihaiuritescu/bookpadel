@@ -82,6 +82,10 @@ export const en: MessageSchema = {
     playersText: 'Create a profile with your level and the side you play, so partners know what to expect.',
     clubsTitle: 'For clubs',
     clubsText: 'Add your courts, opening hours and prices by time of day, from an account separate from your player one.',
+    firstFree: 'First free court today',
+    book: 'Book it',
+    noneToday: 'No free courts left today. Look at another day.',
+    unavailable: 'The free courts could not be loaded right now.',
   },
   fields: {
     firstName: 'First name',
