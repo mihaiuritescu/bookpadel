@@ -21,6 +21,8 @@ export interface ThemeColors {
   surface: string;
   /** Hover, selected row, a quiet area inside a surface. */
   surfaceVariant: string;
+  /** A tile that stands out from the page and from white tiles: the page is nearly white in the light theme. */
+  surfaceRaised: string;
   /** Chips, tracks, placeholders: clearly darker (or lighter) than a surface. */
   surfaceStrong: string;
   /** Sheets and menus that float above the page. */
@@ -89,6 +91,7 @@ const light: ThemeColors & ThemeEffects = {
   background: '#eef1ed',
   surface: '#ffffff',
   surfaceVariant: '#eef2ee',
+  surfaceRaised: '#e1e8e2',
   surfaceStrong: '#dfe6e0',
   overlay: '#ffffff',
   text: '#0f1512',
@@ -140,6 +143,7 @@ const dark: ThemeColors & ThemeEffects = {
   background: '#080b0a',
   surface: '#19201d',
   surfaceVariant: '#212a26',
+  surfaceRaised: '#212a26',
   surfaceStrong: '#2b3530',
   overlay: '#151b18',
   text: '#f1f5f1',
@@ -264,6 +268,9 @@ export function vuetifyColors(name: ThemeName): Record<string, string> {
     'on-surface': colours.text,
     'surface-variant': colours.surfaceVariant,
     'on-surface-variant': colours.textMuted,
+    // Vuetify's own dark default is a lilac, which shows on the thumb of a switch.
+    'surface-bright': colours.textMuted,
+    'on-surface-bright': colours.surface,
     primary: colours.brand,
     'on-primary': colours.onBrand,
     secondary: colours.ball,

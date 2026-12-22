@@ -24,7 +24,7 @@ withDefaults(defineProps<{ as?: string; tone?: 'default' | 'raised' | 'brand' | 
   color: inherit;
 }
 .raised {
-  background: var(--c-surface-variant);
+  background: var(--c-surface-raised);
 }
 .brand {
   background: var(--c-brand);

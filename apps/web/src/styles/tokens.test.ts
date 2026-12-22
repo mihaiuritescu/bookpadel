@@ -24,6 +24,8 @@ const pairs: [string, string, number][] = [
   ['text', 'background', 4.5],
   ['text', 'surface', 4.5],
   ['textMuted', 'surface', 4.5],
+  ['text', 'surfaceRaised', 4.5],
+  ['textMuted', 'surfaceRaised', 4.5],
   ['accent', 'surface', 4.5],
   ['lineStrong', 'surface', 3],
   ['onBrand', 'brand', 4.5],
