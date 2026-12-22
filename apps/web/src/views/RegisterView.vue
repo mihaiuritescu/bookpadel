@@ -6,6 +6,7 @@ import { useRoute } from 'vue-router';
 import { accountApi } from '@/api/account.ts';
 import AuthPage from '@/components/AuthPage.vue';
 import ChoiceCards from '@/components/ChoiceCards.vue';
+import GoogleButton from '@/components/GoogleButton.vue';
 import { useForm } from '@/composables/useForm.ts';
 import { currentLocale } from '@/plugins/i18n.ts';
 
@@ -42,6 +43,11 @@ const { values, errors, formError, pending, onSubmit } = useForm(
     <form novalidate class="flex flex-col gap-3" @submit.prevent="onSubmit">
       <v-alert v-if="formError" type="error" role="alert">{{ formError }}</v-alert>
       <ChoiceCards v-model="values.accountType" :legend="$t('register.accountType')" :options="types" class="mb-3" />
+      <!-- Google makes players only: clubs register by email. -->
+      <template v-if="values.accountType === 'player'">
+        <GoogleButton />
+        <p class="divider" aria-hidden="true"><span>{{ $t('google.orEmail') }}</span></p>
+      </template>
       <div class="grid gap-3 sm:grid-cols-2">
         <v-text-field
           v-model="values.firstName"
@@ -73,3 +79,21 @@ const { values, errors, formError, pending, onSubmit } = useForm(
     </p>
   </AuthPage>
 </template>
+
+<style scoped>
+.divider {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-block: 8px;
+  color: var(--c-text-muted);
+  font-size: 0.875rem;
+}
+.divider::before,
+.divider::after {
+  content: '';
+  flex: 1;
+  height: 1px;
+  background: var(--c-line);
+}
+</style>

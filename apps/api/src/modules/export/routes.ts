@@ -40,7 +40,7 @@ export const exportRoutes: FastifyPluginAsyncZod<{ redis: Redis; config: Config;
     },
     async (request, reply) => {
       const user = currentUser(request);
-      if (!(await verifyPassword(user.passwordHash, request.body.password))) throw new AppError(400, 'wrong_password');
+      if (!(await verifyPassword(user.passwordHash ?? undefined, request.body.password))) throw new AppError(400, 'wrong_password');
       const token = randomToken();
       await redis.set(ticketKey(token), ownerOf(user), 'EX', VALID_SECONDS);
       reply.setCookie(COOKIE, token, {

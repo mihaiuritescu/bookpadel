@@ -40,6 +40,15 @@ const envSchema = z.object({
   STRIPE_WEBHOOK_SECRET: optional,
   /** For tests against a stand-in for Stripe, such as http://stripe-mock:12111. */
   STRIPE_API_URL: optional,
+  /**
+   * Logging in with Google. Create an OAuth client of type "Web application" in the Google Cloud Console
+   * and add `${APP_URL}/api/auth/google/callback` as an authorised redirect URI. Without both, the button
+   * is still shown and explains that this is not set up.
+   */
+  GOOGLE_CLIENT_ID: optional,
+  GOOGLE_CLIENT_SECRET: optional,
+  /** Only for tests, against a stand-in for Google. */
+  GOOGLE_DISCOVERY_URL: z.url().default('https://accounts.google.com/.well-known/openid-configuration'),
   /** The tax office's open web services, for looking up companies. Needs no account. */
   ANAF_PUBLIC_URL: z.url().default('https://webservicesp.anaf.ro'),
 });

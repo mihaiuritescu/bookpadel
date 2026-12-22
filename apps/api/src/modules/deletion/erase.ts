@@ -10,6 +10,7 @@ import {
   friendships,
   messages,
   notifications,
+  oauthIdentities,
   payments,
   playerProfiles,
   users,
@@ -43,7 +44,7 @@ export async function eraseAccount(tx: Transaction, images: ImageStore, userId: 
     .set({
       status: 'deleted',
       email: placeholderEmail(userId),
-      passwordHash: '',
+      passwordHash: null,
       firstName: '',
       lastName: '',
       avatarFile: null,
@@ -56,6 +57,7 @@ export async function eraseAccount(tx: Transaction, images: ImageStore, userId: 
   await tx.delete(waitlistEntries).where(eq(waitlistEntries.userId, userId));
   await tx.delete(notifications).where(eq(notifications.userId, userId));
   await tx.delete(authTokens).where(eq(authTokens.userId, userId));
+  await tx.delete(oauthIdentities).where(eq(oauthIdentities.userId, userId));
   await tx.delete(friendships).where(or(eq(friendships.requesterId, userId), eq(friendships.addresseeId, userId)));
   await tx.delete(blocks).where(or(eq(blocks.blockerId, userId), eq(blocks.blockedId, userId)));
 

@@ -1,5 +1,7 @@
+import { eq } from 'drizzle-orm';
 import type { Config } from '../../config.ts';
 import type { Db } from '../../db/client.ts';
+import { oauthIdentities } from '../../db/schema.ts';
 import type { ImageStore } from '../../lib/images.ts';
 import type { PdfFiles } from '../../lib/pdf-files.ts';
 import type { ZipEntry } from '../../lib/zip.ts';
@@ -49,6 +51,13 @@ export class DataExport {
         updatedAt: user.updatedAt,
         lastActiveAt: user.lastActiveAt,
         photo: photo && 'photo.webp',
+        signIn: [
+          ...(user.passwordHash ? [{ method: 'password' }] : []),
+          ...(await db
+            .select({ method: oauthIdentities.provider, email: oauthIdentities.email, since: oauthIdentities.createdAt })
+            .from(oauthIdentities)
+            .where(eq(oauthIdentities.userId, user.id))),
+        ],
         ...(user.role === 'player' && (await exportProfile(db, user.id))),
       },
     ]);

@@ -23,6 +23,22 @@ export const en: MessageSchema = {
     language: 'Language',
     skip: 'Skip to content',
   },
+  google: {
+    continue: 'Continue with Google',
+    or: 'or',
+    orEmail: 'or with your email',
+    noPassword: 'You signed in with Google, so this account has no password yet. To use this, set one first: we will email you a link.',
+    setPassword: 'Email me a link to set a password',
+    linkSent: 'Link sent: check your email',
+    errors: {
+      not_configured: 'Signing in with Google is not set up yet. Use your email for now.',
+      cancelled: 'You cancelled signing in with Google.',
+      failed: 'Signing in with Google did not work. Please try again.',
+      suspended: 'This account is suspended.',
+      barred: 'This address cannot be used to create an account.',
+      unverified: 'Google has not verified this email address, so we cannot use it.',
+    },
+  },
   theme: {
     label: 'Appearance',
     system: 'Same as device',

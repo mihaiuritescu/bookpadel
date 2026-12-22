@@ -21,6 +21,22 @@ export const ro = {
     language: 'Limba',
     skip: 'Sari la conținut',
   },
+  google: {
+    continue: 'Continuă cu Google',
+    or: 'sau',
+    orEmail: 'sau cu emailul',
+    noPassword: 'Te-ai autentificat cu Google, deci contul nu are încă o parolă. Ca să folosești asta, setează una mai întâi: îți trimitem un link pe email.',
+    setPassword: 'Trimite-mi un link pentru a seta parola',
+    linkSent: 'Link trimis: verifică emailul',
+    errors: {
+      not_configured: 'Autentificarea cu Google nu este încă configurată. Folosește emailul deocamdată.',
+      cancelled: 'Ai anulat autentificarea cu Google.',
+      failed: 'Autentificarea cu Google nu a mers. Încearcă din nou.',
+      suspended: 'Acest cont este suspendat.',
+      barred: 'Această adresă nu poate fi folosită pentru a crea un cont.',
+      unverified: 'Google nu a verificat această adresă de email, deci nu o putem folosi.',
+    },
+  },
   theme: {
     label: 'Aspect',
     system: 'Ca pe dispozitiv',

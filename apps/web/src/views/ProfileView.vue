@@ -13,6 +13,7 @@ import DeleteAccount from '@/components/DeleteAccount.vue';
 import LevelPicker from '@/components/LevelPicker.vue';
 import LoadState from '@/components/LoadState.vue';
 import PasswordField from '@/components/PasswordField.vue';
+import SetPasswordNotice from '@/components/SetPasswordNotice.vue';
 import PlayerStatsCard from '@/components/PlayerStatsCard.vue';
 import SidePicker from '@/components/SidePicker.vue';
 import Skel from '@/components/Skel.vue';
@@ -174,7 +175,8 @@ const password = useForm(
 
     <section>
       <h2>{{ $t('profile.security') }}</h2>
-      <form novalidate class="flex max-w-lg flex-col gap-3" @submit.prevent="password.onSubmit">
+      <SetPasswordNotice v-if="!session.user.hasPassword" :email="session.user.email" class="max-w-lg" />
+      <form v-else novalidate class="flex max-w-lg flex-col gap-3" @submit.prevent="password.onSubmit">
         <v-alert v-if="password.formError.value" type="error" role="alert">{{ password.formError.value }}</v-alert>
         <input type="text" hidden autocomplete="username" :value="session.user.email" />
         <PasswordField

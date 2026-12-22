@@ -28,6 +28,7 @@ export async function toCurrentUser(db: Db, user: UserRow): Promise<CurrentUser>
     lastName: user.lastName,
     avatarUrl: user.avatarFile && imageUrl('avatars', user.avatarFile),
     locale: user.locale,
+    hasPassword: user.passwordHash !== null,
     player,
   };
 }

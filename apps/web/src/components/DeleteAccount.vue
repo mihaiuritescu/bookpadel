@@ -7,6 +7,7 @@ import { accountApi } from '@/api/account.ts';
 import DeletionSummary from '@/components/DeletionSummary.vue';
 import LoadState from '@/components/LoadState.vue';
 import PasswordField from '@/components/PasswordField.vue';
+import SetPasswordNotice from '@/components/SetPasswordNotice.vue';
 import Skel from '@/components/Skel.vue';
 import { useForm } from '@/composables/useForm.ts';
 import { useSessionStore } from '@/stores/session.ts';
@@ -86,12 +87,13 @@ function show() {
           />
           <v-alert v-if="form.formError.value" type="error" role="alert" class="mb-4">{{ form.formError.value }}</v-alert>
           <input type="text" hidden autocomplete="username" :value="email" />
-          <PasswordField v-model="form.values.password" :label="$t('deleteAccount.password')" :error="form.errors.value.password" />
+          <SetPasswordNotice v-if="session.user && !session.user.hasPassword" :email="email" />
+          <PasswordField v-else v-model="form.values.password" :label="$t('deleteAccount.password')" :error="form.errors.value.password" />
         </v-card-text>
         <v-card-actions>
           <v-spacer />
           <v-btn variant="text" :disabled="form.pending.value" @click="open = false">{{ $t('common.cancel') }}</v-btn>
-          <v-btn type="submit" variant="flat" color="error" :disabled="!plan" :loading="form.pending.value">
+          <v-btn type="submit" variant="flat" color="error" :disabled="!plan || session.user?.hasPassword === false" :loading="form.pending.value">
             {{ $t('deleteAccount.confirm') }}
           </v-btn>
         </v-card-actions>

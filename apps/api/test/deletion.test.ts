@@ -130,8 +130,8 @@ describe('deleting an account', () => {
 
     await remove(me);
     await later(me);
-    expect(await tablesWith(me.firstName, me.lastName, me.email, passwordHash)).toEqual([]);
-    expect(await userRow(me)).toMatchObject({ status: 'deleted', firstName: '', lastName: '', passwordHash: '', avatarFile: null });
+    expect(await tablesWith(me.firstName, me.lastName, me.email, passwordHash!)).toEqual([]);
+    expect(await userRow(me)).toMatchObject({ status: 'deleted', firstName: '', lastName: '', passwordHash: null, avatarFile: null });
   });
 
   it('removes the photo’s file', async () => {

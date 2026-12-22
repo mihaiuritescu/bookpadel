@@ -89,7 +89,7 @@ export class AuthService {
 
   async login({ email, password }: LoginInput): Promise<UserRow> {
     const user = await this.findByEmail(email);
-    const valid = await verifyPassword(user?.passwordHash, password);
+    const valid = await verifyPassword(user?.passwordHash ?? undefined, password);
     if (!user || !valid) throw new AppError(401, 'invalid_credentials');
     if (user.status !== 'active') throw new AppError(403, 'account_suspended');
     return user;
@@ -130,7 +130,7 @@ export class AuthService {
 
   /** Logs out every session, including the current one. Returns the updated user. */
   async changePassword(user: UserRow, currentPassword: string, newPassword: string): Promise<UserRow> {
-    if (!(await verifyPassword(user.passwordHash, currentPassword))) {
+    if (!(await verifyPassword(user.passwordHash ?? undefined, currentPassword))) {
       throw new AppError(400, 'wrong_password');
     }
     const passwordHash = await hashPassword(newPassword);
