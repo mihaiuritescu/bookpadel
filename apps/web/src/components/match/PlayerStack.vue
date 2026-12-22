@@ -39,7 +39,7 @@ const people = computed(() =>
 }
 .item {
   margin-left: -6px;
-  box-shadow: 0 0 0 2px #fff;
+  box-shadow: 0 0 0 2px var(--c-surface);
 }
 .item:first-child {
   margin-left: 0;
@@ -51,8 +51,8 @@ const people = computed(() =>
 .free {
   width: 28px;
   height: 28px;
-  border: 2px dashed #8ba396;
+  border: 2px dashed var(--c-line-strong);
   border-radius: 50%;
-  background: #fff;
+  background: var(--c-surface);
 }
 </style>

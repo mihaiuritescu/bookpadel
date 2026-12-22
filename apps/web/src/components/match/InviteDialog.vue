@@ -138,12 +138,12 @@ function share(url: string) {
   overflow-y: auto;
 }
 .people:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
 }
 section {
   margin-top: 18px;
   padding-top: 16px;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 h3 {
   font-size: 1rem;

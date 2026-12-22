@@ -59,7 +59,7 @@ const leave = (entry: WaitlistEntry) => run(() => waitlist.leave(entry.id), t('w
         <span class="min-w-0 grow">
           <strong class="block text-lg">{{ playing(entry.start, entry.duration) }}</strong>
           <span class="block wrap-anywhere">{{ entry.clubName }}</span>
-          <span v-if="entry.notified" class="font-semibold text-turf">{{ $t('waitlist.notified') }}</span>
+          <span v-if="entry.notified" class="font-semibold text-accent">{{ $t('waitlist.notified') }}</span>
           <span v-else class="text-muted">{{ $t('waitlist.waitingNow') }}</span>
         </span>
       </RouterLink>
@@ -75,8 +75,8 @@ const leave = (entry: WaitlistEntry) => run(() => waitlist.leave(entry.id), t('w
   align-items: center;
   gap: 12px;
   padding: 12px 12px 12px 16px;
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
 }
 .link {
   color: inherit;
@@ -88,17 +88,16 @@ const leave = (entry: WaitlistEntry) => run(() => waitlist.leave(entry.id), t('w
   flex-direction: column;
   align-items: center;
   padding: 7px 0;
-  border-radius: 6px;
-  background: var(--color-court);
-  color: #fff;
+  border-radius: var(--radius-xs);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
   font-size: 0.8125rem;
   line-height: 1.25;
 }
 .date strong {
   font-size: 1.375rem;
-  font-stretch: 112%;
 }
 .placeholder {
-  background: #d3dfd8;
+  background: var(--c-surface-strong);
 }
 </style>

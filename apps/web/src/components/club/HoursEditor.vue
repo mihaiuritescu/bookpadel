@@ -112,7 +112,7 @@ watch(isDirty, (value) => (dirty.value = value), { immediate: true });
   flex-wrap: wrap;
   gap: 4px 16px;
   padding-block: 8px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 .name {
   display: block;

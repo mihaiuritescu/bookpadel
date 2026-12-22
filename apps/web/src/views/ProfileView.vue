@@ -215,7 +215,7 @@ section {
   gap: 20px;
   margin-top: 32px;
   padding-top: 32px;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 @media (min-width: 800px) {
   section {

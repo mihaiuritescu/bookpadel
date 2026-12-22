@@ -171,14 +171,14 @@ async function save() {
   width: 100%;
   min-height: 44px;
   padding: 0 12px;
-  border: 1px solid var(--color-line);
-  border-radius: 6px;
-  background: #fff;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-xs);
+  background: var(--c-surface);
   font-size: 1.125rem;
   text-align: center;
 }
 .num:focus-visible {
-  outline: 2px solid var(--color-turf);
+  outline: 2px solid var(--c-focus);
   outline-offset: 1px;
 }
 </style>

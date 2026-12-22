@@ -5,9 +5,10 @@ import vue from '@vitejs/plugin-vue';
 import vuetify, { transformAssetUrls } from 'vite-plugin-vuetify';
 import { defineConfig } from 'vitest/config';
 import { securityHeaders } from './security-headers.ts';
+import { tokensPlugin } from './src/styles/tokens-plugin.ts';
 
 export default defineConfig({
-  plugins: [vue({ template: { transformAssetUrls } }), vuetify(), tailwindcss()],
+  plugins: [vue({ template: { transformAssetUrls } }), vuetify(), tailwindcss(), tokensPlugin()],
   resolve: { alias: { '@': fileURLToPath(new URL('./src', import.meta.url)) } },
   // Vuetify components are found one by one as pages open. Bundling them on
   // discovery would reload the page in the middle of whatever you were doing.

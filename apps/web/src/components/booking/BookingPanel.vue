@@ -348,7 +348,7 @@ async function book() {
         </div>
       </template>
       <template v-else>
-        <p v-if="start !== null && isFreed(start)" class="mb-4 font-semibold text-turf" role="status">{{ $t('waitlist.justFreed') }}</p>
+        <p v-if="start !== null && isFreed(start)" class="mb-4 font-semibold text-accent" role="status">{{ $t('waitlist.justFreed') }}</p>
         <fieldset>
           <legend class="mb-2 font-semibold">{{ $t('book.court') }}</legend>
           <div class="flex flex-col gap-2">
@@ -424,8 +424,8 @@ async function book() {
 }
 .taken {
   border-color: transparent;
-  background: #e6eee9;
-  color: var(--color-muted);
+  background: var(--c-surface-variant);
+  color: var(--c-text-muted);
   cursor: not-allowed;
 }
 .taken:hover {
@@ -451,24 +451,24 @@ async function book() {
 }
 /* Full, but a player can ask to be told when a court is free. */
 .waits {
-  background: #e6eee9;
-  color: var(--color-muted);
+  background: var(--c-surface-variant);
+  color: var(--c-text-muted);
 }
 .waits strong {
   font-weight: 500;
 }
 .closed {
   padding: 32px 24px;
-  border: 1px dashed var(--color-line);
-  border-radius: 8px;
-  color: var(--color-muted);
+  border: 1px dashed var(--c-line);
+  border-radius: var(--radius-sm);
+  color: var(--c-text-muted);
   text-align: center;
 }
 .side {
   align-self: start;
   padding: 20px;
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
 }
 .day {
   display: inline-block;

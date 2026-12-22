@@ -125,14 +125,14 @@ ul {
   list-style: none;
 }
 h3 {
-  color: var(--color-muted);
+  color: var(--c-text-muted);
   font-size: 0.9375rem;
   font-weight: 650;
 }
 .spot {
   width: 44px;
   height: 44px;
-  border: 2px dashed #8ba396;
+  border: 2px dashed var(--c-line-strong);
   border-radius: 50%;
 }
 </style>

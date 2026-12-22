@@ -65,14 +65,14 @@ onBeforeUnmount(() => clearTimeout(timer));
   max-width: 560px;
   padding: 12px 12px 12px 18px;
   background: rgb(var(--v-theme-surface));
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   box-shadow: 0 3px 10px rgb(0 0 0 / 0.25), 0 1px 3px rgb(0 0 0 / 0.2);
   pointer-events: auto;
 }
 .body {
   flex: 1;
   min-width: 0;
-  color: var(--color-ink);
+  color: var(--c-text);
   overflow-wrap: anywhere;
 }
 .preview {

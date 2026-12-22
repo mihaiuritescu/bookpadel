@@ -177,7 +177,7 @@ dl {
   margin: 0;
 }
 dt {
-  color: var(--color-muted);
+  color: var(--c-text-muted);
 }
 dd {
   margin: 0;

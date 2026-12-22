@@ -33,8 +33,8 @@ const items = [
   display: grid;
   grid-template-columns: repeat(5, 1fr);
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  border-top: 1px solid var(--color-line);
-  background: #fff;
+  border-top: 1px solid var(--c-line);
+  background: var(--c-surface);
 }
 a {
   display: flex;
@@ -43,16 +43,16 @@ a {
   justify-content: center;
   gap: 2px;
   height: 60px;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
   font-size: 0.75rem;
   font-weight: 600;
   text-decoration: none;
 }
 a.router-link-active {
-  color: var(--color-court);
+  color: var(--c-accent);
 }
 a:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -3px;
 }
 </style>

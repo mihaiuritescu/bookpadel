@@ -15,8 +15,8 @@ const covers = (side: PreferredSide) => model.value === side || model.value === 
       <div class="court">
         <!-- Half a court to scale, 10 x 10 m, seen by the player: net on top, service line 6.95 m from it. -->
         <svg viewBox="0 0 100 100" aria-hidden="true">
-          <path d="M0 69.5H100M50 0V72" stroke="#fff" stroke-width="0.9" fill="none" />
-          <path d="M0 0.8H100" stroke="#fff" stroke-width="1.6" stroke-dasharray="1.5 1" />
+          <path d="M0 69.5H100M50 0V72" stroke="var(--c-court-line)" stroke-width="0.9" fill="none" />
+          <path d="M0 0.8H100" stroke="var(--c-court-line)" stroke-width="1.6" stroke-dasharray="1.5 1" />
         </svg>
         <label v-for="side in ['left', 'right'] as const" :key="side" :class="{ covered: covers(side) }">
           <input v-model="model" type="radio" :name="name" :value="side" class="visually-hidden" />
@@ -40,9 +40,9 @@ const covers = (side: PreferredSide) => model.value === side || model.value === 
   grid-template-columns: 1fr 1fr;
   aspect-ratio: 1;
   overflow: hidden;
-  border: 3px solid var(--color-court-deep);
-  border-radius: 6px;
-  background: var(--color-turf);
+  border: 3px solid var(--c-court-deep);
+  border-radius: var(--radius-xs);
+  background: var(--c-court-surface);
 }
 .court svg {
   position: absolute;
@@ -55,7 +55,7 @@ const covers = (side: PreferredSide) => model.value === side || model.value === 
   align-items: center;
   justify-content: center;
   gap: 10px;
-  color: #fff;
+  color: var(--c-court-line);
   font-weight: 650;
   cursor: pointer;
   transition: background-color 120ms;
@@ -64,44 +64,44 @@ const covers = (side: PreferredSide) => model.value === side || model.value === 
   background: rgb(255 255 255 / 0.1);
 }
 .court label.covered {
-  background: var(--color-court-deep);
+  background: var(--c-inverse);
 }
 .player {
   width: 26px;
   height: 26px;
-  border: 2px solid #fff;
+  border: 2px solid var(--c-surface);
   border-radius: 50%;
 }
 .covered .player {
-  border-color: var(--color-ball);
-  background: var(--color-ball);
+  border-color: var(--c-ball);
+  background: var(--c-ball);
 }
 .both {
   display: block;
   position: relative;
   margin-top: 8px;
   padding: 10px;
-  border: 2px solid var(--color-line);
-  border-radius: 6px;
-  background: #fff;
+  border: 2px solid var(--c-line);
+  border-radius: var(--radius-xs);
+  background: var(--c-surface);
   font-weight: 650;
   text-align: center;
   cursor: pointer;
 }
 .both:hover {
-  border-color: var(--color-turf);
+  border-color: var(--c-focus);
 }
 .both.covered {
-  border-color: var(--color-court-deep);
-  background: var(--color-court-deep);
-  color: #fff;
+  border-color: var(--c-inverse);
+  background: var(--c-inverse);
+  color: var(--c-on-inverse);
 }
 label:has(:focus-visible) {
-  outline: 3px solid var(--color-ball);
+  outline: 3px solid var(--c-ball);
   outline-offset: -6px;
 }
 .both:has(:focus-visible) {
-  outline-color: var(--color-turf);
+  outline-color: var(--c-focus);
   outline-offset: 2px;
 }
 </style>

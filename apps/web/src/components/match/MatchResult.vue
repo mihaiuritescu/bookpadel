@@ -148,7 +148,7 @@ async function answer(accept: boolean) {
   text-align: center;
 }
 .score tr + tr {
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 .score .won th,
 .score .won td {
@@ -160,8 +160,8 @@ async function answer(accept: boolean) {
 
 .change {
   padding: 16px;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
 }
 </style>

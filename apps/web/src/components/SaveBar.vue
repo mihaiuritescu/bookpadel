@@ -24,8 +24,8 @@ defineEmits<{ save: [] }>();
   bottom: 12px;
   z-index: 2;
   padding: 10px 10px 10px 18px;
-  border-radius: 8px;
-  background: var(--color-court-deep);
-  color: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-inverse);
+  color: var(--c-on-inverse);
 }
 </style>

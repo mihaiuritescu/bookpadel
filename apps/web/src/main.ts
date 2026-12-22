@@ -1,4 +1,5 @@
 import './styles/layers.css';
+import 'virtual:tokens.css';
 import './styles/main.css';
 import { createPinia } from 'pinia';
 import { createApp } from 'vue';

@@ -39,7 +39,7 @@ const month = computed(() =>
     <span class="min-w-0 grow">
       <strong class="block text-lg">{{ playing(booking.start, booking.duration) }}</strong>
       <span class="block wrap-anywhere">{{ booking.club.name }}, {{ booking.court.name }}</span>
-      <span v-if="booking.myStatus === 'invited'" class="font-semibold text-turf">{{ $t('bookings.invitedYou') }}</span>
+      <span v-if="booking.myStatus === 'invited'" class="font-semibold text-accent">{{ $t('bookings.invitedYou') }}</span>
       <span v-else-if="booking.myStatus === 'requested'" class="text-muted">{{ $t('bookings.waiting') }}</span>
       <PlayerStack v-if="booking.status !== 'cancelled'" :match="booking" class="mt-1" />
       <span v-if="booking.status === 'cancelled'" class="font-semibold text-[rgb(var(--v-theme-error))]">{{ $t('bookings.cancelled') }}</span>
@@ -53,16 +53,16 @@ const month = computed(() =>
   align-items: center;
   gap: 18px;
   padding: 12px;
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
   color: inherit;
   text-decoration: none;
 }
 .link-row:hover {
-  box-shadow: inset 0 0 0 2px var(--color-turf);
+  box-shadow: inset 0 0 0 2px var(--c-focus);
 }
 .link-row:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: 2px;
 }
 .date {
@@ -71,20 +71,20 @@ const month = computed(() =>
   flex-direction: column;
   align-items: center;
   padding: 7px 0;
-  border-radius: 6px;
-  background: var(--color-court);
-  color: #fff;
+  border-radius: var(--radius-xs);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
   font-size: 0.8125rem;
   line-height: 1.25;
 }
 .date strong {
   font-size: 1.375rem;
-  font-stretch: 112%;
 }
 .placeholder {
-  background: #d3dfd8;
+  background: var(--c-surface-strong);
 }
 .cancelled .date {
-  background: #718579;
+  background: var(--c-neutral-fill);
+  color: var(--c-on-neutral-fill);
 }
 </style>

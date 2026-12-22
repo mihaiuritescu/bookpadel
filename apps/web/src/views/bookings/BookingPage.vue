@@ -299,9 +299,9 @@ const { firstNameOf } = usePersonName();
 .ticket {
   margin-top: 20px;
   padding: 24px;
-  border-radius: 8px;
-  background: var(--color-court);
-  color: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 .ticket {
   container-type: inline-size;
@@ -345,16 +345,16 @@ const { firstNameOf } = usePersonName();
 }
 .hours {
   margin-top: 4px;
-  color: var(--color-ball);
+  color: var(--c-ball);
   font-size: 1.75rem;
-  font-stretch: 112%;
   font-weight: 750;
 }
 .cancelled,
 
 .finished,
 .expired {
-  background: #52665b;
+  background: var(--c-neutral-fill);
+  color: var(--c-on-neutral-fill);
 }
 .cancelled .hours {
   color: inherit;
@@ -363,8 +363,8 @@ const { firstNameOf } = usePersonName();
 .answer {
   margin-top: 16px;
   padding: 20px 24px;
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
 }
 .columns {
   display: grid;
@@ -388,7 +388,7 @@ dl {
 }
 dt {
   max-width: 150px;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
 }
 dd {
   margin: 0;

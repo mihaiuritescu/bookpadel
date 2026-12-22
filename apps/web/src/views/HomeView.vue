@@ -49,14 +49,14 @@ const isIncomplete = computed(() => player.value && (player.value.level === null
       </div>
     </section>
 
-    <section v-if="isIncomplete" class="mt-8 rounded-lg bg-white p-6">
+    <section v-if="isIncomplete" class="mt-8 rounded-lg bg-surface p-6">
       <h2>{{ $t('home.incompleteTitle') }}</h2>
       <p class="mt-2 text-muted">{{ $t('home.incompleteText') }}</p>
       <v-btn :to="{ name: 'welcome' }" color="primary" class="mt-5">{{ $t('home.complete') }}</v-btn>
     </section>
 
     <section v-else-if="player" class="card mt-8">
-      <UserAvatar :user="session.user" :size="72" class="ring-3 ring-white" />
+      <UserAvatar :user="session.user" :size="72" class="ring-3 ring-surface" />
       <p class="grow text-xl font-bold">{{ session.user.firstName }} {{ session.user.lastName }}</p>
       <dl>
         <div>
@@ -103,9 +103,9 @@ const isIncomplete = computed(() => player.value && (player.value.level === null
   gap: 12px;
   margin-top: 24px;
   padding: 16px 20px;
-  border-radius: 8px;
-  background: #f9dedc;
-  color: #7d1812;
+  border-radius: var(--radius-sm);
+  background: var(--c-danger-bg);
+  color: var(--c-on-danger-bg);
 }
 .card {
   display: flex;
@@ -113,9 +113,9 @@ const isIncomplete = computed(() => player.value && (player.value.level === null
   align-items: center;
   gap: 20px 28px;
   padding: 24px;
-  border-radius: 8px;
-  background: var(--color-court);
-  color: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 dl {
   display: flex;
@@ -130,6 +130,5 @@ dd {
   margin: 0;
   font-size: 1.375rem;
   font-weight: 750;
-  font-stretch: 110%;
 }
 </style>

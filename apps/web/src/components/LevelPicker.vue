@@ -58,23 +58,23 @@ label {
   cursor: pointer;
 }
 .bar {
-  border-radius: 3px;
-  background: var(--color-line);
+  border-radius: var(--radius-xs);
+  background: var(--c-line);
   transition: background-color 120ms;
 }
 label:hover .bar {
-  background: #a9bfb2;
+  background: var(--c-surface-strong);
 }
 .reached .bar,
 .reached:hover .bar {
-  background: var(--color-court);
+  background: var(--c-brand);
 }
 label:has(:checked) .bar {
-  background: var(--color-ball);
-  box-shadow: inset 0 0 0 2px var(--color-court);
+  background: var(--c-ball);
+  box-shadow: inset 0 0 0 2px var(--c-accent);
 }
 label:has(:focus-visible) .bar {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: 2px;
 }
 .number {
@@ -82,13 +82,12 @@ label:has(:focus-visible) .bar {
   font-size: 0.8125rem;
   line-height: 22px;
   text-align: center;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
 }
 .value {
   min-width: 4.25rem;
-  color: var(--color-court-deep);
+  color: var(--c-text);
   font-size: 2.5rem;
-  font-stretch: 116%;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   line-height: 1;

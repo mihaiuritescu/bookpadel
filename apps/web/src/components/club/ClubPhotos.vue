@@ -65,7 +65,7 @@ function upload(event: Event) {
   display: block;
   width: 100%;
   aspect-ratio: 3 / 2;
-  border-radius: 6px;
+  border-radius: var(--radius-xs);
   object-fit: cover;
 }
 </style>

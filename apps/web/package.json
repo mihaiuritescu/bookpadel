@@ -11,7 +11,7 @@
   },
   "dependencies": {
     "@bookpadel/shared": "*",
-    "@fontsource-variable/archivo": "^5.3.1",
+    "@fontsource-variable/space-grotesk": "^5.3.1",
     "@mdi/js": "^7.4.47",
     "axios": "^1.22.0",
     "pinia": "^4.1.0",

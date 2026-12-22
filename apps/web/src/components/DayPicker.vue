@@ -28,28 +28,28 @@ label {
   width: 44px;
   height: 44px;
   margin-left: -1px;
-  border: 1px solid #8ba396;
-  background: #fff;
+  border: 1px solid var(--c-line-strong);
+  background: var(--c-surface);
   font-size: 0.875rem;
   font-weight: 600;
   cursor: pointer;
 }
 label:first-child {
-  border-radius: 8px 0 0 8px;
+  border-radius: var(--radius-sm) 0 0 var(--radius-sm);
 }
 label:last-child {
-  border-radius: 0 8px 8px 0;
+  border-radius: 0 var(--radius-sm) var(--radius-sm) 0;
 }
 label:hover {
-  background: #e7efea;
+  background: var(--c-surface-variant);
 }
 label:has(:checked) {
-  background: var(--color-court);
-  color: #fff;
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 label:has(:focus-visible) {
   z-index: 1;
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: 2px;
 }
 </style>

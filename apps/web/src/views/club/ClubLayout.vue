@@ -96,7 +96,7 @@ async function create(input: ClubProfileInput) {
   padding-inline: 16px;
   overflow-x: auto;
   scrollbar-width: none;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 @media (min-width: 640px) {
   .tabs {
@@ -107,20 +107,20 @@ async function create(input: ClubProfileInput) {
 .tabs > * {
   padding: 12px 0 10px;
   border-bottom: 4px solid transparent;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
   font-weight: 600;
   text-decoration: none;
   white-space: nowrap;
 }
 .tabs a:hover {
-  color: var(--color-ink);
+  color: var(--c-text);
 }
 .tabs a.router-link-exact-active {
-  border-color: var(--color-court);
-  color: var(--color-court-deep);
+  border-color: var(--c-accent);
+  color: var(--c-text);
 }
 .tabs a:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -3px;
 }
 </style>
