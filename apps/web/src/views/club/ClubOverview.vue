@@ -89,14 +89,16 @@ const message = computed(() => {
 <style scoped>
 .note {
   margin-top: 12px;
-  padding: 12px 16px;
-  border-radius: var(--radius-sm);
+  padding: 14px 18px;
+  border-radius: var(--radius-md);
   background: var(--c-danger-bg);
   color: var(--c-on-danger-bg);
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
 .steps {
+  display: grid;
+  gap: 10px;
   margin: 16px 0 28px;
   padding: 0;
   list-style: none;
@@ -105,15 +107,17 @@ const message = computed(() => {
   display: flex;
   align-items: center;
   gap: 14px;
-  padding: 14px 4px;
-  border-bottom: 1px solid var(--c-line);
+  padding: 16px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface);
   color: inherit;
   text-decoration: none;
 }
 .steps a:hover {
-  background: var(--c-surface-variant);
+  box-shadow: inset 0 0 0 2px var(--c-focus);
 }
 .steps a:focus-visible {
   outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
 }
 </style>

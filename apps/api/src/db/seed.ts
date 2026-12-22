@@ -438,6 +438,62 @@ async function addSocial(db: ReturnType<typeof createDb>['db']): Promise<boolean
   return true;
 }
 
+/** Marks the desk entries added here, so they are added only once. */
+const DESK_NOTE = 'demo desk';
+
+/** Bookings written by the club itself, so that its calendar has more than players' matches in it. */
+async function addDesk(db: ReturnType<typeof createDb>['db']): Promise<boolean> {
+  const [club] = await db
+    .select({ id: clubs.id })
+    .from(clubs)
+    .innerJoin(users, eq(users.id, clubs.ownerId))
+    .where(eq(users.email, 'brasov@bookpadel.local'));
+  if (!club) return false;
+  const [done] = await db
+    .select({ id: bookings.id })
+    .from(bookings)
+    .where(and(eq(bookings.clubId, club.id), like(bookings.note, `${DESK_NOTE}%`)))
+    .limit(1);
+  if (done) return false;
+  const club_courts = await db.select({ id: courts.id }).from(courts).where(eq(courts.clubId, club.id)).orderBy(asc(courts.createdAt));
+  if (club_courts.length < 2) return false;
+  const plan = [
+    { court: 0, day: 0, hour: 11, minutes: 90, kind: 'manual', name: 'Radu Marin', phone: '0722 111 222', price: 12_000, note: `${DESK_NOTE}: phone booking` },
+    { court: 1, day: 0, hour: 16, minutes: 60, kind: 'manual', name: 'Echipa Delta', phone: '0733 444 555', price: 8_000, note: `${DESK_NOTE}: company evening` },
+    { court: 1, day: 1, hour: 10, minutes: 120, kind: 'block', name: null, phone: null, price: null, note: `${DESK_NOTE}: new lines painted` },
+    { court: 0, day: 2, hour: 17, minutes: 90, kind: 'manual', name: 'Mara Pop', phone: '0744 777 888', price: 12_000, note: `${DESK_NOTE}: regular` },
+    { court: 1, day: 4, hour: 12, minutes: 60, kind: 'manual', name: 'Cătălin Rus', phone: null, price: 8_000, note: `${DESK_NOTE}: lesson` },
+  ] as const;
+  for (const entry of plan) {
+    const court = club_courts[entry.court]!;
+    const startsAt = romanianTime(entry.day, entry.hour);
+    const endsAt = new Date(startsAt.getTime() + entry.minutes * 60_000);
+    await db.transaction(async (tx) => {
+      const [booking] = await tx
+        .insert(bookings)
+        .values({
+          clubId: club.id,
+          courtId: court.id,
+          kind: entry.kind,
+          status: 'confirmed',
+          startsAt,
+          endsAt,
+          price: entry.price,
+          customerName: entry.name,
+          customerPhone: entry.phone,
+          note: entry.note,
+          paymentMode: 'club',
+        })
+        .$returningId();
+      const slots = entry.minutes / 30;
+      await tx.insert(bookingSlots).values(
+        Array.from({ length: slots }, (_, slot) => ({ courtId: court.id, startsAt: new Date(startsAt.getTime() + slot * 30 * 60_000), bookingId: booking!.id })),
+      );
+    });
+  }
+  return true;
+}
+
 const config = loadConfig();
 if (!config.SEED_DEMO) {
   console.log('Demo data is turned off.');
@@ -467,6 +523,7 @@ if (!config.SEED_DEMO) {
       if (club) await db.update(clubs).set({ paymentAccount: `sim_${club.id}`, canCharge: true }).where(eq(clubs.id, club.id));
     }
     const matches = await addMatches(db);
+    if (await addDesk(db)) console.log('Added desk bookings and a block for the Brașov club.');
     if (await addSocial(db)) console.log('Added friends, a chat, played matches and notifications for Ana.');
     if (matches > 0) console.log(`Added ${matches} open matches.`);
     console.log(

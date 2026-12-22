@@ -29,13 +29,13 @@ async function allow(email: string) {
   <div class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
     <h1>{{ $t('titles.adminDataRequests') }}</h1>
     <p class="mt-3 max-w-prose text-muted">{{ $t('dataRequests.lead') }}</p>
-    <form novalidate class="mt-6 max-w-lg" @submit.prevent="search.onSubmit">
+    <form novalidate class="tile mt-6" @submit.prevent="search.onSubmit">
       <v-alert v-if="search.formError.value" type="error" role="alert" class="mb-4">{{ search.formError.value }}</v-alert>
       <v-text-field v-model="search.values.email" :label="$t('fields.email')" type="email" :error-messages="search.errors.value.email" />
       <v-btn type="submit" color="primary" class="mt-3" :loading="search.pending.value">{{ $t('dataRequests.search') }}</v-btn>
     </form>
 
-    <section v-if="found" class="mt-8" aria-live="polite">
+    <section v-if="found" class="tile mt-4" aria-live="polite">
       <h2 class="wrap-anywhere">{{ found.email }}</h2>
       <template v-if="found.result.account">
         <p class="mt-2 wrap-anywhere">
@@ -59,3 +59,11 @@ async function allow(email: string) {
     </section>
   </div>
 </template>
+
+<style scoped>
+.tile {
+  padding: 24px;
+  border-radius: var(--radius-xl);
+  background: var(--c-surface);
+}
+</style>

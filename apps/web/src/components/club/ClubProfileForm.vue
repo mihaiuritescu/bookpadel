@@ -76,8 +76,9 @@ const { values, errors, formError, pending, onSubmit } = useForm(
         />
       </div>
     </fieldset>
-    <div class="mt-3">
+    <div class="mt-3 flex flex-wrap gap-3">
       <v-btn type="submit" color="primary" size="large" :loading="pending">{{ submitLabel }}</v-btn>
+      <slot name="actions" :pending="pending" />
     </div>
   </form>
 </template>

@@ -87,8 +87,8 @@ const copy = (invoice: ClubInvoice) =>
   align-items: start;
   gap: 20px 32px;
   padding: 20px;
-  border-radius: var(--radius-sm);
-  background: var(--c-surface);
+  border-radius: var(--radius-lg);
+  background: var(--c-surface-variant);
 }
 @media (min-width: 700px) {
   .card {
@@ -98,5 +98,8 @@ const copy = (invoice: ClubInvoice) =>
 .done {
   padding: 14px 0;
   border-bottom: 1px solid var(--c-line);
+}
+.done:last-child {
+  border-bottom: 0;
 }
 </style>

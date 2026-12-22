@@ -47,9 +47,18 @@ const date = computed({
 // Courts and hours are known at once; only the bookings have to be fetched.
 const { data: calendar, failed, load, set } = useKeyedLoad(() => date.value, calendarApi.day);
 
+/** The minute of the day at the club, for the line that marks the time now. */
+function minuteNow(): number {
+  const parts = new Intl.DateTimeFormat('en-GB', { timeZone: props.club.timezone, hour: '2-digit', minute: '2-digit', hourCycle: 'h23' }).formatToParts(new Date());
+  const part = (type: string) => Number(parts.find((item) => item.type === type)?.value ?? 0);
+  return part('hour') * 60 + part('minute');
+}
+const nowMinute = ref(minuteNow());
+
 // Bookings arrive while the page is open on the reception desk.
 let timer: ReturnType<typeof setInterval>;
 const refresh = () => {
+  nowMinute.value = minuteNow();
   if (document.visibilityState === 'visible') void load();
 };
 onMounted(() => {
@@ -90,6 +99,12 @@ const rows = computed(() => {
 });
 const ofCourt = (court: Court) => placed.value.filter(({ entry }) => entry.courtId === court.id);
 const isFree = (court: Court, minute: number) => !ofCourt(court).some(({ start, end }) => start <= minute && minute < end);
+const isToday = computed(() => date.value === today.value);
+const nowTop = computed(() =>
+  isToday.value && nowMinute.value >= bounds.value.from && nowMinute.value < bounds.value.to
+    ? `${((nowMinute.value - bounds.value.from) / SLOT_MINUTES) * ROW_PX}px`
+    : null,
+);
 const place = ({ start, end }: { start: number; end: number }) => ({
   top: `${((start - bounds.value.from) / SLOT_MINUTES) * ROW_PX + 1}px`,
   height: `${((end - start) / SLOT_MINUTES) * ROW_PX - 2}px`,
@@ -142,7 +157,7 @@ async function cancel(entry: CalendarEntry) {
 
 <template>
   <div>
-    <div class="flex flex-wrap items-center gap-2">
+    <div class="toolbar flex flex-wrap items-center gap-2">
       <v-btn :icon="mdiChevronLeft" variant="text" size="small" :aria-label="$t('calendar.previous')" @click="date = addDays(date, -1)" />
       <v-btn :icon="mdiChevronRight" variant="text" size="small" :aria-label="$t('calendar.next')" @click="date = addDays(date, 1)" />
       <h2 class="title">{{ day(date) }}</h2>
@@ -179,6 +194,7 @@ async function cancel(entry: CalendarEntry) {
             />
             <div v-else :style="{ height: `${ROW_PX}px` }" />
           </template>
+          <span v-if="nowTop" class="now" :style="{ top: nowTop }" aria-hidden="true" />
           <Skel v-if="!calendar" width="calc(100% - 4px)" height="88px" class="waiting" />
           <button
             v-for="item in ofCourt(court)"
@@ -209,7 +225,7 @@ async function cancel(entry: CalendarEntry) {
         @saved="onSaved"
       />
     </v-dialog>
-    <section v-if="calendar && calendar.waiting.length > 0" class="mt-6" aria-labelledby="waiting-title">
+    <section v-if="calendar && calendar.waiting.length > 0" class="waiting-card mt-4" aria-labelledby="waiting-title">
       <h3 id="waiting-title">{{ $t('calendar.waitingTitle') }}</h3>
       <p class="mb-2 text-sm text-muted">{{ $t('calendar.waitingHint') }}</p>
       <ul class="m-0 list-none p-0">
@@ -249,12 +265,21 @@ async function cancel(entry: CalendarEntry) {
 .title {
   display: block;
 }
+.waiting-card {
+  padding: 20px 24px;
+  border-radius: var(--radius-xl);
+  background: var(--c-surface);
+}
+.toolbar {
+  padding: 8px 12px;
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+}
 .scroller {
   overflow: auto;
-  max-height: calc(100dvh - 120px);
+  max-height: calc(100dvh - 140px);
   margin-top: 16px;
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-xl);
   background: var(--c-surface);
 }
 .scroller:focus-visible {
@@ -269,7 +294,7 @@ async function cancel(entry: CalendarEntry) {
   position: sticky;
   top: 0;
   z-index: 3;
-  padding: 12px 6px;
+  padding: 14px 6px;
   border-bottom: 1px solid var(--c-line);
   background: var(--c-surface);
 }
@@ -296,7 +321,7 @@ async function cancel(entry: CalendarEntry) {
 }
 .times span {
   display: block;
-  padding: 2px 6px 0 0;
+  padding: 2px 8px 0 0;
   text-align: right;
 }
 .column {
@@ -324,19 +349,42 @@ async function cancel(entry: CalendarEntry) {
 }
 .entry {
   position: absolute;
-  inset-inline: 2px;
+  inset-inline: 3px;
   z-index: 1;
   display: flex;
   flex-direction: column;
   overflow: hidden;
-  padding: 4px 8px;
-  border-radius: var(--radius-xs);
+  padding: 5px 10px;
+  border-radius: var(--radius-sm);
   background: var(--c-brand);
   color: var(--c-on-brand);
   font-size: 0.8125rem;
   line-height: 1.35;
   text-align: left;
   cursor: pointer;
+  transition: filter var(--motion-fast) var(--motion-ease);
+}
+.entry:hover {
+  filter: brightness(1.08);
+}
+/* The time now: a line across the day with a dot where it starts. */
+.now {
+  position: absolute;
+  inset-inline: 0;
+  z-index: 2;
+  height: 2px;
+  background: var(--c-danger);
+  pointer-events: none;
+}
+.now::before {
+  content: '';
+  position: absolute;
+  top: -4px;
+  left: -4px;
+  width: 10px;
+  height: 10px;
+  border-radius: 50%;
+  background: var(--c-danger);
 }
 .waiting {
   position: absolute;
@@ -360,7 +408,7 @@ async function cancel(entry: CalendarEntry) {
   color: var(--c-text);
 }
 .entry.block {
-  background: var(--c-neutral-fill);
+  background: repeating-linear-gradient(135deg, var(--c-neutral-fill) 0 6px, transparent 6px 12px), var(--c-neutral-fill);
   color: var(--c-on-neutral-fill);
 }
 .entry.pending {
@@ -368,7 +416,7 @@ async function cancel(entry: CalendarEntry) {
 }
 .entry.overdue {
   box-shadow: inset 5px 0 0 var(--c-danger-line);
-  padding-left: 12px;
+  padding-left: 14px;
 }
 .entry:focus-visible {
   outline: 3px solid var(--c-text);
