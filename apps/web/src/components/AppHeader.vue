@@ -21,6 +21,7 @@ import { useLiveStore } from '@/stores/live.ts';
 import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
 import BrandLogo from './BrandLogo.vue';
+import GlassSurface from './ui/GlassSurface.vue';
 import LanguageSwitch from './LanguageSwitch.vue';
 import ThemeSwitch from './ThemeSwitch.vue';
 import NotificationBell from './NotificationBell.vue';
@@ -89,8 +90,8 @@ async function logout() {
 </script>
 
 <template>
-  <header class="border-0 border-b border-solid border-line bg-surface">
-    <div class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
+  <header class="top">
+    <GlassSurface class="bar mx-auto flex max-w-6xl items-center gap-2 px-3 sm:gap-4 sm:px-5">
       <RouterLink :to="{ name: session.isLoggedIn ? 'home' : 'landing' }" class="link no-underline! mr-auto">
         <BrandLogo />
       </RouterLink>
@@ -118,25 +119,6 @@ async function logout() {
           <button type="button" class="account" :aria-label="$t('nav.accountMenu')" aria-haspopup="dialog" :aria-expanded="sidebar" @click="sidebar = true">
             <UserAvatar :user="session.user" :size="40" />
           </button>
-          <v-navigation-drawer v-model="sidebar" temporary location="right" width="300" :aria-label="$t('nav.accountMenu')">
-            <div class="sidebar-head">
-              <UserAvatar :user="session.user" :size="48" />
-              <p class="min-w-0 grow font-bold wrap-anywhere">{{ session.user.firstName }} {{ session.user.lastName }}</p>
-              <v-btn ref="sidebarClose" :icon="mdiClose" variant="text" :aria-label="$t('common.close')" @click="sidebar = false" />
-            </div>
-            <v-list nav>
-              <v-list-item :to="{ name: 'home' }" :prepend-icon="mdiHomeOutline" :title="$t('nav.home')" />
-              <v-list-item v-for="item in links" v-show="!isPlayer" :key="item.name" :to="{ name: item.name }" :prepend-icon="item.icon" :title="$t(`nav.${item.label}`)" />
-              <v-list-item :to="{ name: 'profile' }" :prepend-icon="mdiAccountOutline" :title="$t('nav.profile')" />
-            </v-list>
-            <!-- Others have the languages in the header. -->
-            <div v-if="isPlayer" class="px-4 py-2"><LanguageSwitch /></div>
-            <template #append>
-              <v-list nav>
-                <v-list-item :prepend-icon="mdiLogout" :title="$t('nav.logout')" @click="logout" />
-              </v-list>
-            </template>
-          </v-navigation-drawer>
         </template>
         <v-menu v-else-if="session.user">
           <template #activator="{ props }">
@@ -157,20 +139,55 @@ async function logout() {
           <v-btn :to="{ name: 'register' }" color="primary" class="hidden! sm:inline-grid!">{{ $t('nav.register') }}</v-btn>
         </template>
       </template>
-    </div>
+    </GlassSurface>
+    <!-- Outside the bar: its blur would make it the frame of anything fixed inside it. -->
+  <v-navigation-drawer v-if="session.ready && session.user && isPhone" v-model="sidebar" temporary location="right" width="300" :aria-label="$t('nav.accountMenu')">
+        <div class="sidebar-head">
+          <UserAvatar :user="session.user" :size="48" />
+          <p class="min-w-0 grow font-bold wrap-anywhere">{{ session.user.firstName }} {{ session.user.lastName }}</p>
+          <v-btn ref="sidebarClose" :icon="mdiClose" variant="text" :aria-label="$t('common.close')" @click="sidebar = false" />
+        </div>
+        <v-list nav>
+          <v-list-item :to="{ name: 'home' }" :prepend-icon="mdiHomeOutline" :title="$t('nav.home')" />
+          <v-list-item v-for="item in links" v-show="!isPlayer" :key="item.name" :to="{ name: item.name }" :prepend-icon="item.icon" :title="$t(`nav.${item.label}`)" />
+          <v-list-item :to="{ name: 'profile' }" :prepend-icon="mdiAccountOutline" :title="$t('nav.profile')" />
+        </v-list>
+        <!-- Others have the languages in the header. -->
+        <div v-if="isPlayer" class="px-4 py-2"><LanguageSwitch /></div>
+        <template #append>
+          <v-list nav>
+            <v-list-item :prepend-icon="mdiLogout" :title="$t('nav.logout')" @click="logout" />
+          </v-list>
+        </template>
+      </v-navigation-drawer>
   </header>
 </template>
 
 <style scoped>
+/* A glass bar floating over the page, which scrolls under it. */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: var(--z-nav);
+  padding: 10px 12px 0;
+}
+.bar {
+  height: var(--layout-top-bar-height);
+  border-radius: var(--radius-pill);
+}
 .nav-link {
-  padding-block: 10px;
+  padding: 10px 16px;
+  border-radius: var(--radius-pill);
   color: var(--c-text);
   font-weight: 600;
   text-decoration: none;
 }
-.nav-link:hover,
+.nav-link:hover {
+  background: var(--c-surface-variant);
+}
 .nav-link.router-link-active {
-  color: var(--c-accent);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 .nav-link:focus-visible {
   outline: 3px solid var(--c-focus);

@@ -37,7 +37,7 @@ const hasBottomNav = computed(() => session.user?.role === 'player' && !route.me
 <style scoped>
 @media (max-width: 1023px) {
   .with-bottom-nav {
-    padding-bottom: calc(61px + env(safe-area-inset-bottom, 0px));
+    padding-bottom: calc(var(--layout-tab-bar-height) + 24px + env(safe-area-inset-bottom, 0px));
   }
 }
 .skip {

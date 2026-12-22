@@ -21,6 +21,8 @@ export const router = createRouter({
   // Choosing a day or an hour only changes the query; the page must not jump.
   scrollBehavior: (to, from, saved) => saved ?? (to.path === from.path ? false : { top: 0 }),
   routes: [
+    // The interface kit's gallery, only while developing.
+    ...(import.meta.env.DEV ? [{ path: '/kit', name: 'kit', component: () => import('@/views/KitView.vue'), meta: { title: 'landing' } as const }] : []),
     { path: '/', name: 'landing', component: () => import('@/views/LandingView.vue'), meta: { title: 'landing', access: 'guest' } },
     { path: '/login', name: 'login', component: () => import('@/views/LoginView.vue'), meta: { title: 'login', access: 'guest' } },
     { path: '/register', name: 'register', component: () => import('@/views/RegisterView.vue'), meta: { title: 'register', access: 'guest' } },
