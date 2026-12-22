@@ -3,6 +3,7 @@ import { COUNTIES, WEEKDAYS } from '@bookpadel/shared';
 import { computed } from 'vue';
 import { bookingApi } from '@/api/bookings.ts';
 import BookingPanel from '@/components/booking/BookingPanel.vue';
+import BentoTile from '@/components/ui/BentoTile.vue';
 import BookingPanelSkeleton from '@/components/booking/BookingPanelSkeleton.vue';
 import ClubRanking from '@/components/booking/ClubRanking.vue';
 import FavouriteButton from '@/components/booking/FavouriteButton.vue';
@@ -53,7 +54,7 @@ const week = computed(() =>
         <img v-for="(photo, index) in club.photos" :key="photo.id" :src="photo.url" :alt="$t('club.details.photoAlt', { n: index + 1 })" />
       </div>
       <div class="about">
-        <section>
+        <BentoTile as="section">
           <p v-if="club.description" class="mb-6 max-w-prose wrap-anywhere whitespace-pre-line">{{ club.description }}</p>
           <template v-if="club.amenities.length > 0">
             <h2>{{ $t('book.amenities') }}</h2>
@@ -64,8 +65,8 @@ const week = computed(() =>
             {{ club.phone }}
             <a v-if="club.website" :href="club.website" target="_blank" rel="noopener noreferrer nofollow" class="link block wrap-anywhere">{{ club.website }}</a>
           </p>
-        </section>
-        <section>
+        </BentoTile>
+        <BentoTile as="section">
           <h2>{{ $t('book.hours') }}</h2>
           <dl>
             <template v-for="{ day, hours } in week" :key="day">
@@ -73,7 +74,7 @@ const week = computed(() =>
               <dd>{{ hours || $t('book.closed') }}</dd>
             </template>
           </dl>
-        </section>
+        </BentoTile>
       </div>
       <ClubRanking v-if="session.user?.role === 'player'" :key="club.id" :club-id="club.id" class="mt-12" />
     </template>
@@ -94,20 +95,19 @@ const week = computed(() =>
   aspect-ratio: 3 / 2;
   height: clamp(180px, 34vw, 300px);
   background: var(--c-surface-strong);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   object-fit: cover;
   scroll-snap-align: start;
 }
 .about {
   display: grid;
-  gap: 32px 56px;
-  margin-top: 48px;
-  padding-top: 32px;
-  border-top: 1px solid var(--c-line);
+  gap: 16px;
+  margin-top: 32px;
 }
 @media (min-width: 800px) {
   .about {
     grid-template-columns: 3fr 2fr;
+    align-items: start;
   }
 }
 dl {

@@ -85,7 +85,7 @@ async function join() {
 .ticket {
   margin-block: 20px 24px;
   padding: 22px 24px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--c-brand);
   color: var(--c-on-brand);
 }
@@ -97,8 +97,11 @@ async function join() {
   text-transform: uppercase;
 }
 .hours {
-  color: var(--c-ball);
-  font-size: 1.75rem;
-  font-weight: 750;
+  color: inherit;
+  font-size: clamp(2rem, 1.2rem + 4vw, 3.25rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 </style>
