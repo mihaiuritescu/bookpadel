@@ -63,7 +63,7 @@ async function answer(accept: boolean) {
 </script>
 
 <template>
-  <section v-if="result || match.canEnterResult" class="result mt-8">
+  <section v-if="result || match.canEnterResult" class="result">
     <h2>{{ $t('results.title') }}</h2>
     <template v-if="result">
       <p class="mt-2 text-muted" role="status">
@@ -158,10 +158,15 @@ async function answer(accept: boolean) {
   font-style: italic;
 }
 
+.result {
+  margin-top: 16px;
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface);
+}
 .change {
   padding: 16px;
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  background: var(--c-surface);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-raised);
 }
 </style>

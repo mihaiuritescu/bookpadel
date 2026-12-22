@@ -1,10 +1,10 @@
 import type { Amenity, ClubStatus, County, Duration, CourtInput, OpeningInterval, PreferredSide, PriceRule, UserRole } from '@bookpadel/shared';
 import { WEEKDAYS } from '@bookpadel/shared';
-import { and, eq, isNull } from 'drizzle-orm';
+import { and, asc, eq, isNull, like } from 'drizzle-orm';
 import { loadConfig } from '../config.ts';
 import { hashPassword } from '../lib/passwords.ts';
 import { createDb, type Transaction } from './client.ts';
-import { clubs, courts, openingHours, playerProfiles, priceRules, users } from './schema.ts';
+import { bookingPlayers, bookingSlots, bookings, clubs, courts, openingHours, playerProfiles, priceRules, users } from './schema.ts';
 
 const DEMO_PASSWORD = 'padel-demo-2026';
 
@@ -175,6 +175,99 @@ async function addClub(tx: Transaction, ownerId: string, club: DemoClub) {
   );
 }
 
+/** Marks the matches added here, so they are added only once. */
+const MATCH_NOTE = 'demo match';
+
+/** Midnight UTC of the day `days` from now, moved to `hour` local time in Romania. */
+function romanianTime(days: number, hour: number): Date {
+  const day = new Date(Date.now() + days * 86_400_000);
+  const guess = new Date(Date.UTC(day.getUTCFullYear(), day.getUTCMonth(), day.getUTCDate(), hour));
+  const shown = Number(
+    new Intl.DateTimeFormat('en-GB', { timeZone: 'Europe/Bucharest', hour: '2-digit', hourCycle: 'h23' }).format(guess),
+  );
+  return new Date(guess.getTime() - (shown - hour) * 3_600_000);
+}
+
+const matchPlan = [
+  { organiser: 'stefan', others: ['vlad'], day: 1, hour: 19, level: [3.5, 5], mode: 'instant' },
+  { organiser: 'ioana', others: [], day: 2, hour: 18, level: [2, 3.5], mode: 'instant' },
+  { organiser: 'vlad', others: ['stefan', 'ioana'], day: 2, hour: 20, level: [3.5, 5.5], mode: 'request' },
+  { organiser: 'stefan', others: [], day: 3, hour: 18, level: [3, 4.5], mode: 'instant' },
+  { organiser: 'ioana', others: ['vlad'], day: 4, hour: 19, level: [2.5, 4], mode: 'instant' },
+  { organiser: 'vlad', others: [], day: 5, hour: 18, level: [4, 6], mode: 'request' },
+] as const;
+
+/** Open matches with free places, so that the match list and the home page are not empty. */
+async function addMatches(db: ReturnType<typeof createDb>['db']): Promise<number> {
+  const people = new Map<string, string>();
+  for (const name of ['stefan', 'ioana', 'vlad']) {
+    const [row] = await db.select({ id: users.id }).from(users).where(eq(users.email, `${name}@bookpadel.local`));
+    if (row) people.set(name, row.id);
+  }
+  if (people.size < 3) return 0;
+  let added = 0;
+  for (const [index, { slug, club }] of moreClubs.entries()) {
+    const [row] = await db
+      .select({ id: clubs.id })
+      .from(clubs)
+      .innerJoin(users, eq(users.id, clubs.ownerId))
+      .where(eq(users.email, `${slug}@bookpadel.local`));
+    if (!row) continue;
+    const [done] = await db
+      .select({ id: bookings.id })
+      .from(bookings)
+      .where(and(eq(bookings.clubId, row.id), like(bookings.note, `${MATCH_NOTE}%`)))
+      .limit(1);
+    if (done) continue;
+    const doubles = await db
+      .select({ id: courts.id })
+      .from(courts)
+      .where(and(eq(courts.clubId, row.id), eq(courts.type, 'double')))
+      .orderBy(asc(courts.createdAt));
+    if (doubles.length === 0) continue;
+    const evening = club.prices[1]!.pricePerHour;
+    // Two or three matches per club, from different days.
+    for (let k = 0; k < 2 + (index % 2); k++) {
+      const plan = matchPlan[(index + k * 2) % matchPlan.length]!;
+      // A different day for each, so that two never share a court and a time.
+      const court = doubles[k % doubles.length]!;
+      const startsAt = romanianTime(plan.day + k * 2, plan.hour);
+      const endsAt = new Date(startsAt.getTime() + 60 * 60_000);
+      const organiserId = people.get(plan.organiser)!;
+      await db.transaction(async (tx) => {
+        const [booking] = await tx
+          .insert(bookings)
+          .values({
+            clubId: row.id,
+            courtId: court.id,
+            kind: 'player',
+            status: 'confirmed',
+            startsAt,
+            endsAt,
+            price: evening,
+            organiserId,
+            note: MATCH_NOTE,
+            freeCancelUntil: new Date(startsAt.getTime() - 24 * 3_600_000),
+            paymentMode: 'club',
+            visibility: 'open',
+            joinMode: plan.mode,
+            levelMin: plan.level[0],
+            levelMax: plan.level[1],
+          })
+          .$returningId();
+        const bookingId = booking!.id;
+        await tx.insert(bookingSlots).values(
+          [0, 1].map((slot) => ({ courtId: court.id, startsAt: new Date(startsAt.getTime() + slot * 30 * 60_000), bookingId })),
+        );
+        const joined = [plan.organiser, ...plan.others] as string[];
+        await tx.insert(bookingPlayers).values(joined.map((name) => ({ bookingId, userId: people.get(name)!, status: 'joined' as const })));
+      });
+      added++;
+    }
+  }
+  return added;
+}
+
 const config = loadConfig();
 if (!config.SEED_DEMO) {
   console.log('Demo data is turned off.');
@@ -203,6 +296,8 @@ if (!config.SEED_DEMO) {
         .where(and(eq(users.email, 'bucuresti@bookpadel.local'), isNull(clubs.paymentAccount)));
       if (club) await db.update(clubs).set({ paymentAccount: `sim_${club.id}`, canCharge: true }).where(eq(clubs.id, club.id));
     }
+    const matches = await addMatches(db);
+    if (matches > 0) console.log(`Added ${matches} open matches.`);
     console.log(
       added > 0
         ? `Added ${added} demo accounts. Password for all of them: ${DEMO_PASSWORD}`

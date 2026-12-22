@@ -52,8 +52,8 @@ const month = computed(() =>
   display: flex;
   align-items: center;
   gap: 18px;
-  padding: 12px;
-  border-radius: var(--radius-sm);
+  padding: 14px;
+  border-radius: var(--radius-lg);
   background: var(--c-surface);
   color: inherit;
   text-decoration: none;
@@ -71,7 +71,7 @@ const month = computed(() =>
   flex-direction: column;
   align-items: center;
   padding: 7px 0;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   background: var(--c-brand);
   color: var(--c-on-brand);
   font-size: 0.8125rem;
@@ -79,6 +79,10 @@ const month = computed(() =>
 }
 .date strong {
   font-size: 1.375rem;
+}
+.row strong.text-lg {
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.01em;
 }
 .placeholder {
   background: var(--c-surface-strong);
