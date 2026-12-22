@@ -131,5 +131,5 @@ test('an invoice can be asked for after paying, and taken back', async ({ page }
   await expect(page.getByText('Banii ți-au fost returnați')).toBeVisible();
 
   await page.goto('/profile');
-  await expect(page.getByLabel('Localitate').first()).toHaveValue('Cluj-Napoca');
+  await expect(page.getByTestId('billing-summary')).toContainText('Cluj-Napoca, Cluj');
 });

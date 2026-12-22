@@ -1,10 +1,27 @@
-import type { Amenity, ClubStatus, County, Duration, CourtInput, OpeningInterval, PreferredSide, PriceRule, UserRole } from '@bookpadel/shared';
+import type { NotificationData, SetScore, Amenity, ClubStatus, County, Duration, CourtInput, OpeningInterval, PreferredSide, PriceRule, UserRole } from '@bookpadel/shared';
 import { WEEKDAYS } from '@bookpadel/shared';
 import { and, asc, eq, isNull, like } from 'drizzle-orm';
 import { loadConfig } from '../config.ts';
 import { hashPassword } from '../lib/passwords.ts';
 import { createDb, type Transaction } from './client.ts';
-import { bookingPlayers, bookingSlots, bookings, clubs, courts, openingHours, playerProfiles, priceRules, users } from './schema.ts';
+import {
+  bookingPlayers,
+  bookingSlots,
+  bookings,
+  clubs,
+  conversationMembers,
+  conversations,
+  courts,
+  friendships,
+  matchResultPlayers,
+  matchResults,
+  messages,
+  notifications,
+  openingHours,
+  playerProfiles,
+  priceRules,
+  users,
+} from './schema.ts';
 
 const DEMO_PASSWORD = 'padel-demo-2026';
 
@@ -268,6 +285,159 @@ async function addMatches(db: ReturnType<typeof createDb>['db']): Promise<number
   return added;
 }
 
+/** Marks the played matches added here, so they are added only once. */
+const PLAYED_NOTE = 'demo played';
+const pairOf = (a: string, b: string) => [a, b].sort().join(':');
+const ago = (hours: number) => new Date(Date.now() - hours * 3_600_000);
+
+const playedPlan = [
+  // Teams are [a, b]. Friendly on purpose: a competitive result would move the demo players' levels.
+  { daysAgo: 3, hour: 19, a: ['ana', 'stefan'], b: ['ioana', 'vlad'], format: 'best_of_3', sets: [{ a: 6, b: 3 }, { a: 6, b: 4 }], winner: 'a' },
+  { daysAgo: 7, hour: 18, a: ['ana', 'vlad'], b: ['stefan', 'ioana'], format: 'best_of_3', sets: [{ a: 4, b: 6 }, { a: 6, b: 3 }, { a: 7, b: 10, superTieBreak: true }], winner: 'b' },
+  { daysAgo: 11, hour: 20, a: ['ana', 'ioana'], b: ['stefan', 'vlad'], format: 'one_set', sets: [{ a: 6, b: 4 }], winner: 'a' },
+] as const;
+
+/**
+ * What the social screens show for Ana: friends, a chat, played matches with confirmed results and
+ * notifications. Nothing for Ioana or Vlad to find unread, and no tie between Ana and either of them,
+ * because the browser tests make those themselves.
+ */
+async function addSocial(db: ReturnType<typeof createDb>['db']): Promise<boolean> {
+  const people = new Map<string, string>();
+  for (const name of ['ana', 'stefan', 'ioana', 'vlad']) {
+    const [row] = await db.select({ id: users.id }).from(users).where(eq(users.email, `${name}@bookpadel.local`));
+    if (row) people.set(name, row.id);
+  }
+  if (people.size < 4) return false;
+  const [ana, stefan, ioana] = [people.get('ana')!, people.get('stefan')!, people.get('ioana')!];
+  const [done] = await db.select({ key: friendships.pairKey }).from(friendships).where(eq(friendships.pairKey, pairOf(ana, stefan)));
+  if (done) return false;
+  const [club] = await db
+    .select({ id: clubs.id })
+    .from(clubs)
+    .innerJoin(users, eq(users.id, clubs.ownerId))
+    .where(eq(users.email, 'brasov@bookpadel.local'));
+  if (!club) return false;
+  const [court] = await db
+    .select({ id: courts.id })
+    .from(courts)
+    .where(and(eq(courts.clubId, club.id), eq(courts.type, 'double')))
+    .orderBy(asc(courts.createdAt))
+    .limit(1);
+  if (!court) return false;
+
+  await db.transaction(async (tx) => {
+    await tx.insert(friendships).values([
+      { pairKey: pairOf(ana, stefan), requesterId: ana, addresseeId: stefan, acceptedAt: ago(48) },
+      { pairKey: pairOf(stefan, ioana), requesterId: ioana, addresseeId: stefan, acceptedAt: ago(96) },
+      // Waiting for Ana to answer.
+      { pairKey: pairOf(ana, ioana), requesterId: ioana, addresseeId: ana },
+    ]);
+
+    const played: { id: string; actor: string }[] = [];
+    for (const plan of playedPlan) {
+      const startsAt = romanianTime(-plan.daysAgo, plan.hour);
+      const endsAt = new Date(startsAt.getTime() + 90 * 60_000);
+      const [booking] = await tx
+        .insert(bookings)
+        .values({
+          clubId: club.id,
+          courtId: court.id,
+          kind: 'player',
+          status: 'confirmed',
+          startsAt,
+          endsAt,
+          price: 16_000,
+          organiserId: people.get(plan.a[0])!,
+          note: PLAYED_NOTE,
+          freeCancelUntil: new Date(startsAt.getTime() - 24 * 3_600_000),
+          paymentMode: 'club',
+        })
+        .$returningId();
+      const bookingId = booking!.id;
+      await tx.insert(bookingSlots).values(
+        [0, 1, 2].map((slot) => ({ courtId: court.id, startsAt: new Date(startsAt.getTime() + slot * 30 * 60_000), bookingId })),
+      );
+      const teams = [...plan.a.map((name) => ({ name, team: 'a' as const })), ...plan.b.map((name) => ({ name, team: 'b' as const }))];
+      const entries = new Map<string, string>();
+      for (const { name } of teams) {
+        const [entry] = await tx
+          .insert(bookingPlayers)
+          .values({ bookingId, userId: people.get(name)!, status: 'joined' })
+          .$returningId();
+        entries.set(name, entry!.id);
+      }
+      const decided = new Date(endsAt.getTime() + 3_600_000);
+      const [result] = await tx
+        .insert(matchResults)
+        .values({
+          bookingId,
+          status: 'confirmed',
+          format: plan.format,
+          sets: plan.sets as unknown as SetScore[],
+          winner: plan.winner,
+          setsA: plan.sets.filter((set) => set.a > set.b).length,
+          setsB: plan.sets.filter((set) => set.b > set.a).length,
+          isCompetitive: false,
+          submittedBy: people.get(plan.a[0])!,
+          submittedAt: endsAt,
+          decidedBy: people.get(plan.b[0])!,
+          decidedAt: decided,
+          confirmsAt: new Date(endsAt.getTime() + 24 * 3_600_000),
+        })
+        .$returningId();
+      await tx
+        .insert(matchResultPlayers)
+        .values(teams.map(({ name, team }) => ({ resultId: result!.id, entryId: entries.get(name)!, userId: people.get(name)!, team })));
+      played.push({ id: bookingId, actor: plan.a[0] });
+    }
+
+    // A chat with Stefan; his last message is not read yet.
+    const [chat] = await tx
+      .insert(conversations)
+      .values({ type: 'direct', pairKey: pairOf(ana, stefan), status: 'open', lastMessageAt: ago(2) })
+      .$returningId();
+    const talk = [
+      [stefan, 'Salut! Jucăm joi seara?', 30],
+      [ana, 'Da, sunt liberă după 19. Rezervi tu terenul?', 29],
+      [stefan, 'Fac asta acum. Ioana și Vlad vin și ei.', 28],
+      [ana, 'Perfect, ne vedem acolo 🎾', 27],
+      [stefan, 'Am adus și mingile noi. Ești gata de revanșă?', 2],
+    ] as const;
+    let lastRead = '';
+    let lastId = '';
+    for (const [sender, body, hours] of talk) {
+      const [message] = await tx
+        .insert(messages)
+        .values({ conversationId: chat!.id, senderId: sender, body, createdAt: ago(hours) })
+        .$returningId();
+      lastId = message!.id;
+      if (sender === ana || hours > 3) lastRead = lastId;
+    }
+    await tx.insert(conversationMembers).values([
+      { conversationId: chat!.id, userId: stefan, lastReadId: lastId },
+      // Ana has read everything but the last message.
+      { conversationId: chat!.id, userId: ana, lastReadId: lastRead },
+    ]);
+
+    const matchData = async (id: string): Promise<NotificationData['match']> => {
+      const [row] = await tx.select({ startsAt: bookings.startsAt }).from(bookings).where(eq(bookings.id, id));
+      const local = new Intl.DateTimeFormat('sv-SE', { timeZone: 'Europe/Bucharest', dateStyle: 'short', timeStyle: 'short' }).format(row!.startsAt);
+      const [date, time] = local.split(' ') as [string, string];
+      const [hours, minutes] = time.split(':').map(Number) as [number, number];
+      return { id, clubName: 'Padel Brașov Arena', date, start: hours * 60 + minutes };
+    };
+    const name = (key: string) => ({ id: people.get(key)!, name: key === 'ana' ? 'Ana Ionescu' : key === 'stefan' ? 'Ștefan Popa' : key === 'ioana' ? 'Ioana Țurcanu' : 'Vlad Dumitru' });
+    await tx.insert(notifications).values([
+      { userId: ana, type: 'friend_request', data: { actor: name('ioana') }, createdAt: ago(5) },
+      { userId: ana, type: 'result_confirmed', data: { actor: name('stefan'), match: await matchData(played[0]!.id) }, createdAt: ago(20) },
+      { userId: ana, type: 'friend_accepted', data: { actor: name('stefan') }, readAt: ago(40), createdAt: ago(48) },
+      { userId: ana, type: 'result_confirmed', data: { actor: name('vlad'), match: await matchData(played[1]!.id) }, readAt: ago(150), createdAt: ago(160) },
+    ]);
+  });
+  return true;
+}
+
 const config = loadConfig();
 if (!config.SEED_DEMO) {
   console.log('Demo data is turned off.');
@@ -297,6 +467,7 @@ if (!config.SEED_DEMO) {
       if (club) await db.update(clubs).set({ paymentAccount: `sim_${club.id}`, canCharge: true }).where(eq(clubs.id, club.id));
     }
     const matches = await addMatches(db);
+    if (await addSocial(db)) console.log('Added friends, a chat, played matches and notifications for Ana.');
     if (matches > 0) console.log(`Added ${matches} open matches.`);
     console.log(
       added > 0

@@ -58,12 +58,12 @@ label {
   cursor: pointer;
 }
 .bar {
-  border-radius: var(--radius-xs);
-  background: var(--c-line);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface-strong);
   transition: background-color 120ms;
 }
 label:hover .bar {
-  background: var(--c-surface-strong);
+  background: var(--c-line-strong);
 }
 .reached .bar,
 .reached:hover .bar {
@@ -85,9 +85,16 @@ label:has(:focus-visible) .bar {
   color: var(--c-text-muted);
 }
 .value {
-  min-width: 4.25rem;
-  color: var(--c-text);
-  font-size: 2.5rem;
+  display: grid;
+  flex: none;
+  place-items: center;
+  align-self: flex-start;
+  min-width: 5.5rem;
+  padding: 14px 12px;
+  border-radius: var(--radius-md);
+  background: var(--c-ball);
+  color: var(--c-on-ball);
+  font-size: 2.25rem;
   font-variant-numeric: tabular-nums;
   font-weight: 800;
   line-height: 1;

@@ -6,6 +6,7 @@ import { ApiError } from '@/api/client.ts';
 import { playerApi } from '@/api/social.ts';
 import LoadState from '@/components/LoadState.vue';
 import Skel from '@/components/Skel.vue';
+import BentoTile from '@/components/ui/BentoTile.vue';
 import FriendButtons from '@/components/social/FriendButtons.vue';
 import PlayerActions from '@/components/social/PlayerActions.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
@@ -38,33 +39,33 @@ const isGone = () =>
 </script>
 
 <template>
-  <div class="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
+  <div class="mx-auto w-full max-w-3xl px-4 py-8 sm:px-6 sm:py-12">
     <LoadState v-if="!player" :failed="failed" @retry="load">
-      <div class="flex items-center gap-5">
+      <BentoTile tone="brand" as="section" class="hero">
         <Skel width="96px" height="96px" class="shrink-0 rounded-full!" />
         <div class="grow">
           <h1><Skel width="min(9em, 100%)" /></h1>
           <p class="mt-2 text-lg"><Skel width="8em" /></p>
           <p class="mt-1"><Skel width="12em" /></p>
         </div>
-      </div>
-      <div class="mt-6 flex gap-2"><Skel width="140px" height="44px" /><Skel width="140px" height="44px" /></div>
+      </BentoTile>
+      <div class="mt-4 flex gap-2"><Skel width="140px" height="44px" /><Skel width="140px" height="44px" /></div>
     </LoadState>
     <template v-else>
-      <div class="flex items-center gap-5">
-        <UserAvatar :user="player" :size="96" />
+      <BentoTile tone="brand" as="section" class="hero">
+        <UserAvatar :user="player" :size="96" class="ring-3 ring-surface" />
         <div class="min-w-0 grow">
           <h1 class="wrap-anywhere">{{ player.firstName }} {{ player.lastName }}</h1>
           <p class="mt-2 text-lg font-semibold">
             {{ player.level === null ? $t('player.noLevel') : $t('player.level', { level: $n(player.level, { minimumFractionDigits: 1, maximumFractionDigits: 1 }) }) }}
             <template v-if="player.preferredSide"> · {{ $t(`side.${player.preferredSide}`) }}</template>
           </p>
-          <p class="mt-1 text-muted">
+          <p class="mt-1 opacity-85">
             {{ $t('player.played', player.matchesPlayed) }}<template v-if="!isMe && player.matchesPlayed > 0">, {{ $t('player.together', player.matchesTogether) }}</template>
           </p>
         </div>
-      </div>
-      <div class="mt-6 flex flex-wrap items-center gap-2">
+      </BentoTile>
+      <BentoTile as="section" class="mt-4 flex flex-wrap items-center gap-2">
         <v-btn v-if="isMe" :to="{ name: 'profile' }" color="primary">{{ $t('home.edit') }}</v-btn>
         <template v-else-if="player.isBlocked">
           <p class="mr-2">{{ $t('player.isBlocked') }}</p>
@@ -77,7 +78,31 @@ const isGone = () =>
             <v-list-item v-if="player.relation === 'friend'" :title="$t('friends.remove')" @click="change('unfriend', 'friends.removed')" />
           </PlayerActions>
         </template>
-      </div>
+      </BentoTile>
     </template>
   </div>
 </template>
+
+<style scoped>
+.hero {
+  display: flex;
+  align-items: center;
+  gap: 20px;
+  padding: clamp(20px, 4vw, 32px);
+  border-radius: var(--radius-xl);
+}
+.hero h1 {
+  color: inherit;
+}
+@media (max-width: 479px) {
+  .hero {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+}
+/* In dark the brand colour is the tile's own lime: an avatar without a photo would vanish. */
+.hero :deep(.rounded-full:not(:has(img))) {
+  background: var(--c-on-brand);
+  color: var(--c-brand);
+}
+</style>

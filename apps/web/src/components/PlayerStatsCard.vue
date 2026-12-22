@@ -49,10 +49,27 @@ useLive('match', () => void load());
 <style scoped>
 .numbers {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
-  gap: 12px;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 10px;
   margin: 0;
-  max-width: 28rem;
+}
+@media (min-width: 560px) {
+  .numbers {
+    grid-template-columns: repeat(4, 1fr);
+  }
+}
+.numbers > div {
+  padding: 14px 16px;
+  border-radius: var(--radius-md);
+  background: var(--c-surface-variant);
+}
+.numbers > div:first-child {
+  background: var(--c-brand);
+  color: var(--c-on-brand);
+}
+.numbers > div:first-child dt {
+  color: inherit;
+  opacity: 0.85;
 }
 .numbers dt {
   color: var(--c-text-muted);

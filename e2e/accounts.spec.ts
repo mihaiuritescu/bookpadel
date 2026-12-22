@@ -41,6 +41,8 @@ test('profile changes, photo and language survive a reload', async ({ page }) =>
   await page.getByRole('link', { name: 'Completez mai târziu' }).click();
   await page.goto('/profile');
 
+  // The details show first; they become a form when asked.
+  await page.locator('section').filter({ has: page.getByRole('heading', { name: 'Date personale' }) }).getByRole('button', { name: 'Modifică' }).click();
   await page.getByLabel('Prenume').fill('Ana-Maria');
   await page.getByRole('button', { name: 'Salvează modificările' }).first().click();
   await expect(page.getByText('Modificările au fost salvate.')).toBeVisible();
@@ -57,7 +59,7 @@ test('profile changes, photo and language survive a reload', async ({ page }) =>
   await expect(page.getByRole('heading', { name: 'Your details' })).toBeVisible();
   await page.waitForLoadState('networkidle');
   await page.reload();
-  await expect(page.getByLabel('First name')).toHaveValue('Ana-Maria');
+  await expect(page.locator('section').filter({ has: page.getByRole('heading', { name: 'Your details' }) }).getByText('Ana-Maria', { exact: true })).toBeVisible();
   await expect(page.locator('html')).toHaveAttribute('lang', 'en');
   await expect(page).toHaveTitle('Profile · BookPadel');
   await expect(page.getByRole('button', { name: /Meniul contului|Account menu/ }).locator('img')).toHaveJSProperty('naturalWidth', 400);
