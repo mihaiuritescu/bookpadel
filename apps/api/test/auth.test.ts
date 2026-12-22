@@ -23,7 +23,8 @@ describe('registration', () => {
     const token = t.tokenFromLastMail(email);
     const response = await send('POST', '/api/auth/complete-registration', { token, password: PASSWORD });
     expect(response.statusCode).toBe(201);
-    expect(response.body).not.toMatch(/password|hash/i);
+    // Only the flag that says whether one is set, never a hash.
+    expect(response.body.replace('"hasPassword":true', '')).not.toMatch(/password|hash/i);
     expect(await user()).toMatchObject({ email, role: 'player', player: { level: null, preferredSide: null } });
   });
 

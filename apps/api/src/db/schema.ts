@@ -65,7 +65,8 @@ const updatedAt = () => date('updated_at').notNull().$defaultFn(() => new Date()
 export const users = mysqlTable('users', {
   id: id(),
   email: varchar('email', { length: 254 }).notNull().unique(),
-  passwordHash: varchar('password_hash', { length: 255 }).notNull(),
+  /** Empty for an account made with Google: it has no password until one is set from "forgot password". */
+  passwordHash: varchar('password_hash', { length: 255 }),
   role: mysqlEnum('role', USER_ROLES).notNull(),
   /** `deleted`: only the id is left, so that matches, chats and payments of others stay whole. Never active again. */
   status: mysqlEnum('status', ['active', 'suspended', 'deleted']).notNull().default('active'),
@@ -159,6 +160,27 @@ export const barredAddresses = mysqlTable('barred_addresses', {
   since: date('since').notNull(),
   until: date('until_at').notNull(),
 });
+
+/** The account at another service that logs in to this one, such as Google. */
+export const oauthIdentities = mysqlTable(
+  'oauth_identities',
+  {
+    id: id(),
+    userId: varchar('user_id', { length: 36 })
+      .notNull()
+      .references(() => users.id, { onDelete: 'cascade' }),
+    provider: mysqlEnum('provider', ['google']).notNull(),
+    /** The provider's own, never changing id of the person. The address can change; this cannot. */
+    subject: varchar('subject', { length: 255 }).notNull(),
+    /** The address the provider gave when the account was linked. */
+    email: varchar('email', { length: 254 }).notNull(),
+    createdAt: createdAt(),
+  },
+  (table) => [
+    uniqueIndex('oauth_identities_subject_idx').on(table.provider, table.subject),
+    index('oauth_identities_user_idx').on(table.userId),
+  ],
+);
 
 /** Single-use links sent by email. Only a hash of the token is stored. */
 export const authTokens = mysqlTable(

@@ -101,6 +101,8 @@ export interface CurrentUser {
   lastName: string;
   avatarUrl: string | null;
   locale: Locale;
+  /** False for an account made with Google, until a password is set from "forgot password": then it cannot confirm things with one. */
+  hasPassword: boolean;
   /** Only for players. Values are null until the player fills them in. */
   player: {
     /** Declared at first, then worked out from the competitive matches. */

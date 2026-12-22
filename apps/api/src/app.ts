@@ -25,6 +25,8 @@ import { PdfFiles } from './lib/pdf-files.ts';
 import { checkTrustedProxies } from './lib/proxies.ts';
 import { adminRoutes } from './modules/admin/routes.ts';
 import { authRoutes } from './modules/auth/routes.ts';
+import { GoogleLogin } from './modules/auth/google.ts';
+import { googleRoutes } from './modules/auth/google-routes.ts';
 import { AuthService } from './modules/auth/service.ts';
 import { bookingRoutes, calendarRoutes } from './modules/bookings/routes.ts';
 import { BookingService } from './modules/bookings/service.ts';
@@ -216,6 +218,7 @@ export async function buildApp({ config, db, redis, mailer: anyMailer, logger = 
   app.decorate('deletion', deletion);
   await app.register(deletionRoutes, { prefix: '/api/me/deletion', deletion });
   await app.register(authRoutes, { prefix: '/api/auth', db, auth, background, realtime });
+  await app.register(googleRoutes, { prefix: '/api/auth/google', db, config, google: new GoogleLogin(db, redis, config, barred) });
   await app.register(meRoutes, { prefix: '/api/me', db, images });
   app.decorate('retention', new Retention(db, pdfs, app.log));
   app.decorate('unusedAccounts', new UnusedAccounts(db, config, mailer, deletion, app.log));

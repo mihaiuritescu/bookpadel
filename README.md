@@ -27,6 +27,16 @@ The first start builds the image, creates the database and adds demo accounts. T
 
 If a port is taken, choose another: `WEB_PORT=8080 MAILPIT_PORT=8026 docker compose up`.
 
+## Logging in with Google
+
+The "Continue with Google" button is always shown. Until it is set up, it leads back to the login page with a message saying so. To turn it on:
+
+1. In the [Google Cloud Console](https://console.cloud.google.com/apis/credentials) create an **OAuth client ID** of type **Web application**.
+2. Add `http://localhost:5173/api/auth/google/callback` as an authorised redirect URI (in production: `https://<your domain>/api/auth/google/callback`, the same address as `APP_URL`).
+3. Copy `.env.example` to `.env`, put the client ID and secret in `GOOGLE_CLIENT_ID` and `GOOGLE_CLIENT_SECRET`, and run `docker compose up`.
+
+Someone who logs in with Google is matched to an account with the same address that Google has verified, or gets a new player account without a password. Clubs still register by email.
+
 ## Payments
 
 Without any setup, online payments are **simulated**: a test page lets you choose whether the payment works, and no money moves. The demo club in Bucharest already accepts them.

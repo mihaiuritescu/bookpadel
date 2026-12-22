@@ -59,7 +59,8 @@ describe('tokens', () => {
   it('keeps hex colours out of the source outside tokens.ts', () => {
     const root = join(__dirname, '..');
     // The canvas must be filled white before a JPEG is drawn: that is data, not a theme colour.
-    const allowed = new Set(['styles/tokens.ts', 'styles/tokens.test.ts', 'images/resize.worker.ts']);
+    // Google's mark has the colours its brand guidelines fix.
+    const allowed = new Set(['styles/tokens.ts', 'styles/tokens.test.ts', 'images/resize.worker.ts', 'components/GoogleLogo.vue']);
     const found: string[] = [];
     const walk = (dir: string) => {
       for (const f of readdirSync(dir)) {

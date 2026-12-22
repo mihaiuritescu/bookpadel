@@ -169,6 +169,13 @@
       "when": 1797635950639,
       "tag": "0023_waitlist",
       "breakpoints": true
+    },
+    {
+      "idx": 24,
+      "version": "5",
+      "when": 1797951544427,
+      "tag": "0024_google_login",
+      "breakpoints": true
     }
   ]
 }

@@ -74,7 +74,7 @@ export class AccountDeletion {
   }
 
   async delete(user: UserRow, { password, version, deleteMessages }: DeleteAccountInput): Promise<void> {
-    if (!(await verifyPassword(user.passwordHash, password))) throw new AppError(400, 'wrong_password');
+    if (!(await verifyPassword(user.passwordHash ?? undefined, password))) throw new AppError(400, 'wrong_password');
     await this.deleteConfirmed(user, 'active', deleteMessages, 'asked', async (tx, deletedAt) => {
       if ((await planDeletion(tx, user.id, deletedAt)).version !== version) throw new AppError(409, 'deletion_changed');
     });
