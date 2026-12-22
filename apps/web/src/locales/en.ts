@@ -967,6 +967,8 @@ export const en: MessageSchema = {
       company: 'Enter the company details. We save them for your next payments, and only clubs you ask for an invoice see them.',
     },
     change: 'Change details',
+    invoiceAs: 'Invoice as',
+    add: 'Fill in',
     sector: 'Sector',
     address: 'Street, number, apartment',
     addressOptional: 'Street, number (optional)',

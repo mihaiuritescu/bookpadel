@@ -289,7 +289,10 @@ const lines = computed(() =>
   position: relative;
   display: flex;
   flex-direction: column;
-  height: calc(100dvh - 65px);
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-xl);
+  background: var(--c-surface);
 }
 header {
   display: flex;
@@ -297,8 +300,8 @@ header {
   align-items: center;
   gap: 10px;
   min-height: 65px;
-  padding: 8px 16px 8px 4px;
-  border-bottom: 1px solid var(--c-line);
+  padding: 8px 16px 8px 8px;
+  background: var(--c-surface-variant);
 }
 .title {
   display: flex;
@@ -359,11 +362,14 @@ header {
 }
 .bubble {
   max-width: min(80%, 34rem);
-  padding: 8px 12px;
-  border-radius: var(--radius-sm);
-  background: var(--c-surface);
+  padding: 9px 14px;
+  border-radius: var(--radius-md);
+  border-end-start-radius: var(--radius-xs);
+  background: var(--c-surface-strong);
 }
 .mine .bubble {
+  border-end-start-radius: var(--radius-md);
+  border-end-end-radius: var(--radius-xs);
   background: var(--c-brand);
   color: var(--c-on-brand);
 }
@@ -375,13 +381,13 @@ time {
 }
 .missed {
   position: absolute;
-  bottom: 96px;
+  bottom: 104px;
   left: 50%;
   transform: translateX(-50%);
 }
 footer {
   flex: none;
-  padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--c-line);
+  padding: 12px 16px 16px;
+  background: var(--c-surface-variant);
 }
 </style>

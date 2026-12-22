@@ -41,7 +41,7 @@ const covers = (side: PreferredSide) => model.value === side || model.value === 
   aspect-ratio: 1;
   overflow: hidden;
   border: 3px solid var(--c-court-deep);
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   background: var(--c-court-surface);
 }
 .court svg {
@@ -65,6 +65,7 @@ const covers = (side: PreferredSide) => model.value === side || model.value === 
 }
 .court label.covered {
   background: var(--c-inverse);
+  color: var(--c-on-inverse);
 }
 .player {
   width: 26px;
@@ -82,8 +83,8 @@ const covers = (side: PreferredSide) => model.value === side || model.value === 
   margin-top: 8px;
   padding: 10px;
   border: 2px solid var(--c-line);
-  border-radius: var(--radius-xs);
-  background: var(--c-surface);
+  border-radius: var(--radius-pill);
+  background: transparent;
   font-weight: 650;
   text-align: center;
   cursor: pointer;

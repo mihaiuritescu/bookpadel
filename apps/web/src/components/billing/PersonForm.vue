@@ -32,6 +32,9 @@ const { values, errors, formError, pending, onSubmit } = useForm(
   <form novalidate class="flex flex-col gap-3" @submit.prevent="onSubmit">
     <v-alert v-if="formError" type="error" role="alert">{{ formError }}</v-alert>
     <AddressFields :values="values" :errors="errors" is-street-optional />
-    <div><v-btn type="submit" color="primary" :loading="pending">{{ $t('billing.savePerson') }}</v-btn></div>
+    <div class="flex flex-wrap gap-3">
+      <v-btn type="submit" color="primary" :loading="pending">{{ $t('billing.savePerson') }}</v-btn>
+      <slot />
+    </div>
   </form>
 </template>

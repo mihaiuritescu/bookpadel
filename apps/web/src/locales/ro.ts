@@ -965,6 +965,8 @@ export const ro = {
       company: 'Completează datele firmei. Le salvăm pentru plățile următoare și le văd doar cluburile cărora le ceri factură.',
     },
     change: 'Modifică datele',
+    invoiceAs: 'Facturează ca',
+    add: 'Completează',
     sector: 'Sector',
     address: 'Stradă, număr, apartament',
     addressOptional: 'Stradă, număr (opțional)',

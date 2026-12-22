@@ -46,23 +46,34 @@ const { text, detail, target } = useNotificationInfo();
 </template>
 
 <style scoped>
+ul {
+  padding: 6px !important;
+}
 .item {
+  position: relative;
   display: block;
-  padding: 14px 16px;
-  border-bottom: 1px solid var(--c-line);
+  padding: 12px 16px 12px 28px;
+  border-radius: var(--radius-md);
   color: inherit;
   text-decoration: none;
-}
-li:last-child .item {
-  border-bottom: 0;
 }
 .item:hover {
   background: var(--c-surface-variant);
 }
-/* Unread until now: a tint and a mark at the start of the row. */
+/* Unread until now: a tint and a dot at the start of the row. */
 .fresh {
   background: var(--c-surface-variant);
-  box-shadow: inset 4px 0 0 var(--c-focus);
+}
+.fresh::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 11px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--c-accent);
+  transform: translateY(-50%);
 }
 .item:focus-visible {
   outline: 3px solid var(--c-focus);

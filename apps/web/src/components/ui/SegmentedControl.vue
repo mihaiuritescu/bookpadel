@@ -1,9 +1,34 @@
 <script setup lang="ts" generic="T extends string | number">
-import { ref } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
 const props = defineProps<{ options: { value: T; label: string }[]; label: string }>();
 const model = defineModel<T>({ required: true });
 const buttons = ref<HTMLButtonElement[]>([]);
+const root = ref<HTMLElement>();
+
+// One pill slides under the options. It is placed from the chosen button's own box, so options of different
+// widths, and a control that is stretched across a phone, both work.
+const thumb = ref({ x: 0, width: 0 });
+// The first placement must not slide in from the corner.
+const isReady = ref(false);
+function place() {
+  const index = props.options.findIndex((option) => option.value === model.value);
+  const button = buttons.value[index];
+  if (!button) return;
+  thumb.value = { x: button.offsetLeft, width: button.offsetWidth };
+}
+let observer: ResizeObserver | undefined;
+onMounted(async () => {
+  await nextTick();
+  place();
+  // After the first paint, so that only later changes are animated.
+  requestAnimationFrame(() => (isReady.value = true));
+  observer = new ResizeObserver(place);
+  if (root.value) observer.observe(root.value);
+  void document.fonts?.ready.then(place);
+});
+onBeforeUnmount(() => observer?.disconnect());
+watch([model, () => props.options], () => void nextTick(place), { flush: 'post' });
 
 // A radio group: arrows move the choice, and only the chosen one is in the tab order.
 function move(event: KeyboardEvent, index: number) {
@@ -17,7 +42,8 @@ function move(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div role="radiogroup" :aria-label="label" class="segmented">
+  <div ref="root" role="radiogroup" :aria-label="label" class="segmented">
+    <span class="thumb" :class="{ animated: isReady }" :style="{ width: `${thumb.width}px`, transform: `translateX(${thumb.x}px)` }" aria-hidden="true" />
     <button
       v-for="(option, index) in options"
       :key="option.value"
@@ -37,13 +63,29 @@ function move(event: KeyboardEvent, index: number) {
 
 <style scoped>
 .segmented {
+  position: relative;
   display: inline-flex;
   gap: 4px;
   padding: 4px;
   border-radius: var(--radius-pill);
   background: var(--c-surface-variant);
 }
+.thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--c-brand);
+  pointer-events: none;
+}
+.thumb.animated {
+  transition:
+    transform var(--motion-base) var(--motion-ease),
+    width var(--motion-base) var(--motion-ease);
+}
 button {
+  position: relative;
   min-height: 40px;
   padding: 0 18px;
   border-radius: var(--radius-pill);
@@ -51,10 +93,9 @@ button {
   font: inherit;
   font-weight: 650;
   cursor: pointer;
-  transition: background var(--motion-fast) var(--motion-ease), color var(--motion-fast) var(--motion-ease);
+  transition: color var(--motion-base) var(--motion-ease);
 }
 button.on {
-  background: var(--c-brand);
   color: var(--c-on-brand);
 }
 button:focus-visible {
@@ -62,3 +103,10 @@ button:focus-visible {
   outline-offset: 2px;
 }
 </style>
+
+@media (prefers-reduced-motion: reduce) {
+  .thumb.animated,
+  button {
+    transition: none;
+  }
+}

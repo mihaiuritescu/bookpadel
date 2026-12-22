@@ -49,23 +49,26 @@ watch(filters, () => search(), { deep: true, immediate: true });
   <div class="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
     <h1>{{ $t('titles.matches') }}</h1>
     <p class="mt-2 text-muted">{{ $t('openMatches.lead') }}</p>
-    <div class="filters mt-5 grid grid-cols-2 gap-2">
-      <label>
-        <span class="visually-hidden">{{ $t('search.county') }}</span>
-        <select v-model="filters.county" class="select h-12! w-full">
-          <option value="">{{ $t('search.anyCounty') }}</option>
-          <option v-for="(label, code) in COUNTIES" :key="code" :value="code">{{ label }}</option>
-        </select>
-      </label>
-      <label>
-        <span class="visually-hidden">{{ $t('search.date') }}</span>
-        <input v-model="filters.date" type="date" class="select h-12! w-full" :min="today" :max="addDays(today, 90)" />
-      </label>
+    <div class="filters mt-5">
+      <div class="grid grid-cols-2 gap-2">
+        <label>
+          <span class="visually-hidden">{{ $t('search.county') }}</span>
+          <select v-model="filters.county" class="select h-12! w-full">
+            <option value="">{{ $t('search.anyCounty') }}</option>
+            <option v-for="(label, code) in COUNTIES" :key="code" :value="code">{{ label }}</option>
+          </select>
+        </label>
+        <label>
+          <span class="visually-hidden">{{ $t('search.date') }}</span>
+          <input v-model="filters.date" type="date" class="select h-12! w-full" :min="today" :max="addDays(today, 90)" />
+        </label>
+      </div>
+      <div class="mt-1 flex min-h-14 flex-wrap items-center justify-between">
+        <v-switch v-if="hasLevel" v-model="filters.onlyMine" :label="$t('openMatches.myLevel')" color="primary" hide-details />
+        <v-btn v-if="filters.date" variant="text" @click="filters.date = ''">{{ $t('openMatches.clearDate') }}</v-btn>
+      </div>
     </div>
-    <div class="mb-3 flex min-h-14 flex-wrap items-center justify-between">
-      <v-switch v-if="hasLevel" v-model="filters.onlyMine" :label="$t('openMatches.myLevel')" color="primary" hide-details />
-      <v-btn v-if="filters.date" variant="text" @click="filters.date = ''">{{ $t('openMatches.clearDate') }}</v-btn>
-    </div>
+    <div class="mb-3" />
 
     <LoadStatus :busy="state === 'loading'" />
     <LoadState v-if="!matches" :failed="state === 'failed'" @retry="search()">
@@ -81,7 +84,7 @@ watch(filters, () => search(), { deep: true, immediate: true });
 
 <style scoped>
 .filters {
-  padding: 12px;
+  padding: 12px 12px 4px;
   border-radius: var(--radius-lg);
   background: var(--c-surface);
 }

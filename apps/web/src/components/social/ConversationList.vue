@@ -70,8 +70,8 @@ ul {
   display: flex;
   align-items: center;
   gap: 12px;
-  padding: 10px 12px;
-  border-radius: var(--radius-sm);
+  padding: 12px;
+  border-radius: var(--radius-md);
   color: inherit;
   text-decoration: none;
 }
@@ -79,7 +79,7 @@ a.item:hover {
   background: var(--c-surface-variant);
 }
 a.item.router-link-active {
-  background: var(--c-surface);
+  background: var(--c-surface-strong);
 }
 a.item:focus-visible {
   outline: 3px solid var(--c-focus);
@@ -101,8 +101,8 @@ a.item:focus-visible {
   min-width: 20px;
   padding: 0 6px;
   border-radius: var(--radius-pill);
-  background: var(--c-danger);
-  color: var(--c-on-danger);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 20px;

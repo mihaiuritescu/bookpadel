@@ -1,15 +1,19 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { bookingApi } from '@/api/bookings.ts';
 import BookingRow from '@/components/booking/BookingRow.vue';
 import WaitlistList from '@/components/booking/WaitlistList.vue';
 import LoadState from '@/components/LoadState.vue';
+import SegmentedControl from '@/components/ui/SegmentedControl.vue';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 import { useLive } from '@/composables/useLive.ts';
 
 const scopes = ['upcoming', 'pending', 'past', 'waiting'] as const;
 const emptyText = { upcoming: 'bookings.emptyUpcoming', pending: 'bookings.emptyPending', past: 'bookings.emptyPast' } as const;
+const { t } = useI18n();
 const scope = ref<(typeof scopes)[number]>('upcoming');
+const options = computed(() => scopes.map((value) => ({ value, label: t(value === 'waiting' ? 'waitlist.tab' : `bookings.${value}`) })));
 // The waiting list has its own page of entries: switching to it does not load the bookings again.
 const listed = computed(() => (scope.value === 'waiting' ? 'upcoming' : scope.value));
 const { data: bookings, failed, load } = useKeyedLoad(
@@ -26,15 +30,7 @@ useLive('resync', () => void load());
       <h1>{{ $t('titles.bookings') }}</h1>
       <v-btn :to="{ name: 'clubs' }" color="primary">{{ $t('bookings.find') }}</v-btn>
     </div>
-    <fieldset class="mt-5 mb-6">
-      <legend class="visually-hidden">{{ $t('titles.bookings') }}</legend>
-      <div class="flex gap-2">
-        <label v-for="option in scopes" :key="option" class="choice flex-1 items-center px-2! sm:min-w-32 sm:flex-none">
-          <input v-model="scope" type="radio" name="scope" :value="option" class="visually-hidden" />
-          <strong>{{ $t(option === 'waiting' ? 'waitlist.tab' : `bookings.${option}`) }}</strong>
-        </label>
-      </div>
-    </fieldset>
+    <div class="scopes mt-5 mb-6"><SegmentedControl v-model="scope" :options="options" :label="$t('titles.bookings')" /></div>
     <WaitlistList v-if="scope === 'waiting'" />
     <LoadState v-else-if="!bookings" :failed="failed" @retry="load">
       <div class="flex flex-col gap-3"><BookingRow v-for="row in 3" :key="row" :booking="null" /></div>
@@ -45,3 +41,27 @@ useLive('resync', () => void load());
     <p v-else class="text-muted">{{ $t(emptyText[scope as keyof typeof emptyText]) }}</p>
   </div>
 </template>
+
+<style scoped>
+/* Four options across, whatever the width: they share it instead of pushing the page sideways. */
+.scopes :deep(.segmented) {
+  display: flex;
+  width: 100%;
+}
+.scopes :deep(button) {
+  flex: 1;
+  padding-inline: 6px;
+  font-size: 0.9375rem;
+  white-space: nowrap;
+}
+@media (min-width: 640px) {
+  .scopes :deep(.segmented) {
+    display: inline-flex;
+    width: auto;
+  }
+  .scopes :deep(button) {
+    flex: none;
+    padding-inline: 18px;
+  }
+}
+</style>
