@@ -46,6 +46,20 @@ export const clubProfileSchema = z.object({
 });
 export type ClubProfileInput = z.infer<typeof clubProfileSchema>;
 
+/** Romania lies between these, which keeps a pin dragged out to sea or abroad from being saved. */
+export const ROMANIA_BOUNDS = { south: 43.5, north: 48.3, west: 20.2, east: 29.8 } as const;
+
+/** A pin on the map, or `null` to take it off. */
+export const clubLocationSchema = z.object({
+  location: z
+    .object({
+      lat: z.number('required').min(ROMANIA_BOUNDS.south, 'location_invalid').max(ROMANIA_BOUNDS.north, 'location_invalid'),
+      lng: z.number('required').min(ROMANIA_BOUNDS.west, 'location_invalid').max(ROMANIA_BOUNDS.east, 'location_invalid'),
+    })
+    .nullable(),
+});
+export type ClubLocationInput = z.infer<typeof clubLocationSchema>;
+
 export const courtSchema = z.object({
   name: text(40),
   type: z.enum(COURT_TYPES),
@@ -140,6 +154,8 @@ export interface ClubDetails {
   county: County;
   city: string;
   address: string;
+  /** `null` until the club places its pin. */
+  location: { lat: number; lng: number } | null;
   phone: string;
   website: string | null;
   amenities: Amenity[];

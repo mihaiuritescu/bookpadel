@@ -9,19 +9,24 @@ import {
   type clubSearchSchema,
   type PublicClub,
 } from '@bookpadel/shared';
-import { and, asc, eq, exists, inArray, like, or } from 'drizzle-orm';
+import { and, asc, eq, exists, gte, inArray, isNotNull, like, or } from 'drizzle-orm';
 import type { z } from 'zod';
 import type { Db } from '../../db/client.ts';
-import { clubPhotos, clubs, courts, favouriteClubs } from '../../db/schema.ts';
+import { bookingPlayers, bookings, clubPhotos, clubs, courts, favouriteClubs, friendships } from '../../db/schema.ts';
 import { notFound } from '../../errors.ts';
 import { imageUrl } from '../../lib/images.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import type { PaymentService } from '../payments/service.ts';
 import { loadClubDetails } from './details.ts';
 import { freeStartsByCourt, waitableAt } from './free-times.ts';
+import { findPlayersFor } from '../social/players.ts';
 import { loadSchedules } from './schedules.ts';
 
 type ClubRow = typeof clubs.$inferSelect;
+
+/** Matches this far back count as "plays here". */
+const RECENT_DAYS = 90;
+const FRIENDS_SHOWN = 12;
 
 const contains = (text: string) => `%${text.replace(/[\\%_]/g, '\\$&')}%`;
 
@@ -113,7 +118,44 @@ export class ClubDirectory {
       courts: visible.courts.filter((court) => court.isActive),
       accepts: { online: this.payments.takesOnline(club), atClub: club.payAtClub },
       isFavourite: favourites.has(club.id),
+      friendsHere: await this.friendsHere(club.id, playerId),
     };
+  }
+
+  /**
+   * Accepted friends with a confirmed match here, from the last few months on. Someone who blocked the
+   * player is left out, like everywhere else.
+   */
+  private async friendsHere(clubId: string, playerId: string | null) {
+    if (!playerId) return [];
+    const since = new Date(Date.now() - RECENT_DAYS * 24 * 60 * 60 * 1000);
+    const friendIds = (
+      await this.db
+        .select({ requester: friendships.requesterId, addressee: friendships.addresseeId })
+        .from(friendships)
+        .where(
+          and(
+            isNotNull(friendships.acceptedAt),
+            or(eq(friendships.requesterId, playerId), eq(friendships.addresseeId, playerId)),
+          ),
+        )
+    ).map((row) => (row.requester === playerId ? row.addressee : row.requester));
+    if (friendIds.length === 0) return [];
+    const played = await this.db
+      .selectDistinct({ userId: bookingPlayers.userId })
+      .from(bookingPlayers)
+      .innerJoin(bookings, eq(bookings.id, bookingPlayers.bookingId))
+      .where(
+        and(
+          inArray(bookingPlayers.userId, friendIds),
+          eq(bookingPlayers.status, 'joined'),
+          eq(bookings.clubId, clubId),
+          eq(bookings.status, 'confirmed'),
+          gte(bookings.startsAt, since),
+        ),
+      );
+    const found = await findPlayersFor(this.db, playerId, played.flatMap(({ userId }) => (userId ? [userId] : [])));
+    return [...found.values()].slice(0, FRIENDS_SHOWN);
   }
 
   /** Only approved clubs can be added. Adding or removing twice changes nothing. */

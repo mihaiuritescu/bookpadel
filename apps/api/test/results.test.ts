@@ -572,7 +572,7 @@ describe('levels from matches', () => {
     expect(await levelOf(other)).toBeLessThan(3);
     expect(await myLevel(winner, match.id)).toEqual({ before: 3, after: await levelOf(winner) });
     const stats = (await winner.send('GET', '/api/me/stats')).json() as PlayerStats;
-    expect(stats.levels).toEqual([await levelOf(winner)]);
+    expect(stats.levels).toEqual([{ date: expect.stringMatching(/^\d{4}-\d{2}-\d{2}$/), level: await levelOf(winner), before: 3 }]);
     expect((await winner.user()).player).toMatchObject({ isLevelLocked: true, levelReliability: expect.any(Number) });
   });
 

@@ -12,7 +12,7 @@ export const test = base.extend<{ health: void }>({
       const problems: string[] = [];
       page.on('pageerror', (error) => problems.push(error.message));
       page.on('console', (message) => {
-        const expected = /Failed to load resource|Executing inline script violates/.test(message.text());
+        const expected = /Failed to load resource|Executing inline script violates|GL Driver Message/.test(message.text());
         if (['error', 'warning'].includes(message.type()) && !expected) problems.push(message.text());
       });
       await use();

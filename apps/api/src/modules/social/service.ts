@@ -16,6 +16,7 @@ import type { Realtime } from '../../lib/realtime.ts';
 import type { UserRow } from '../../plugins/session.ts';
 import type { ChatService } from '../chat/service.ts';
 import type { NotificationService } from '../notifications/service.ts';
+import { playerHistory } from '../results/stats.ts';
 import { blockedWith, findPlayersFor, fullName, pairKey, sharedMatches, toPlayerSummary } from './players.ts';
 
 const SEARCH_RESULTS = 20;
@@ -96,6 +97,8 @@ export class SocialService {
       matchesPlayed: played!.total,
       matchesTogether: playerId === userId ? 0 : together!.total,
       isBlocked: myBlock !== undefined,
+      // What I blocked I do not want to read about.
+      history: myBlock ? { levels: [], matches: [] } : await playerHistory(this.db, userId, playerId),
     };
   }
 

@@ -8,6 +8,7 @@ import LoadState from '@/components/LoadState.vue';
 import Skel from '@/components/Skel.vue';
 import BentoTile from '@/components/ui/BentoTile.vue';
 import FriendButtons from '@/components/social/FriendButtons.vue';
+import PlayerHistory from '@/components/social/PlayerHistory.vue';
 import PlayerActions from '@/components/social/PlayerActions.vue';
 import UserAvatar from '@/components/UserAvatar.vue';
 import { useAction } from '@/composables/useAction.ts';
@@ -79,6 +80,7 @@ const isGone = () =>
           </PlayerActions>
         </template>
       </BentoTile>
+      <PlayerHistory :history="player.history" />
     </template>
   </div>
 </template>

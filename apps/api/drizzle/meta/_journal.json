@@ -176,6 +176,13 @@
       "when": 1797951544427,
       "tag": "0024_google_login",
       "breakpoints": true
+    },
+    {
+      "idx": 25,
+      "version": "5",
+      "when": 1797971928486,
+      "tag": "0025_club_location",
+      "breakpoints": true
     }
   ]
 }

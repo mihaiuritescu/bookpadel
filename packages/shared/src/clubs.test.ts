@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import {
+  clubLocationSchema,
   clubProfileSchema,
   closureSchema,
   hourlyPriceAt,
@@ -130,4 +131,15 @@ it('rejects closures that end before they start, and dates that do not exist', (
   expect(parse('2026-12-24', '2026-12-26').success).toBe(true);
   expect(messages(parse('2026-12-26', '2026-12-24'))).toEqual(['endDate: date_order']);
   expect(parse('2026-02-30', '2026-03-01').success).toBe(false);
+});
+
+describe('clubLocationSchema', () => {
+  it('takes a pin in Romania, or none', () => {
+    expect(clubLocationSchema.safeParse({ location: { lat: 45.64, lng: 25.59 } }).success).toBe(true);
+    expect(clubLocationSchema.safeParse({ location: null }).success).toBe(true);
+  });
+  it('refuses a pin outside Romania', () => {
+    expect(clubLocationSchema.safeParse({ location: { lat: 48.85, lng: 2.35 } }).success).toBe(false);
+    expect(clubLocationSchema.safeParse({ location: { lat: 45.64 } }).success).toBe(false);
+  });
 });

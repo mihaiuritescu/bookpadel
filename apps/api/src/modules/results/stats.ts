@@ -1,8 +1,11 @@
 import {
   POINTS_PER_SET,
   POINTS_PER_WIN,
+  PROFILE_MATCHES_SHOWN,
   RANKING_SHOWN,
   type ClubRanking,
+  type HistoryMatch,
+  type PlayerHistory,
   type PlayerStats,
   type RankingEntry,
   type RankingPeriod,
@@ -50,7 +53,11 @@ export async function playerStats(db: Db, userId: string): Promise<PlayerStats> 
   };
   stats.levels = [...mine]
     .reverse()
-    .flatMap(({ row }) => (row.levelAfter === null ? [] : [row.levelAfter]))
+    .flatMap(({ row, startsAt }) =>
+      row.levelAfter === null || row.levelBefore === null
+        ? []
+        : [{ date: startsAt.toISOString().slice(0, 10), level: row.levelAfter, before: row.levelBefore }],
+    )
     .slice(-LEVELS_SHOWN);
   for (const { row, result } of mine) {
     const isWin = result.winner === row.team;
@@ -115,6 +122,81 @@ export async function playerStats(db: Db, userId: string): Promise<PlayerStats> 
   stats.partners = top(partners);
   stats.rivals = top(rivals);
   return stats;
+}
+
+/**
+ * The latest confirmed matches of a player and their level over the last competitive ones, for
+ * other players to see. Both are limited by `PROFILE_MATCHES_SHOWN`; at 0 nothing is even read.
+ */
+export async function playerHistory(
+  db: Db,
+  viewerId: string,
+  playerId: string,
+  limit = PROFILE_MATCHES_SHOWN,
+): Promise<PlayerHistory> {
+  if (limit <= 0) return { levels: [], matches: [] };
+  const mine = await db
+    .select({ row: matchResultPlayers, result: matchResults, startsAt: bookings.startsAt, clubName: clubs.name })
+    .from(matchResultPlayers)
+    .innerJoin(matchResults, eq(matchResults.id, matchResultPlayers.resultId))
+    .innerJoin(bookings, eq(bookings.id, matchResults.bookingId))
+    .innerJoin(clubs, eq(clubs.id, bookings.clubId))
+    .where(and(eq(matchResultPlayers.userId, playerId), confirmed, eq(bookings.status, 'confirmed')));
+  mine.sort((first, second) => second.startsAt.getTime() - first.startsAt.getTime());
+
+  const levels = [...mine]
+    .reverse()
+    .flatMap(({ row, startsAt }) =>
+      row.levelAfter === null || row.levelBefore === null
+        ? []
+        : [{ date: startsAt.toISOString().slice(0, 10), level: row.levelAfter, before: row.levelBefore }],
+    )
+    .slice(-limit);
+  const latest = mine.slice(0, limit);
+  if (latest.length === 0) return { levels, matches: [] };
+
+  const others = await db
+    .select()
+    .from(matchResultPlayers)
+    .where(
+      and(
+        inArray(
+          matchResultPlayers.resultId,
+          latest.map(({ row }) => row.resultId),
+        ),
+        isNotNull(matchResultPlayers.userId),
+      ),
+    );
+  const people = await findPlayersFor(
+    db,
+    viewerId,
+    others.flatMap(({ userId }) => (userId && userId !== playerId ? [userId] : [])),
+  );
+  const named = (resultId: string, wanted: (team: 'a' | 'b') => boolean) =>
+    others.flatMap((person) =>
+      person.resultId === resultId && person.userId !== playerId && wanted(person.team) && people.has(person.userId!)
+        ? [people.get(person.userId!)!]
+        : [],
+    );
+  const matches = latest.map(({ row, result, startsAt, clubName }): HistoryMatch => {
+    const isFirst = row.team === 'a';
+    return {
+      date: startsAt.toISOString().slice(0, 10),
+      clubName,
+      won: result.winner === row.team,
+      isCompetitive: result.isCompetitive,
+      sets: result.sets.map((set) => ({
+        mine: isFirst ? set.a : set.b,
+        theirs: isFirst ? set.b : set.a,
+        superTieBreak: set.superTieBreak === true,
+      })),
+      partners: named(row.resultId, (team) => team === row.team),
+      opponents: named(row.resultId, (team) => team !== row.team),
+      level:
+        row.levelBefore !== null && row.levelAfter !== null ? { before: row.levelBefore, after: row.levelAfter } : null,
+    };
+  });
+  return { levels, matches };
 }
 
 /**

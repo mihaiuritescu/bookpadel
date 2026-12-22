@@ -3,6 +3,7 @@ import { COUNTIES, MAX_PHOTOS, type ClubDetails, type ClubProfileInput } from '@
 import { ref } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { clubApi } from '@/api/clubs.ts';
+import ClubLocation from '@/components/club/ClubLocation.vue';
 import ClubPhotos from '@/components/club/ClubPhotos.vue';
 import ClubProfileForm from '@/components/club/ClubProfileForm.vue';
 import PageSection from '@/components/PageSection.vue';
@@ -61,6 +62,9 @@ async function save(input: ClubProfileInput) {
           <v-btn variant="text" size="large" :disabled="pending" @click="isEditing = false">{{ $t('common.cancel') }}</v-btn>
         </template>
       </ClubProfileForm>
+    </PageSection>
+    <PageSection :title="$t('club.details.location')" :hint="$t('club.details.locationHint')">
+      <ClubLocation :club="club" />
     </PageSection>
     <PageSection :title="$t('club.details.photos')" :hint="$t('club.details.photosHint', { max: MAX_PHOTOS })">
       <ClubPhotos :photos="club.photos" />
