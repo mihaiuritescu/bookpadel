@@ -422,14 +422,12 @@ async function book() {
 .times strong {
   font-variant-numeric: tabular-nums;
 }
-.taken {
-  border-color: transparent;
-  background: var(--c-surface-variant);
+.taken,
+.taken:hover {
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--c-line);
   color: var(--c-text-muted);
   cursor: not-allowed;
-}
-.taken:hover {
-  border-color: transparent;
 }
 .taken strong {
   font-weight: 500;
@@ -451,7 +449,8 @@ async function book() {
 }
 /* Full, but a player can ask to be told when a court is free. */
 .waits {
-  background: var(--c-surface-variant);
+  background: transparent;
+  box-shadow: inset 0 0 0 1px var(--c-line-strong);
   color: var(--c-text-muted);
 }
 .waits strong {
@@ -459,16 +458,35 @@ async function book() {
 }
 .closed {
   padding: 32px 24px;
-  border: 1px dashed var(--c-line);
-  border-radius: var(--radius-sm);
+  border: 1px dashed var(--c-line-strong);
+  border-radius: var(--radius-md);
   color: var(--c-text-muted);
   text-align: center;
 }
 .side {
   align-self: start;
   padding: 20px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--c-surface);
+}
+/* Choices inside the white tile are a step darker than it. */
+.side :deep(.choice) {
+  background: var(--c-surface-variant);
+}
+.side :deep(.choice:hover) {
+  background: var(--c-surface-strong);
+}
+.side :deep(.choice:has(:checked)) {
+  background: var(--c-brand);
+}
+@media (min-width: 900px) {
+  /* Stays in view while the hours are scrolled. */
+  .side {
+    position: sticky;
+    top: 96px;
+    max-height: calc(100dvh - 120px);
+    overflow-y: auto;
+  }
 }
 .day {
   display: inline-block;

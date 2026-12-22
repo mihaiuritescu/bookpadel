@@ -299,7 +299,7 @@ const { firstNameOf } = usePersonName();
 .ticket {
   margin-top: 20px;
   padding: 24px;
-  border-radius: var(--radius-sm);
+  border-radius: var(--radius-lg);
   background: var(--c-brand);
   color: var(--c-on-brand);
 }
@@ -345,9 +345,12 @@ const { firstNameOf } = usePersonName();
 }
 .hours {
   margin-top: 4px;
-  color: var(--c-ball);
-  font-size: 1.75rem;
-  font-weight: 750;
+  color: inherit;
+  font-size: clamp(2rem, 1.2rem + 4vw, 3.25rem);
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  letter-spacing: -0.03em;
+  line-height: 1.1;
 }
 .cancelled,
 

@@ -52,26 +52,24 @@ label {
   flex-direction: column;
   align-items: center;
   padding: 7px 0;
-  border: 1px solid var(--c-line);
-  border-radius: var(--radius-sm);
-  background: var(--c-surface);
+  border-radius: var(--radius-md);
+  background: var(--c-surface-raised);
   font-size: 0.8125rem;
   line-height: 1.25;
   cursor: pointer;
 }
 .weekend {
-  background: var(--c-surface-variant);
+  background: var(--c-surface-strong);
 }
 label:hover {
-  border-color: var(--c-focus);
+  background: var(--c-surface-strong);
 }
 strong {
   font-size: 1.25rem;
 }
 label:has(:checked) {
-  border-color: var(--c-inverse);
-  background: var(--c-inverse);
-  color: var(--c-on-inverse);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 label:has(:focus-visible) {
   outline: 3px solid var(--c-focus);

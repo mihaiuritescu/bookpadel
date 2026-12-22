@@ -1,14 +1,18 @@
 <script setup lang="ts">
 import { RANKING_PERIODS, type RankingEntry, type RankingPeriod } from '@bookpadel/shared';
-import { ref } from 'vue';
+import { computed, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { resultApi } from '@/api/results.ts';
 import LoadState from '@/components/LoadState.vue';
+import SegmentedControl from '@/components/ui/SegmentedControl.vue';
 import PlayerLine from '@/components/social/PlayerLine.vue';
 import Skel from '@/components/Skel.vue';
 import { useKeyedLoad } from '@/composables/useKeyedLoad.ts';
 
 const props = defineProps<{ clubId: string }>();
+const { t } = useI18n();
 const period = ref<RankingPeriod>('month');
+const periods = computed(() => RANKING_PERIODS.map((value) => ({ value, label: t(`ranking.${value}`) })));
 const { data: ranking, failed, load } = useKeyedLoad(
   () => `${props.clubId}:${period.value}`,
   () => resultApi.ranking(props.clubId, period.value),
@@ -19,9 +23,7 @@ const { data: ranking, failed, load } = useKeyedLoad(
   <section>
     <h2>{{ $t('ranking.title') }}</h2>
     <p class="mt-2 text-muted">{{ $t('ranking.hint') }}</p>
-    <v-btn-toggle v-model="period" mandatory divided density="comfortable" color="primary" class="mt-3" :aria-label="$t('ranking.period')">
-      <v-btn v-for="value in RANKING_PERIODS" :key="value" :value="value">{{ $t(`ranking.${value}`) }}</v-btn>
-    </v-btn-toggle>
+    <SegmentedControl v-model="period" :options="periods" :label="$t('ranking.period')" class="mt-3" />
     <LoadState v-if="!ranking" :failed="failed" class="mt-4" @retry="load"><Skel width="min(24em, 100%)" height="132px" /></LoadState>
     <p v-else-if="ranking.entries.length === 0" class="mt-4 text-muted">{{ $t('ranking.empty') }}</p>
     <ol v-else class="mt-2 list-none p-0" :class="{ stale: ranking.period !== period }">
