@@ -64,6 +64,8 @@ const approvedClub: DemoClub = {
     county: 'B',
     city: 'București',
     address: 'Strada Exemplului 10, Sector 1',
+    lat: 44.4396,
+    lng: 26.0963,
     phone: '0700 000 001',
     amenities: ['parking', 'changing_rooms', 'showers', 'racket_rental', 'cafe'],
     durations: [60, 90, 120],
@@ -88,6 +90,8 @@ const pendingClub: DemoClub = {
     county: 'CJ',
     city: 'Cluj-Napoca',
     address: 'Strada Exemplului 25',
+    lat: 46.7712,
+    lng: 23.6236,
     phone: '0700 000 002',
     amenities: ['parking', 'coaching'],
     durations: [90, 120],
@@ -111,6 +115,8 @@ interface Spec {
   county: County;
   city: string;
   address: string;
+  lat: number;
+  lng: number;
   amenities: Amenity[];
   doubles: number;
   singles: number;
@@ -123,15 +129,15 @@ interface Spec {
 }
 
 const specs: Spec[] = [
-  { slug: 'brasov', name: 'Padel Brașov Arena', county: 'BV', city: 'Brașov', address: 'Strada Lungă 120', amenities: ['parking', 'cafe', 'shop', 'wifi'], doubles: 2, singles: 1, environment: 'indoor', open: 8, close: 23, prices: [100, 150], durations: [60, 90] },
-  { slug: 'timisoara', name: 'Timișoara Padel Club', county: 'TM', city: 'Timișoara', address: 'Bulevardul Take Ionescu 40', amenities: ['parking', 'changing_rooms', 'showers', 'lockers', 'coaching'], doubles: 4, singles: 0, environment: 'covered', open: 8, close: 24, prices: [110, 170], durations: [60, 90, 120] },
-  { slug: 'iasi', name: 'Iași Padel Point', county: 'IS', city: 'Iași', address: 'Strada Palat 7', amenities: ['parking', 'racket_rental', 'cafe'], doubles: 2, singles: 1, environment: 'indoor', open: 9, close: 22, prices: [90, 130], durations: [60, 90] },
-  { slug: 'constanta', name: 'Marea Neagră Padel', county: 'CT', city: 'Constanța', address: 'Aleea Țărmului 3', amenities: ['parking', 'showers', 'cafe', 'accessible'], doubles: 3, singles: 1, environment: 'outdoor', open: 8, close: 22, prices: [100, 160], durations: [60, 90, 120] },
-  { slug: 'sibiu', name: 'Sibiu Padel Center', county: 'SB', city: 'Sibiu', address: 'Calea Dumbrăvii 55', amenities: ['parking', 'changing_rooms', 'wifi'], doubles: 2, singles: 0, environment: 'indoor', open: 9, close: 23, prices: [80, 120], durations: [60, 90] },
-  { slug: 'cluj-sud', name: 'Cluj Padel Hub', county: 'CJ', city: 'Cluj-Napoca', address: 'Strada Observatorului 18', amenities: ['parking', 'changing_rooms', 'showers', 'racket_rental', 'shop', 'coaching'], doubles: 5, singles: 2, environment: 'indoor', open: 7, close: 24, prices: [120, 190], durations: [60, 90, 120] },
-  { slug: 'ploiesti', name: 'Ploiești Padel Zone', county: 'PH', city: 'Ploiești', address: 'Strada Gh. Doja 90', amenities: ['parking', 'cafe'], doubles: 2, singles: 1, environment: 'covered', open: 10, close: 22, prices: [90, 120], durations: [60, 90] },
-  { slug: 'voluntari', name: 'Padel Nord Voluntari', county: 'IF', city: 'Voluntari', address: 'Șoseaua Nordului 210', amenities: ['parking', 'changing_rooms', 'showers', 'lockers', 'cafe', 'coaching', 'accessible'], doubles: 6, singles: 2, environment: 'indoor', open: 7, close: 24, prices: [130, 210], durations: [60, 90, 120] },
-  { slug: 'oradea', name: 'Oradea Padel Club', county: 'BH', city: 'Oradea', address: 'Strada Republicii 31', amenities: ['parking', 'racket_rental'], doubles: 2, singles: 0, environment: 'outdoor', open: 9, close: 21, prices: [70, 100], durations: [60, 90] },
+  { slug: 'brasov', lat: 45.6427, lng: 25.5887, name: 'Padel Brașov Arena', county: 'BV', city: 'Brașov', address: 'Strada Lungă 120', amenities: ['parking', 'cafe', 'shop', 'wifi'], doubles: 2, singles: 1, environment: 'indoor', open: 8, close: 23, prices: [100, 150], durations: [60, 90] },
+  { slug: 'timisoara', lat: 45.7489, lng: 21.2087, name: 'Timișoara Padel Club', county: 'TM', city: 'Timișoara', address: 'Bulevardul Take Ionescu 40', amenities: ['parking', 'changing_rooms', 'showers', 'lockers', 'coaching'], doubles: 4, singles: 0, environment: 'covered', open: 8, close: 24, prices: [110, 170], durations: [60, 90, 120] },
+  { slug: 'iasi', lat: 47.1585, lng: 27.6014, name: 'Iași Padel Point', county: 'IS', city: 'Iași', address: 'Strada Palat 7', amenities: ['parking', 'racket_rental', 'cafe'], doubles: 2, singles: 1, environment: 'indoor', open: 9, close: 22, prices: [90, 130], durations: [60, 90] },
+  { slug: 'constanta', lat: 44.1733, lng: 28.6383, name: 'Marea Neagră Padel', county: 'CT', city: 'Constanța', address: 'Aleea Țărmului 3', amenities: ['parking', 'showers', 'cafe', 'accessible'], doubles: 3, singles: 1, environment: 'outdoor', open: 8, close: 22, prices: [100, 160], durations: [60, 90, 120] },
+  { slug: 'sibiu', lat: 45.7983, lng: 24.1256, name: 'Sibiu Padel Center', county: 'SB', city: 'Sibiu', address: 'Calea Dumbrăvii 55', amenities: ['parking', 'changing_rooms', 'wifi'], doubles: 2, singles: 0, environment: 'indoor', open: 9, close: 23, prices: [80, 120], durations: [60, 90] },
+  { slug: 'cluj-sud', lat: 46.752, lng: 23.57, name: 'Cluj Padel Hub', county: 'CJ', city: 'Cluj-Napoca', address: 'Strada Observatorului 18', amenities: ['parking', 'changing_rooms', 'showers', 'racket_rental', 'shop', 'coaching'], doubles: 5, singles: 2, environment: 'indoor', open: 7, close: 24, prices: [120, 190], durations: [60, 90, 120] },
+  { slug: 'ploiesti', lat: 44.9365, lng: 26.03, name: 'Ploiești Padel Zone', county: 'PH', city: 'Ploiești', address: 'Strada Gh. Doja 90', amenities: ['parking', 'cafe'], doubles: 2, singles: 1, environment: 'covered', open: 10, close: 22, prices: [90, 120], durations: [60, 90] },
+  { slug: 'voluntari', lat: 44.49, lng: 26.17, name: 'Padel Nord Voluntari', county: 'IF', city: 'Voluntari', address: 'Șoseaua Nordului 210', amenities: ['parking', 'changing_rooms', 'showers', 'lockers', 'cafe', 'coaching', 'accessible'], doubles: 6, singles: 2, environment: 'indoor', open: 7, close: 24, prices: [130, 210], durations: [60, 90, 120] },
+  { slug: 'oradea', lat: 47.0465, lng: 21.9189, name: 'Oradea Padel Club', county: 'BH', city: 'Oradea', address: 'Strada Republicii 31', amenities: ['parking', 'racket_rental'], doubles: 2, singles: 0, environment: 'outdoor', open: 9, close: 21, prices: [70, 100], durations: [60, 90] },
 ];
 
 const moreClubs: { slug: string; club: DemoClub }[] = specs.map((spec) => ({
@@ -145,6 +151,8 @@ const moreClubs: { slug: string; club: DemoClub }[] = specs.map((spec) => ({
       county: spec.county,
       city: spec.city,
       address: spec.address,
+      lat: spec.lat,
+      lng: spec.lng,
       phone: '0700 000 100',
       amenities: spec.amenities,
       durations: spec.durations,
@@ -170,6 +178,9 @@ const demoUsers: DemoUser[] = [
   { email: 'bucuresti@bookpadel.local', firstName: 'Elena', lastName: 'Stan', role: 'club', club: approvedClub },
   { email: 'cluj@bookpadel.local', firstName: 'Mihnea', lastName: 'Rus', role: 'club', club: pendingClub },
   ...moreClubs.map(({ slug, club }): DemoUser => ({ email: `${slug}@bookpadel.local`, firstName: 'Club', lastName: club.details.city, role: 'club', club })),
+  // Opponents for the competitive matches that give Ana and Ștefan a level trend.
+  { email: 'mara@bookpadel.local', firstName: 'Mara', lastName: 'Dinu', role: 'player', level: 3.5, side: 'right' },
+  { email: 'calin@bookpadel.local', firstName: 'Călin', lastName: 'Moraru', role: 'player', level: 3.5, side: 'left' },
   { email: 'ana@bookpadel.local', firstName: 'Ana', lastName: 'Ionescu', role: 'player', level: 3.5, side: 'left' },
   { email: 'stefan@bookpadel.local', firstName: 'Ștefan', lastName: 'Popa', role: 'player', level: 4, side: 'right' },
   { email: 'ioana@bookpadel.local', firstName: 'Ioana', lastName: 'Țurcanu', role: 'player', level: 2.5, side: 'both' },
@@ -296,6 +307,99 @@ const playedPlan = [
   { daysAgo: 7, hour: 18, a: ['ana', 'vlad'], b: ['stefan', 'ioana'], format: 'best_of_3', sets: [{ a: 4, b: 6 }, { a: 6, b: 3 }, { a: 7, b: 10, superTieBreak: true }], winner: 'b' },
   { daysAgo: 11, hour: 20, a: ['ana', 'ioana'], b: ['stefan', 'vlad'], format: 'one_set', sets: [{ a: 6, b: 4 }], winner: 'a' },
 ] as const;
+
+const COMPETITIVE_NOTE = 'demo competitive';
+
+const competitivePlan = [
+  // Counted for real: the results wait to be worked into levels, which the server does within seconds.
+  { daysAgo: 34, hour: 18, a: ['ana', 'stefan'], b: ['mara', 'calin'], sets: [{ a: 6, b: 4 }, { a: 6, b: 3 }], winner: 'a' },
+  { daysAgo: 28, hour: 19, a: ['ana', 'calin'], b: ['stefan', 'mara'], sets: [{ a: 6, b: 2 }, { a: 6, b: 4 }], winner: 'a' },
+  { daysAgo: 22, hour: 18, a: ['ana', 'mara'], b: ['stefan', 'calin'], sets: [{ a: 3, b: 6 }, { a: 4, b: 6 }], winner: 'b' },
+  { daysAgo: 16, hour: 20, a: ['ana', 'stefan'], b: ['mara', 'calin'], sets: [{ a: 7, b: 5 }, { a: 6, b: 4 }], winner: 'a' },
+  { daysAgo: 10, hour: 19, a: ['ana', 'calin'], b: ['stefan', 'mara'], sets: [{ a: 4, b: 6 }, { a: 6, b: 3 }, { a: 7, b: 10, superTieBreak: true }], winner: 'b' },
+  { daysAgo: 4, hour: 18, a: ['ana', 'mara'], b: ['stefan', 'calin'], sets: [{ a: 6, b: 3 }, { a: 6, b: 4 }], winner: 'a' },
+] as const;
+
+/** Competitive results for Ana, Ștefan and two new players, so that levels move and the profile has a trend. */
+async function addCompetitive(db: ReturnType<typeof createDb>['db']): Promise<boolean> {
+  const people = new Map<string, string>();
+  for (const name of ['ana', 'stefan', 'mara', 'calin']) {
+    const [row] = await db.select({ id: users.id }).from(users).where(eq(users.email, `${name}@bookpadel.local`));
+    if (!row) return false;
+    people.set(name, row.id);
+  }
+  const [done] = await db.select({ id: bookings.id }).from(bookings).where(eq(bookings.note, COMPETITIVE_NOTE)).limit(1);
+  if (done) return false;
+  const [club] = await db
+    .select({ id: clubs.id })
+    .from(clubs)
+    .innerJoin(users, eq(users.id, clubs.ownerId))
+    .where(eq(users.email, 'brasov@bookpadel.local'));
+  if (!club) return false;
+  const [court] = await db
+    .select({ id: courts.id })
+    .from(courts)
+    .where(and(eq(courts.clubId, club.id), eq(courts.type, 'double')))
+    .orderBy(asc(courts.createdAt))
+    .limit(1);
+  if (!court) return false;
+
+  await db.transaction(async (tx) => {
+    for (const plan of competitivePlan) {
+      const startsAt = romanianTime(-plan.daysAgo, plan.hour);
+      const endsAt = new Date(startsAt.getTime() + 90 * 60_000);
+      const [booking] = await tx
+        .insert(bookings)
+        .values({
+          clubId: club.id,
+          courtId: court.id,
+          kind: 'player',
+          status: 'confirmed',
+          startsAt,
+          endsAt,
+          price: 16_000,
+          organiserId: people.get(plan.a[0])!,
+          note: COMPETITIVE_NOTE,
+          freeCancelUntil: new Date(startsAt.getTime() - 24 * 3_600_000),
+          paymentMode: 'club',
+        })
+        .$returningId();
+      const bookingId = booking!.id;
+      await tx.insert(bookingSlots).values(
+        [0, 1, 2].map((slot) => ({ courtId: court.id, startsAt: new Date(startsAt.getTime() + slot * 30 * 60_000), bookingId })),
+      );
+      const teams = [...plan.a.map((name) => ({ name, team: 'a' as const })), ...plan.b.map((name) => ({ name, team: 'b' as const }))];
+      const entries = new Map<string, string>();
+      for (const { name } of teams) {
+        const [entry] = await tx.insert(bookingPlayers).values({ bookingId, userId: people.get(name)!, status: 'joined' }).$returningId();
+        entries.set(name, entry!.id);
+      }
+      const [result] = await tx
+        .insert(matchResults)
+        .values({
+          bookingId,
+          status: 'confirmed',
+          format: 'best_of_3',
+          sets: plan.sets as unknown as SetScore[],
+          winner: plan.winner,
+          setsA: plan.sets.filter((set) => set.a > set.b).length,
+          setsB: plan.sets.filter((set) => set.b > set.a).length,
+          isCompetitive: true,
+          ratingPending: true,
+          submittedBy: people.get(plan.a[0])!,
+          submittedAt: endsAt,
+          decidedBy: people.get(plan.b[0])!,
+          decidedAt: new Date(endsAt.getTime() + 3_600_000),
+          confirmsAt: new Date(endsAt.getTime() + 24 * 3_600_000),
+        })
+        .$returningId();
+      await tx
+        .insert(matchResultPlayers)
+        .values(teams.map(({ name, team }) => ({ resultId: result!.id, entryId: entries.get(name)!, userId: people.get(name)!, team })));
+    }
+  });
+  return true;
+}
 
 /**
  * What the social screens show for Ana: friends, a chat, played matches with confirmed results and
@@ -513,6 +617,13 @@ if (!config.SEED_DEMO) {
         if (club) await addClub(tx, userId, club);
       });
     }
+    // Demo clubs made before the map existed get their pin.
+    for (const { email, club } of demoUsers) {
+      const { lat, lng } = club?.details ?? {};
+      if (lat == null || lng == null) continue;
+      const [owner] = await db.select({ id: users.id }).from(users).where(eq(users.email, email));
+      if (owner) await db.update(clubs).set({ lat, lng }).where(and(eq(clubs.ownerId, owner.id), isNull(clubs.lat)));
+    }
     // So that online payment can be tried right away, with pretend money.
     if (!config.STRIPE_SECRET_KEY && config.NODE_ENV !== 'production') {
       const [club] = await db
@@ -525,6 +636,7 @@ if (!config.SEED_DEMO) {
     const matches = await addMatches(db);
     if (await addDesk(db)) console.log('Added desk bookings and a block for the Brașov club.');
     if (await addSocial(db)) console.log('Added friends, a chat, played matches and notifications for Ana.');
+    if (await addCompetitive(db)) console.log('Added competitive matches for Ana and Ștefan, to be worked into levels.');
     if (matches > 0) console.log(`Added ${matches} open matches.`);
     console.log(
       added > 0

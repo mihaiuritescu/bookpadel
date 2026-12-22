@@ -42,6 +42,7 @@ export async function loadClubDetails(db: Db | Transaction, club: ClubRow): Prom
     county: club.county,
     city: club.city,
     address: club.address,
+    location: club.lat !== null && club.lng !== null ? { lat: club.lat, lng: club.lng } : null,
     phone: club.phone,
     website: club.website,
     amenities: club.amenities,

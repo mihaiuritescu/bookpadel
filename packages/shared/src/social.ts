@@ -4,7 +4,7 @@ import type { CANCELLED_BY } from './bookings.ts';
 import type { ClubDetails, Court } from './clubs.ts';
 import { COUNTIES, type County, type CourtType, type PreferredSide } from './constants.ts';
 import type { MatchPayment } from './payments.ts';
-import type { MatchResult } from './results.ts';
+import type { MatchResult, PlayerHistory } from './results.ts';
 import { levelSchema, nameSchema } from './schemas.ts';
 
 // ---- Players and friends
@@ -30,6 +30,8 @@ export interface PlayerProfile extends PlayerCard {
   /** Matches both of you played in. */
   matchesTogether: number;
   isBlocked: boolean;
+  /** The latest matches and level changes, as many as `PROFILE_MATCHES_SHOWN` says. */
+  history: PlayerHistory;
 }
 
 export interface FriendsResponse {

@@ -8,7 +8,10 @@ export const securityHeaders = {
     "script-src 'self'",
     // Vuetify writes its theme colours into a <style> tag.
     "style-src 'self' 'unsafe-inline'",
-    "img-src 'self' data:",
+    // The map: its tiles and fonts come from OpenFreeMap, and the library draws in a worker of its own.
+    "img-src 'self' data: blob:",
+    "connect-src 'self' https://tiles.openfreemap.org",
+    "worker-src 'self' blob:",
     "object-src 'none'",
     "base-uri 'none'",
     "form-action 'self'",

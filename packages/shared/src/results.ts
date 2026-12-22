@@ -209,6 +209,15 @@ export interface MatchResult {
 
 // ---- Statistics and the club ranking
 
+export interface LevelPoint {
+  /** The day of the match, `YYYY-MM-DD`. */
+  date: string;
+  /** The level after the match. */
+  level: number;
+  /** The level before it, so that the change is known even for the first point. */
+  before: number;
+}
+
 export interface PlayerStats {
   played: number;
   won: number;
@@ -226,7 +235,7 @@ export interface PlayerStats {
   partners: StatsCompanion[];
   rivals: StatsCompanion[];
   /** The level after each of the last competitive matches, the oldest first. */
-  levels: number[];
+  levels: LevelPoint[];
 }
 
 export interface StatsCompanion {
@@ -244,6 +253,34 @@ export const rankingSchema = z.object({ period: z.enum(RANKING_PERIODS).default(
 export const POINTS_PER_WIN = 100;
 export const POINTS_PER_SET = 25;
 export const RANKING_SHOWN = 20;
+
+/**
+ * How many of a player's latest matches (and level changes) other players see on their profile.
+ * Change it to show more; 0 shows nothing at all.
+ */
+export const PROFILE_MATCHES_SHOWN = 5;
+
+/** One confirmed match in someone's history, from that player's side. */
+export interface HistoryMatch {
+  /** The day of the match, `YYYY-MM-DD`. */
+  date: string;
+  clubName: string;
+  won: boolean;
+  isCompetitive: boolean;
+  /** Games of the player's team first. */
+  sets: { mine: number; theirs: number; superTieBreak: boolean }[];
+  /** People the viewer may see; guests and players who cannot be found are left out. */
+  partners: PlayerSummary[];
+  opponents: PlayerSummary[];
+  /** What the match did to the level; competitive matches only. */
+  level: { before: number; after: number } | null;
+}
+
+/** What other players see of someone's play. */
+export interface PlayerHistory {
+  levels: LevelPoint[];
+  matches: HistoryMatch[];
+}
 
 export interface RankingEntry {
   rank: number;

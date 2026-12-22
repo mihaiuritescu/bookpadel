@@ -1,6 +1,7 @@
 import {
   bookingRulesSchema,
   closureSchema,
+  clubLocationSchema,
   clubProfileSchema,
   courtSchema,
   openingHoursSchema,
@@ -36,6 +37,12 @@ export const clubRoutes: FastifyPluginAsyncZod<{ clubs: ClubService; images: Ima
     '/profile',
     { schema: { body: clubProfileSchema } },
     async (request): Promise<ClubResponse> => ({ club: await clubs.updateProfile(owner(request), request.body) }),
+  );
+
+  app.put(
+    '/location',
+    { schema: { body: clubLocationSchema } },
+    async (request): Promise<ClubResponse> => ({ club: await clubs.updateLocation(owner(request), request.body) }),
   );
 
   app.put(

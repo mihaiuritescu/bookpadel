@@ -2,6 +2,7 @@ import { z } from 'zod';
 import type { ClubDetails } from './clubs.ts';
 import type { FreeStart, WaitableTime } from './availability.ts';
 import { BILL_TO } from './invoices.ts';
+import type { PlayerSummary } from './social.ts';
 import { PAYMENT_MODES, type MatchPayment } from './payments.ts';
 import { COUNTIES, COURT_TYPES, DAY_MINUTES, DURATIONS, SLOT_MINUTES, type County } from './constants.ts';
 
@@ -101,6 +102,8 @@ export interface ClubSearchResponse {
 export type PublicClub = Omit<ClubDetails, 'status' | 'statusNote' | 'priceRules'> & {
   accepts: { online: boolean; atClub: boolean };
   isFavourite: boolean;
+  /** Friends of the player who played here lately or have a match booked. Empty for everyone else. */
+  friendsHere: PlayerSummary[];
 };
 
 export interface AvailabilityResponse {

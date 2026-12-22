@@ -1,8 +1,11 @@
 <script setup lang="ts">
 import { COUNTIES, WEEKDAYS } from '@bookpadel/shared';
 import { computed } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { bookingApi } from '@/api/bookings.ts';
 import BookingPanel from '@/components/booking/BookingPanel.vue';
+import ClubMap from '@/components/club/ClubMap.vue';
+import AvatarStack from '@/components/ui/AvatarStack.vue';
 import BentoTile from '@/components/ui/BentoTile.vue';
 import BookingPanelSkeleton from '@/components/booking/BookingPanelSkeleton.vue';
 import ClubRanking from '@/components/booking/ClubRanking.vue';
@@ -15,6 +18,7 @@ import { useSessionStore } from '@/stores/session.ts';
 
 const props = defineProps<{ id: string }>();
 const { weekday, range } = useFormat();
+const { t } = useI18n();
 const session = useSessionStore();
 const { data: club, failed, load, set } = useKeyedLoad(() => props.id, bookingApi.club);
 const setFavourite = (isFavourite: boolean) => club.value && set({ ...club.value, isFavourite });
@@ -22,6 +26,13 @@ const setFavourite = (isFavourite: boolean) => club.value && set({ ...club.value
 const mapUrl = computed(() => {
   const place = club.value && `${club.value.name}, ${club.value.address}, ${club.value.city}`;
   return `https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(place ?? '')}`;
+});
+const friendsText = computed(() => {
+  const friends = club.value?.friendsHere ?? [];
+  const [name, other] = friends.map((friend) => friend.firstName);
+  if (friends.length === 1) return t('book.friendsHereOne', { name });
+  if (friends.length === 2) return t('book.friendsHereTwo', { name, other });
+  return t('book.friendsHereMany', { name, other, n: friends.length - 2 });
 });
 const week = computed(() =>
   WEEKDAYS.map((day) => ({
@@ -47,12 +58,20 @@ const week = computed(() =>
         {{ club.address }}, {{ club.city }}<template v-if="club.city !== COUNTIES[club.county]">, {{ COUNTIES[club.county] }}</template>
         <a :href="mapUrl" target="_blank" rel="noopener noreferrer" class="link block w-max">{{ $t('book.map') }}</a>
       </p>
+      <p v-if="club.friendsHere.length > 0" class="friends" data-testid="friends-here">
+        <AvatarStack :users="club.friendsHere" :size="32" />
+        <span>{{ friendsText }}</span>
+      </p>
       <BookingPanel :key="club.id" :club="club" class="mt-8" />
 
       <!-- Below the booking: not every club has photos, and the hours must not move. -->
       <div v-if="club.photos.length > 0" class="photos">
         <img v-for="(photo, index) in club.photos" :key="photo.id" :src="photo.url" :alt="$t('club.details.photoAlt', { n: index + 1 })" />
       </div>
+      <BentoTile v-if="club.location" as="section" class="where">
+        <ClubMap :location="club.location" :label="$t('club.details.mapLabel')" />
+        <a :href="mapUrl" target="_blank" rel="noopener noreferrer" class="link mt-3 block w-max">{{ $t('book.map') }}</a>
+      </BentoTile>
       <div class="about">
         <BentoTile as="section">
           <p v-if="club.description" class="mb-6 max-w-prose wrap-anywhere whitespace-pre-line">{{ club.description }}</p>
@@ -98,6 +117,21 @@ const week = computed(() =>
   border-radius: var(--radius-md);
   object-fit: cover;
   scroll-snap-align: start;
+}
+.friends {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  width: max-content;
+  max-width: 100%;
+  margin-top: 16px;
+  padding: 6px 16px 6px 8px;
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
+  font-weight: 600;
+}
+.where {
+  margin-top: 32px;
 }
 .about {
   display: grid;

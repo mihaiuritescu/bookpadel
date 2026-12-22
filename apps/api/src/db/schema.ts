@@ -221,6 +221,9 @@ export const clubs = mysqlTable(
     county: varchar('county', { length: 2 }).notNull().$type<County>(),
     city: varchar('city', { length: 80 }).notNull(),
     address: varchar('address', { length: 200 }).notNull(),
+    /** Where the club is on the map; both are set, or neither. */
+    lat: decimal('lat', { precision: 8, scale: 6, mode: 'number' }),
+    lng: decimal('lng', { precision: 9, scale: 6, mode: 'number' }),
     phone: varchar('phone', { length: 21 }).notNull(),
     website: varchar('website', { length: 255 }),
     /** Opening hours, prices and closures are in this time zone. */

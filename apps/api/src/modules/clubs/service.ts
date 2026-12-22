@@ -10,6 +10,7 @@ import {
   type ClosureInput,
   type ClubDecisionInput,
   type ClubDetails,
+  type ClubLocationInput,
   type ClubProfileInput,
   type ClubStatus,
   type CourtInput,
@@ -63,6 +64,12 @@ export class ClubService {
   updateProfile(ownerId: string, profile: ClubProfileInput) {
     return this.change(ownerId, async (tx, club) => {
       await tx.update(clubs).set(profile).where(eq(clubs.id, club.id));
+    });
+  }
+
+  updateLocation(ownerId: string, { location }: ClubLocationInput) {
+    return this.change(ownerId, async (tx, club) => {
+      await tx.update(clubs).set({ lat: location?.lat ?? null, lng: location?.lng ?? null }).where(eq(clubs.id, club.id));
     });
   }
 
