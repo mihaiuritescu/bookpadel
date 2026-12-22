@@ -1,6 +1,7 @@
 <script setup lang="ts">
-import { DEFAULT_TIMEZONE, formatTime, type ClubCard } from '@bookpadel/shared';
+import { addDays, DEFAULT_TIMEZONE, formatTime, type ClubCard } from '@bookpadel/shared';
 import { computed, onMounted, ref } from 'vue';
+import { useI18n } from 'vue-i18n';
 import { bookingApi } from '@/api/bookings.ts';
 import BentoTile from '@/components/ui/BentoTile.vue';
 import CourtArt from '@/components/ui/CourtArt.vue';
@@ -13,18 +14,38 @@ import { useToday } from '@/composables/useToday.ts';
 const CLUBS_SHOWN = 3;
 const TIMES_SHOWN = 4;
 const today = useToday(DEFAULT_TIMEZONE);
-const { price } = useFormat();
+const { price, day: weekdayDate } = useFormat();
+const { t } = useI18n();
 
-// What is free today, from the same search as the Clubs page: real clubs, real hours.
+/** How far ahead to look for a free court when there is none today. */
+const DAYS_AHEAD = 14;
+
+// What is free, from the same search as the Clubs page: real clubs, real hours. Today if there is anything
+// left today, else the first day that has something.
 const clubs = ref<ClubCard[]>([]);
+const day = ref(today.value);
 const state = ref<'loading' | 'ready' | 'failed'>('loading');
 onMounted(async () => {
   try {
-    clubs.value = (await bookingApi.searchClubs({ date: today.value, page: 1 })).clubs.filter((club) => club.starts.length > 0);
+    for (let ahead = 0; ahead <= DAYS_AHEAD; ahead++) {
+      const date = addDays(today.value, ahead);
+      const found = (await bookingApi.searchClubs({ date, page: 1 })).clubs.filter((club) => club.starts.length > 0);
+      if (found.length > 0) {
+        clubs.value = found;
+        day.value = date;
+        break;
+      }
+    }
     state.value = 'ready';
   } catch {
     state.value = 'failed';
   }
+});
+
+const heading = computed(() => {
+  if (day.value === today.value) return t('landing.firstFree');
+  if (day.value === addDays(today.value, 1)) return t('landing.firstFreeTomorrow');
+  return t('landing.firstFreeOn', { day: weekdayDate(day.value) });
 });
 
 const shown = computed(() => clubs.value.slice(0, CLUBS_SHOWN));
@@ -40,7 +61,7 @@ const first = computed(() => {
 const toClub = (club: ClubCard, start?: number) => ({
   name: 'club-page' as const,
   params: { id: club.id },
-  query: { date: today.value, ...(start !== undefined && { start: String(start) }) },
+  query: { date: day.value, ...(start !== undefined && { start: String(start) }) },
 });
 </script>
 
@@ -59,7 +80,7 @@ const toClub = (club: ClubCard, start?: number) => ({
       </BentoTile>
 
       <BentoTile tone="ball" class="now" :aria-busy="state === 'loading'">
-        <h2>{{ $t('landing.firstFree') }}</h2>
+        <h2>{{ heading }}</h2>
         <template v-if="state === 'loading'">
           <Skel height="5.5rem" width="70%" class="mt-4" />
           <Skel height="1.5rem" width="50%" class="mt-3" />
@@ -68,7 +89,7 @@ const toClub = (club: ClubCard, start?: number) => ({
           <TimeHero class="mt-3" :time="formatTime(first.start)" :caption="first.club.name" />
           <v-btn :to="toClub(first.club, first.start)" class="book mt-5" size="large">{{ $t('landing.book') }}</v-btn>
         </template>
-        <p v-else class="mt-4 text-lg">{{ $t(state === 'failed' ? 'landing.unavailable' : 'landing.noneToday') }}</p>
+        <p v-else class="mt-4 text-lg">{{ $t(state === 'failed' ? 'landing.unavailable' : 'landing.noneSoon') }}</p>
         <CourtArt class="art" />
       </BentoTile>
     </div>

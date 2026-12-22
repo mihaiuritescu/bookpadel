@@ -179,7 +179,7 @@ async function save() {
     </div>
 
     <div class="tiles">
-      <article
+      <div
         v-for="(row, index) in visible"
         :key="row.key"
         class="price-tile"
@@ -232,8 +232,8 @@ async function save() {
           </ul>
           <p class="time">{{ range(row) }}</p>
         </template>
-      </article>
-      <button v-if="visible.length > 0" type="button" class="price-tile add-tile" @click="add">
+      </div>
+      <button type="button" class="price-tile add-tile" @click="add">
         <v-icon :icon="mdiPlus" />
         <span>{{ $t('club.prices.add') }}</span>
       </button>
@@ -317,7 +317,6 @@ async function save() {
   font-weight: 650;
   letter-spacing: 0.04em;
   text-transform: uppercase;
-  opacity: 0.75;
 }
 .amount {
   font-size: 3.5rem;
@@ -329,7 +328,6 @@ async function save() {
   margin-left: 6px;
   font-size: 1rem;
   font-weight: 600;
-  opacity: 0.75;
 }
 .chips {
   display: flex;
@@ -345,7 +343,7 @@ async function save() {
   border-radius: 50%;
   font-size: 0.75rem;
   font-weight: 700;
-  opacity: 0.35;
+  opacity: 0.55;
 }
 .chips li.on {
   background: color-mix(in srgb, currentColor 22%, transparent);

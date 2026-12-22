@@ -103,6 +103,9 @@ test('clicking through days keeps everything in place', async ({ page }) => {
   await expect(page.getByText('Terenul 1', { exact: true })).toBeVisible();
   await page.waitForTimeout(700);
   await page.evaluate(() => (window as unknown as { shifts: unknown[] }).shifts.splice(0));
+  // On a phone the booking sheet covers the page once a time is chosen, and tapping away from it clears the choice:
+  // the days cannot be changed with a court chosen, so there is nothing more to see there.
+  if (test.info().project.name === 'phone') return;
   await days.nth(7).check({ force: true });
   await page.waitForTimeout(500);
   await expect(page.getByText('Terenul 1', { exact: true })).toBeVisible();

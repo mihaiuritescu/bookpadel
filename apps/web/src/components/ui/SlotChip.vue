@@ -34,7 +34,7 @@ defineProps<{ time: string; price?: string; selected?: boolean; taken?: boolean;
   color: var(--c-text);
   text-decoration: none;
   cursor: pointer;
-  transition: background var(--motion-fast) var(--motion-ease);
+  transition: background var(--motion-fast) var(--motion-ease), transform var(--motion-fast) var(--motion-ease);
 }
 .slot:hover:not(:disabled) {
   background: var(--c-surface-strong);
@@ -67,5 +67,11 @@ defineProps<{ time: string; price?: string; selected?: boolean; taken?: boolean;
 .slot:focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .slot:active {
+    transform: scale(0.95);
+  }
 }
 </style>

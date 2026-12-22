@@ -39,6 +39,7 @@ export const ro = {
   },
   theme: {
     label: 'Aspect',
+    short: { system: 'Auto', light: 'Luminos', dark: 'Întunecat' },
     system: 'Ca pe dispozitiv',
     light: 'Luminos',
     dark: 'Întunecat',
@@ -82,7 +83,9 @@ export const ro = {
     clubsText: 'Îți adaugi terenurile, programul și prețurile pe intervale orare, dintr-un cont separat de cel de jucător.',
     firstFree: 'Primul teren liber azi',
     book: 'Rezervă',
-    noneToday: 'Nu mai sunt terenuri libere azi. Alege altă zi.',
+    firstFreeTomorrow: 'Primul teren liber mâine',
+    firstFreeOn: 'Primul teren liber · {day}',
+    noneSoon: 'Nu sunt terenuri libere în zilele următoare. Încearcă mai târziu.',
     unavailable: 'Terenurile libere nu au putut fi încărcate acum.',
   },
   fields: {

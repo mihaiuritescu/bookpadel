@@ -28,9 +28,26 @@ async function toggle() {
     :icon="club.isFavourite ? mdiHeart : mdiHeartOutline"
     :color="club.isFavourite ? 'error' : undefined"
     variant="text"
+    :class="{ fav: club.isFavourite }"
     :loading="pending"
     :aria-label="$t('favourites.label', { club: club.name })"
     :aria-pressed="club.isFavourite"
     @click="toggle"
   />
 </template>
+
+<style>
+@media (prefers-reduced-motion: no-preference) {
+  .v-btn.fav .v-icon {
+    animation: heart-pop var(--motion-slow) cubic-bezier(0.34, 1.56, 0.64, 1);
+  }
+  @keyframes heart-pop {
+    from {
+      transform: scale(0.5);
+    }
+    60% {
+      transform: scale(1.3);
+    }
+  }
+}
+</style>

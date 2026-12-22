@@ -31,69 +31,46 @@ test('logging in never leads to another website', async ({ page }) => {
   }
 });
 
-test('the account menu is a sidebar on phones, and notifications open from the bell', async ({ page }, info) => {
+test('the account menu and the notifications open the same way', async ({ page }, info) => {
   const isPhone = info.project.name === 'phone';
   await page.goto('/login');
   await logIn(page);
   await expect(page).toHaveURL('/home');
 
-  await page.getByRole('button', { name: 'Meniul contului' }).click();
-  const profile = page.getByRole('link', { name: 'Profil', exact: true });
-  await expect(profile).toBeVisible();
-  if (isPhone) {
-    // A sidebar from the right edge, as tall as the screen, with the player's name on top.
-    const sidebar = page.locator('.v-navigation-drawer');
-    await expect(sidebar.getByText('Ana Ionescu')).toBeVisible();
-    const screen = page.viewportSize()!;
-    // Measured once it has finished sliding in.
-    await expect.poll(async () => {
-      const box = (await sidebar.boundingBox())!;
-      return Math.round(box.x + box.width);
-    }).toBe(screen.width);
-    expect((await sidebar.boundingBox())!.height).toBeGreaterThanOrEqual(screen.height - 1);
-    await expect(sidebar.getByRole('button', { name: 'Română' })).toBeVisible();
-    await look(page, 'account-sidebar');
-    // Closed, it stays in the page off-screen, so what counts is whether it is open.
-    await page.keyboard.press('Escape');
-    await expect(sidebar).not.toHaveClass(/v-navigation-drawer--active/);
-    await page.getByRole('button', { name: 'Meniul contului' }).click();
-    await expect(sidebar).toHaveClass(/v-navigation-drawer--active/);
-    await expect(sidebar.getByRole('button', { name: 'Închide' })).toBeFocused();
-    await profile.click();
-    await expect(sidebar).not.toHaveClass(/v-navigation-drawer--active/);
-  } else {
-    await profile.click();
-    await expect(profile).toBeHidden();
-  }
-  await expect(page).toHaveURL('/profile');
-
-  await page.getByRole('button', { name: /^Notificări/ }).click();
-  const heading = page.getByRole('heading', { name: 'Notificări', exact: true });
-  await expect(heading).toBeVisible();
-  // And it stays open, not just for a moment.
-  await page.waitForTimeout(800);
-  await expect(heading).toBeVisible();
-  await expect(page.getByRole('button', { name: /^Notificări/ })).toHaveAttribute('aria-expanded', 'true');
-  const panel = (await page.locator(isPhone ? '.v-dialog--fullscreen .v-overlay__content' : '.v-menu .v-overlay__content').boundingBox())!;
+  const account = page.getByRole('button', { name: 'Meniul contului' });
+  const bell = page.getByRole('button', { name: /^Notificări/ });
   const screen = page.viewportSize()!;
-  if (isPhone) {
-    // The whole screen, closed with its own button.
-    expect(panel.width).toBe(screen.width);
-    expect(panel.height).toBeGreaterThanOrEqual(screen.height - 1);
-    await look(page, 'notifications');
-    await page.getByRole('dialog', { name: 'Notificări' }).getByRole('button', { name: 'Închide' }).click();
-  } else {
-    // A dropdown hanging from the bell; the page stays where it was.
-    const bell = (await page.getByRole('button', { name: /^Notificări/ }).boundingBox())!;
-    expect(panel.width).toBeLessThanOrEqual(400);
-    expect(panel.y).toBeGreaterThanOrEqual(bell.y + bell.height);
-    expect(panel.y).toBeLessThan(bell.y + bell.height + 24);
-    expect(Math.abs(panel.x + panel.width - (bell.x + bell.width))).toBeLessThanOrEqual(24);
-    await expect(page).toHaveURL('/profile');
-    await look(page, 'notifications');
+  // Both are the same kind of panel: a sheet from the bottom on phones, a frosted dropdown hanging from the button elsewhere.
+  for (const [button, name] of [[account, 'Meniul contului'], [bell, 'Notificări']] as const) {
+    await button.click();
+    const panel = page.getByRole('dialog', { name, exact: true });
+    await expect(panel).toBeVisible();
+    await expect(button).toHaveAttribute('aria-expanded', 'true');
+    await page.waitForTimeout(800);
+    await expect(panel).toBeVisible();
+    const box = (await panel.boundingBox())!;
+    if (isPhone) {
+      expect(box.width).toBe(screen.width);
+      expect(box.y + box.height).toBeGreaterThanOrEqual(screen.height - 1);
+    } else {
+      const anchor = (await button.boundingBox())!;
+      expect(box.y).toBeGreaterThanOrEqual(anchor.y + anchor.height);
+      expect(box.y).toBeLessThan(anchor.y + anchor.height + 24);
+      expect(Math.abs(box.x + box.width - (anchor.x + anchor.width))).toBeLessThanOrEqual(24);
+    }
+    await look(page, name === 'Notificări' ? 'notifications' : 'account-menu');
     await page.keyboard.press('Escape');
+    await expect(panel).toBeHidden();
   }
-  await expect(heading).toBeHidden();
+
+  // Language and theme live in the account menu.
+  await account.click();
+  const menu = page.getByRole('dialog', { name: 'Meniul contului', exact: true });
+  await expect(menu.getByRole('radio', { name: 'Română' })).toBeVisible();
+  await expect(menu.getByRole('radio', { name: 'Întunecat' })).toBeVisible();
+  await menu.getByRole('link', { name: 'Profil', exact: true }).click();
+  await expect(page).toHaveURL('/profile');
+  await expect(menu).toBeHidden();
 
   // Old links to the notifications page still lead somewhere.
   await page.goto('/notifications');

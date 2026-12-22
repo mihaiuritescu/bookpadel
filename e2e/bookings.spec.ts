@@ -128,7 +128,8 @@ test('a player cancels and the time is free again', async ({ page }, info) => {
   await page.getByRole('dialog').getByRole('button', { name: 'Anulează rezervarea' }).click();
   await expect(page.getByText('Ai anulat această rezervare.')).toBeVisible();
   await page.goto('/bookings');
-  await expect(page.getByText('Nu ai nicio rezervare viitoare.')).toBeVisible();
+  // Ioana is in other, demo matches, so the list is not empty: only this booking is gone.
+  await expect(page.getByRole('link', { name: /08:00–10:00/ })).toBeHidden();
   await choose(page, 'Istoric');
   await expect(page.getByText('Anulată').first()).toBeVisible();
 

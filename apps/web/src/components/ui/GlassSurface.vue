@@ -11,10 +11,10 @@ withDefaults(defineProps<{ as?: string }>(), { as: 'div' });
 .glass {
   color: var(--c-text);
   border: 1px solid var(--c-glass-border);
-  background: var(--c-glass-bg);
-  box-shadow: inset 0 1px 0 var(--c-glass-highlight), var(--shadow-2);
-  -webkit-backdrop-filter: blur(var(--layout-glass-blur)) saturate(1.6);
-  backdrop-filter: blur(var(--layout-glass-blur)) saturate(1.6);
+  background: linear-gradient(135deg, var(--c-glass-sheen), transparent 55%), var(--c-glass-bg);
+  box-shadow: inset 0 1px 0 var(--c-glass-highlight), inset 0 0 0 1px var(--c-glass-sheen), var(--shadow-2);
+  -webkit-backdrop-filter: blur(var(--layout-glass-blur)) saturate(1.9) brightness(1.04);
+  backdrop-filter: blur(var(--layout-glass-blur)) saturate(1.9) brightness(1.04);
 }
 /* Without blur support the glass would be unreadable over content, so it becomes solid. */
 @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {

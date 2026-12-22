@@ -1,7 +1,7 @@
 <script setup lang="ts" generic="T extends string | number">
 import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 
-const props = defineProps<{ options: { value: T; label: string }[]; label: string }>();
+const props = defineProps<{ options: { value: T; label: string }[]; label: string; stretch?: boolean }>();
 const model = defineModel<T>({ required: true });
 const buttons = ref<HTMLButtonElement[]>([]);
 const root = ref<HTMLElement>();
@@ -42,7 +42,7 @@ function move(event: KeyboardEvent, index: number) {
 </script>
 
 <template>
-  <div ref="root" role="radiogroup" :aria-label="label" class="segmented">
+  <div ref="root" role="radiogroup" :aria-label="label" class="segmented" :class="{ stretch }">
     <span class="thumb" :class="{ animated: isReady }" :style="{ width: `${thumb.width}px`, transform: `translateX(${thumb.x}px)` }" aria-hidden="true" />
     <button
       v-for="(option, index) in options"
@@ -102,7 +102,17 @@ button:focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 2px;
 }
-</style>
+.stretch {
+  display: flex;
+  max-width: 100%;
+  min-width: 0;
+}
+.stretch button {
+  flex: 1 1 auto;
+  min-width: 0;
+  padding-inline: 8px;
+  white-space: nowrap;
+}
 
 @media (prefers-reduced-motion: reduce) {
   .thumb.animated,
@@ -110,3 +120,4 @@ button:focus-visible {
     transition: none;
   }
 }
+</style>

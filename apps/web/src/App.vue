@@ -4,6 +4,7 @@ import { useRoute } from 'vue-router';
 import AppHeader from '@/components/AppHeader.vue';
 import BottomNav from '@/components/BottomNav.vue';
 import LiveAlerts from '@/components/LiveAlerts.vue';
+import PageBackdrop from '@/components/PageBackdrop.vue';
 import NavigationProgress from '@/components/NavigationProgress.vue';
 import { useTitleBadge } from '@/composables/useTitleBadge.ts';
 import { useSessionStore } from '@/stores/session.ts';
@@ -20,11 +21,14 @@ const hasBottomNav = computed(() => session.user?.role === 'player' && !route.me
 
 <template>
   <v-app>
+    <PageBackdrop />
     <a href="#content" class="skip link">{{ $t('nav.skip') }}</a>
     <NavigationProgress />
     <AppHeader />
-    <main id="content" tabindex="-1" class="flex grow flex-col outline-none" :class="{ 'with-bottom-nav': hasBottomNav }">
-      <RouterView />
+    <main id="content" tabindex="-1" class="relative flex grow flex-col outline-none" :class="{ 'with-bottom-nav': hasBottomNav }">
+      <RouterView v-slot="{ Component }">
+        <Transition name="page" mode="out-in"><component :is="Component" /></Transition>
+      </RouterView>
     </main>
     <BottomNav v-if="hasBottomNav" class="lg:hidden!" />
     <LiveAlerts />

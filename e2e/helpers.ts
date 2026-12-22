@@ -73,12 +73,17 @@ export async function login(page: Page, email: string, password = 'padel-demo-20
   await expect(page).not.toHaveURL(/login/);
 }
 
-/** On phones players find the languages in the account sidebar, which stays in the page, unusable, while closed. */
+/** Visitors have the languages in the header; once logged in they are in the account menu. */
 export async function switchToEnglish(page: Page) {
-  const english = page.locator('button[aria-label="English"]:not([inert] *)').filter({ visible: true });
-  if ((await english.count()) === 0) await page.getByRole('button', { name: 'Meniul contului' }).click();
-  await english.first().click();
+  const header = page.locator('button[aria-label="English"]').filter({ visible: true });
+  if ((await header.count()) > 0) {
+    await header.first().click();
+    return;
+  }
+  await page.getByRole('button', { name: 'Meniul contului' }).click();
+  await page.getByRole('radio', { name: 'English' }).click();
   await page.keyboard.press('Escape');
+  await expect(page.getByRole('radio', { name: 'English' })).toBeHidden();
 }
 
 /** A name nobody else has, made of letters only. */

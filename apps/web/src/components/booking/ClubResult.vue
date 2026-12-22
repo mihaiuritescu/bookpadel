@@ -36,7 +36,7 @@ const toClub = (club: ClubCard, start?: number) => ({
       <div class="mt-3 flex flex-wrap gap-2"><Skel v-for="time in TIMES_SHOWN + 1" :key="time" width="60px" height="40px" /></div>
     </div>
   </div>
-  <div v-else class="club">
+  <div v-else class="club linked">
     <div class="cover">
       <img v-if="club.coverUrl" :src="club.coverUrl" alt="" loading="lazy" />
       <CourtMark v-else type="double" />
@@ -44,7 +44,7 @@ const toClub = (club: ClubCard, start?: number) => ({
     <div class="min-w-0">
       <div class="flex items-start justify-between gap-2">
         <h2><RouterLink :to="toClub(club)" class="name">{{ club.name }}</RouterLink></h2>
-        <FavouriteButton :club="club" class="-mt-2 -me-2 shrink-0" @changed="$emit('favourite', $event)" />
+        <FavouriteButton :club="club" class="relative z-10 -mt-2 -me-2 shrink-0" @changed="$emit('favourite', $event)" />
       </div>
       <p class="mt-1 text-muted">
         {{ club.city }}<template v-if="club.city !== COUNTIES[club.county]">, {{ COUNTIES[club.county] }}</template>
@@ -70,6 +70,7 @@ const toClub = (club: ClubCard, start?: number) => ({
 
 <style scoped>
 .club {
+  position: relative;
   display: grid;
   gap: 14px 24px;
   padding: 16px;
@@ -104,10 +105,38 @@ div.cover {
   text-decoration: none;
   overflow-wrap: anywhere;
 }
-.name:hover {
+/* The whole card opens the club; the times and the heart sit above this and keep their own jobs. */
+.name::after {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: var(--radius-lg);
+}
+.linked {
+  transition: transform var(--motion-base) var(--motion-ease), box-shadow var(--motion-base) var(--motion-ease);
+}
+.linked:has(.name:hover),
+.linked:has(.name:focus-visible) {
+  box-shadow: var(--shadow-2);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .linked:has(.name:hover) {
+    transform: translateY(-3px);
+  }
+}
+.linked:has(.name:hover) .name {
   text-decoration: underline;
 }
+.linked:has(.name:hover) {
+  cursor: pointer;
+}
+.linked:has(.name:focus-visible) {
+  outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
+}
 .time {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -125,7 +154,6 @@ div.cover {
   background: var(--c-brand);
   color: var(--c-on-brand);
 }
-.name:focus-visible,
 .time:focus-visible {
   outline: 3px solid var(--c-focus);
   outline-offset: 2px;
