@@ -56,9 +56,8 @@ async function pay(successUrl: string) {
 
 <style scoped>
 .amount {
-  color: var(--color-court-deep);
+  color: var(--c-text);
   font-size: 2.25rem;
-  font-stretch: 116%;
   font-weight: 800;
 }
 </style>

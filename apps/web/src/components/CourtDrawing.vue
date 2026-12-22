@@ -11,22 +11,22 @@ const players = [
 
 <template>
   <svg viewBox="-4 -4 208 108" role="img" :aria-label="$t('landing.courtAlt')" class="block w-full">
-    <rect x="-3" y="-3" width="206" height="106" rx="3" fill="var(--color-court-deep)" />
-    <rect width="200" height="100" fill="var(--color-turf)" />
-    <path d="M30.5 0V100M169.5 0V100M28.5 50H171.5" stroke="#fff" stroke-width="0.8" fill="none" />
-    <path d="M100 -3V103" stroke="#fff" stroke-width="1.6" stroke-dasharray="1.6 1" />
+    <rect x="-3" y="-3" width="206" height="106" rx="3" fill="var(--c-court-deep)" />
+    <rect width="200" height="100" fill="var(--c-court-surface)" />
+    <path d="M30.5 0V100M169.5 0V100M28.5 50H171.5" stroke="var(--c-court-line)" stroke-width="0.8" fill="none" />
+    <path d="M100 -3V103" stroke="var(--c-court-line)" stroke-width="1.6" stroke-dasharray="1.6 1" />
     <g v-for="player in players" :key="player.name" :transform="`translate(${player.x} ${player.y})`">
-      <circle cy="-5" r="5" fill="#fff" />
+      <circle cy="-5" r="5" fill="var(--c-court-line)" />
       <text y="7.5" class="name">{{ player.name }}</text>
       <text y="14" class="detail">{{ $n(player.level, { minimumFractionDigits: 1 }) }} · {{ $t(`side.${player.side}`) }}</text>
     </g>
-    <circle class="ball" r="2.4" fill="var(--color-ball)" />
+    <circle class="ball" r="2.4" fill="var(--c-ball)" />
   </svg>
 </template>
 
 <style scoped>
 text {
-  fill: #fff;
+  fill: var(--c-court-line);
   text-anchor: middle;
 }
 .name {

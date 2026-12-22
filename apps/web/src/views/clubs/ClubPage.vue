@@ -93,8 +93,8 @@ const week = computed(() =>
   /* A fixed shape, so photos do not push each other around as they load. */
   aspect-ratio: 3 / 2;
   height: clamp(180px, 34vw, 300px);
-  background: #dbe8e1;
-  border-radius: 6px;
+  background: var(--c-surface-strong);
+  border-radius: var(--radius-xs);
   object-fit: cover;
   scroll-snap-align: start;
 }
@@ -103,7 +103,7 @@ const week = computed(() =>
   gap: 32px 56px;
   margin-top: 48px;
   padding-top: 32px;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 @media (min-width: 800px) {
   .about {

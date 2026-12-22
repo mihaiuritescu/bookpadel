@@ -8,13 +8,10 @@ const { weekday } = useFormat();
 
 const HOUR_PX = 26;
 // Light to dark: the darker, the more expensive. Text stays readable on each.
-const SHADES = [
-  { background: '#cfe6da', color: '#083725' },
-  { background: '#93c8ad', color: '#083725' },
-  { background: '#2f7f5b', color: '#ffffff' },
-  { background: '#0d5238', color: '#ffffff' },
-  { background: '#052a1c', color: '#ffffff' },
-];
+const SHADES = [1, 2, 3, 4, 5].map((n) => ({
+  background: `var(--c-price-${n})`,
+  color: `var(--c-on-price-${n})`,
+}));
 
 const blocks = computed(() => priceBlocks(props.hours, props.rules, props.courtId));
 // Whole hours around everything that is open.
@@ -80,7 +77,7 @@ const place = (start: number, end: number) => ({
 }
 .times {
   position: relative;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
   font-size: 0.75rem;
 }
 .times span {
@@ -89,8 +86,8 @@ const place = (start: number, end: number) => ({
 }
 .day {
   position: relative;
-  background-color: #e6eee9;
-  background-image: linear-gradient(#d3dfd8 1px, transparent 1px);
+  background-color: var(--c-surface-variant);
+  background-image: linear-gradient(var(--c-surface-strong) 1px, transparent 1px);
 }
 .block {
   position: absolute;
@@ -99,15 +96,15 @@ const place = (start: number, end: number) => ({
   align-items: center;
   justify-content: center;
   overflow: hidden;
-  border-radius: 3px;
+  border-radius: var(--radius-xs);
   font-size: 0.8125rem;
   font-weight: 700;
   line-height: 1;
 }
 .gap {
-  background: repeating-linear-gradient(135deg, #fbe3e1 0 5px, #fff 5px 10px);
-  box-shadow: inset 0 0 0 2px #b3261e;
-  color: #b3261e;
+  background: repeating-linear-gradient(135deg, var(--c-danger-bg) 0 5px, var(--c-surface) 5px 10px);
+  box-shadow: inset 0 0 0 2px var(--c-danger);
+  color: var(--c-danger);
 }
 .sample {
   position: static;

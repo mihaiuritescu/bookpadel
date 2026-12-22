@@ -7,9 +7,11 @@ import LiveAlerts from '@/components/LiveAlerts.vue';
 import NavigationProgress from '@/components/NavigationProgress.vue';
 import { useTitleBadge } from '@/composables/useTitleBadge.ts';
 import { useSessionStore } from '@/stores/session.ts';
+import { useThemeStore } from '@/stores/theme.ts';
 import { useToastStore } from '@/stores/toast.ts';
 
 const toast = useToastStore();
+useThemeStore();
 const session = useSessionStore();
 const route = useRoute();
 useTitleBadge();
@@ -44,7 +46,7 @@ const hasBottomNav = computed(() => session.user?.role === 'player' && !route.me
   top: -60px;
   z-index: 10;
   padding: 8px 12px;
-  background: #fff;
+  background: var(--c-surface);
 }
 .skip:focus {
   top: 12px;

@@ -23,6 +23,12 @@ export const en: MessageSchema = {
     language: 'Language',
     skip: 'Skip to content',
   },
+  theme: {
+    label: 'Appearance',
+    system: 'Same as device',
+    light: 'Light',
+    dark: 'Dark',
+  },
   titles: {
     adminDataRequests: 'Data requests',
     dataRequest: 'Your personal data',

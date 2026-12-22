@@ -102,6 +102,6 @@ const { nameOr } = usePersonName();
   display: flex;
   gap: 12px;
   padding-block: 10px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 </style>

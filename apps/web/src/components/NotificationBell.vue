@@ -73,16 +73,16 @@ watch(() => route.fullPath, () => (open.value = false));
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 8px;
-  color: var(--color-ink);
+  border-radius: var(--radius-sm);
+  color: var(--c-text);
   cursor: pointer;
 }
 .bell:hover,
 .bell[aria-expanded='true'] {
-  color: var(--color-turf);
+  color: var(--c-accent);
 }
 .bell:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -2px;
 }
 .ringing {
@@ -108,7 +108,7 @@ watch(() => route.fullPath, () => (open.value = false));
   justify-content: space-between;
   min-height: 56px;
   padding: 8px 8px 8px 16px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 .dropdown {
   display: flex;
@@ -124,6 +124,6 @@ watch(() => route.fullPath, () => (open.value = false));
   flex-direction: column;
   height: 100dvh;
   padding-bottom: env(safe-area-inset-bottom, 0px);
-  background: #fff;
+  background: var(--c-surface);
 }
 </style>

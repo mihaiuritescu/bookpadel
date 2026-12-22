@@ -200,7 +200,7 @@ async function save() {
   flex-direction: column;
   gap: 10px;
   padding-block: 16px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 .rule:first-child {
   padding-top: 0;

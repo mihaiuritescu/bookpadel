@@ -73,7 +73,7 @@ const toClub = (club: ClubCard, start?: number) => ({
   display: grid;
   gap: 14px 24px;
   padding-block: 22px;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 @media (min-width: 640px) {
   .club {
@@ -86,8 +86,8 @@ div.cover {
   justify-content: center;
   overflow: hidden;
   height: 144px;
-  border-radius: 6px;
-  background: #dbe8e1;
+  border-radius: var(--radius-xs);
+  background: var(--c-surface-strong);
 }
 .cover img {
   width: 100%;
@@ -109,21 +109,21 @@ div.cover {
   min-width: 60px;
   height: 40px;
   padding-inline: 10px;
-  border: 1px solid var(--color-court);
-  border-radius: 8px;
-  background: #fff;
-  color: var(--color-court-deep);
+  border: 1px solid var(--c-accent);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
+  color: var(--c-text);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
   text-decoration: none;
 }
 .time:hover {
-  background: var(--color-court);
-  color: #fff;
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 .name:focus-visible,
 .time:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: 2px;
 }
 </style>

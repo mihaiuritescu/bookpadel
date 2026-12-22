@@ -22,6 +22,7 @@ import { useSessionStore } from '@/stores/session.ts';
 import { useToastStore } from '@/stores/toast.ts';
 import BrandLogo from './BrandLogo.vue';
 import LanguageSwitch from './LanguageSwitch.vue';
+import ThemeSwitch from './ThemeSwitch.vue';
 import NotificationBell from './NotificationBell.vue';
 import UserAvatar from './UserAvatar.vue';
 
@@ -88,7 +89,7 @@ async function logout() {
 </script>
 
 <template>
-  <header class="border-0 border-b border-solid border-line bg-white">
+  <header class="border-0 border-b border-solid border-line bg-surface">
     <div class="mx-auto flex h-16 max-w-6xl items-center gap-2 px-4 sm:gap-4 sm:px-6">
       <RouterLink :to="{ name: session.isLoggedIn ? 'home' : 'landing' }" class="link no-underline! mr-auto">
         <BrandLogo />
@@ -102,6 +103,7 @@ async function logout() {
         </nav>
         <!-- Players have more up here, so on phones the languages are in the menu. -->
         <LanguageSwitch :class="{ 'hidden! sm:flex!': isPlayer }" />
+        <ThemeSwitch />
         <template v-if="isPlayer">
           <!-- On phones messages are in the bar at the bottom. -->
           <RouterLink :to="{ name: 'messages' }" class="icon hidden! lg:inline-flex!" :aria-label="messagesLabel">
@@ -162,16 +164,16 @@ async function logout() {
 <style scoped>
 .nav-link {
   padding-block: 10px;
-  color: var(--color-ink);
+  color: var(--c-text);
   font-weight: 600;
   text-decoration: none;
 }
 .nav-link:hover,
 .nav-link.router-link-active {
-  color: var(--color-turf);
+  color: var(--c-accent);
 }
 .nav-link:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: 3px;
 }
 .icon {
@@ -180,15 +182,15 @@ async function logout() {
   justify-content: center;
   width: 44px;
   height: 44px;
-  border-radius: 8px;
-  color: var(--color-ink);
+  border-radius: var(--radius-sm);
+  color: var(--c-text);
 }
 .icon:hover,
 .icon.router-link-active {
-  color: var(--color-turf);
+  color: var(--c-accent);
 }
 .icon:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -2px;
 }
 .account {
@@ -197,7 +199,7 @@ async function logout() {
   cursor: pointer;
 }
 .account:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: 2px;
 }
 .sidebar-head {
@@ -205,6 +207,6 @@ async function logout() {
   align-items: center;
   gap: 12px;
   padding: 16px 8px 16px 16px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 </style>

@@ -62,7 +62,7 @@ const message = computed(() => {
     <ul class="steps">
       <li v-for="step in steps" :key="step.key">
         <RouterLink :to="{ name: step.route }">
-          <v-icon :icon="step.done ? mdiCheckCircle : mdiCircleOutline" :class="step.done ? 'text-turf' : 'text-muted'" />
+          <v-icon :icon="step.done ? mdiCheckCircle : mdiCircleOutline" :class="step.done ? 'text-accent' : 'text-muted'" />
           <span class="min-w-0 grow">
             <strong class="block">{{ $t(`club.overview.steps.${step.key}`) }}</strong>
             <span class="text-muted">{{ step.text }}</span>
@@ -90,9 +90,9 @@ const message = computed(() => {
 .note {
   margin-top: 12px;
   padding: 12px 16px;
-  border-radius: 8px;
-  background: #f9dedc;
-  color: #7d1812;
+  border-radius: var(--radius-sm);
+  background: var(--c-danger-bg);
+  color: var(--c-on-danger-bg);
   overflow-wrap: anywhere;
   white-space: pre-line;
 }
@@ -106,14 +106,14 @@ const message = computed(() => {
   align-items: center;
   gap: 14px;
   padding: 14px 4px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
   color: inherit;
   text-decoration: none;
 }
 .steps a:hover {
-  background: #e7efea;
+  background: var(--c-surface-variant);
 }
 .steps a:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
 }
 </style>

@@ -36,18 +36,18 @@ const change = (locale: Locale) =>
   height: 44px;
   font-size: 0.875rem;
   font-weight: 600;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
   cursor: pointer;
 }
 .option[aria-pressed='true'] {
-  color: var(--color-court-deep);
+  color: var(--c-text);
   text-decoration: underline;
   text-decoration-thickness: 3px;
-  text-decoration-color: var(--color-turf);
+  text-decoration-color: var(--c-focus);
   text-underline-offset: 6px;
 }
 .option:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -3px;
 }
 </style>

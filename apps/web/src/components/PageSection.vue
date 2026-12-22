@@ -20,7 +20,7 @@ section {
 section + section {
   margin-top: 36px;
   padding-top: 36px;
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 @media (min-width: 900px) {
   section {

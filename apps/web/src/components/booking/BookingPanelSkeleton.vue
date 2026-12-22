@@ -50,7 +50,7 @@ import Skel from '@/components/Skel.vue';
 .side {
   align-self: start;
   padding: 20px;
-  border-radius: 8px;
-  background: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
 }
 </style>

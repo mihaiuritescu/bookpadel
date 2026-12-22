@@ -21,6 +21,12 @@ export const ro = {
     language: 'Limba',
     skip: 'Sari la conținut',
   },
+  theme: {
+    label: 'Aspect',
+    system: 'Ca pe dispozitiv',
+    light: 'Luminos',
+    dark: 'Întunecat',
+  },
   titles: {
     adminDataRequests: 'Cereri privind datele',
     dataRequest: 'Datele tale personale',

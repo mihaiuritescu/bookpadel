@@ -71,18 +71,18 @@ ul {
   align-items: center;
   gap: 12px;
   padding: 10px 12px;
-  border-radius: 8px;
+  border-radius: var(--radius-sm);
   color: inherit;
   text-decoration: none;
 }
 a.item:hover {
-  background: #e7efea;
+  background: var(--c-surface-variant);
 }
 a.item.router-link-active {
-  background: #fff;
+  background: var(--c-surface);
 }
 a.item:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -3px;
 }
 .line {
@@ -91,18 +91,18 @@ a.item:focus-visible {
   white-space: nowrap;
 }
 .preview {
-  color: var(--color-muted);
+  color: var(--c-text-muted);
 }
 .unread .preview {
-  color: var(--color-ink);
+  color: var(--c-text);
   font-weight: 600;
 }
 .count {
   min-width: 20px;
   padding: 0 6px;
-  border-radius: 99px;
-  background: #b3261e;
-  color: #fff;
+  border-radius: var(--radius-pill);
+  background: var(--c-danger);
+  color: var(--c-on-danger);
   font-size: 0.75rem;
   font-weight: 700;
   line-height: 20px;
@@ -116,7 +116,7 @@ a.item:focus-visible {
   width: 48px;
   height: 48px;
   border-radius: 50%;
-  background: var(--color-ball);
-  color: var(--color-court-deep);
+  background: var(--c-ball);
+  color: var(--c-on-ball);
 }
 </style>

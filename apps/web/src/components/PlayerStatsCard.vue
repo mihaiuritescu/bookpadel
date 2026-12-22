@@ -55,7 +55,7 @@ useLive('match', () => void load());
   max-width: 28rem;
 }
 .numbers dt {
-  color: var(--color-muted);
+  color: var(--c-text-muted);
   font-size: 0.875rem;
 }
 .numbers dd {
@@ -74,11 +74,11 @@ useLive('match', () => void load());
   font-weight: 700;
 }
 .chip.won {
-  background: var(--color-turf);
-  color: #fff;
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 .chip.lost {
-  background: #e7d5d5;
-  color: #7a2323;
+  background: var(--c-danger-bg);
+  color: var(--c-on-danger-bg);
 }
 </style>

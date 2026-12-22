@@ -67,7 +67,7 @@ section {
   aside {
     overflow-y: auto;
     padding: 24px 12px;
-    border-right: 1px solid var(--color-line);
+    border-right: 1px solid var(--c-line);
   }
   .layout:not(.open) section,
   .layout.open aside {

@@ -106,7 +106,7 @@ const { nameOr } = usePersonName();
   display: flex;
   gap: 16px;
   padding-block: 12px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 .payment:first-child {
   padding-top: 0;

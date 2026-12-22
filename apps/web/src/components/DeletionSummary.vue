@@ -81,6 +81,6 @@ li {
 }
 .money {
   display: block;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
 }
 </style>

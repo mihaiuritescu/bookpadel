@@ -53,14 +53,14 @@ const { data: clubs, failed, load } = useKeyedLoad(
   align-items: center;
   gap: 8px 16px;
   padding: 14px 4px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
   color: inherit;
   text-decoration: none;
 }
 .club:hover {
-  background: #e7efea;
+  background: var(--c-surface-variant);
 }
 .club:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
 }
 </style>

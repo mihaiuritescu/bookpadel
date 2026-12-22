@@ -49,7 +49,7 @@ const { text, detail, target } = useNotificationInfo();
 .item {
   display: block;
   padding: 14px 16px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
   color: inherit;
   text-decoration: none;
 }
@@ -57,15 +57,15 @@ li:last-child .item {
   border-bottom: 0;
 }
 .item:hover {
-  background: #e7efea;
+  background: var(--c-surface-variant);
 }
 /* Unread until now: a tint and a mark at the start of the row. */
 .fresh {
-  background: #eef6f0;
-  box-shadow: inset 4px 0 0 var(--color-turf);
+  background: var(--c-surface-variant);
+  box-shadow: inset 4px 0 0 var(--c-focus);
 }
 .item:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -3px;
 }
 </style>

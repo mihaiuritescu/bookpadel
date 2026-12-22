@@ -12,24 +12,24 @@ defineProps<{ status: ClubStatus }>();
 .chip {
   display: inline-block;
   padding: 3px 10px;
-  border-radius: 99px;
-  background: #e0e9e4;
-  color: var(--color-ink);
+  border-radius: var(--radius-pill);
+  background: var(--c-surface-strong);
+  color: var(--c-text);
   font-size: 0.875rem;
   font-weight: 650;
   white-space: nowrap;
 }
 .pending {
-  background: var(--color-ball);
-  color: var(--color-court-deep);
+  background: var(--c-ball);
+  color: var(--c-on-ball);
 }
 .approved {
-  background: var(--color-court);
-  color: #fff;
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 .rejected,
 .suspended {
-  background: #f9dedc;
-  color: #7d1812;
+  background: var(--c-danger-bg);
+  color: var(--c-on-danger-bg);
 }
 </style>

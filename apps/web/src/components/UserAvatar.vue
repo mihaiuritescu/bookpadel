@@ -11,7 +11,7 @@ const initials = computed(() => (props.user.firstName.charAt(0) + props.user.las
 
 <template>
   <span
-    class="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-court font-bold text-white"
+    class="inline-flex shrink-0 items-center justify-center overflow-hidden rounded-full bg-brand font-bold text-on-brand"
     :style="{ width: `${size}px`, height: `${size}px`, fontSize: `${size * 0.38}px` }"
     aria-hidden="true"
   >

@@ -26,7 +26,7 @@ router.onError(() => {
   inset: 0 0 auto;
   z-index: 20;
   height: 3px;
-  background: var(--color-turf);
+  background: var(--c-brand);
   transform-origin: left;
   animation: advance 8s cubic-bezier(0.1, 0.7, 0.3, 1) 200ms both;
 }

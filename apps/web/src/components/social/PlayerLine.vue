@@ -63,8 +63,8 @@ a.who:hover strong {
   text-decoration: underline;
 }
 a.who:focus-visible {
-  border-radius: 6px;
-  outline: 3px solid var(--color-turf);
+  border-radius: var(--radius-xs);
+  outline: 3px solid var(--c-focus);
   outline-offset: 3px;
 }
 .actions {

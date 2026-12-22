@@ -253,12 +253,12 @@ async function cancel(entry: CalendarEntry) {
   overflow: auto;
   max-height: calc(100dvh - 120px);
   margin-top: 16px;
-  border: 1px solid var(--color-line);
-  border-radius: 8px;
-  background: #fff;
+  border: 1px solid var(--c-line);
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
 }
 .scroller:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
 }
 .grid {
   display: grid;
@@ -270,8 +270,8 @@ async function cancel(entry: CalendarEntry) {
   top: 0;
   z-index: 3;
   padding: 12px 6px;
-  border-bottom: 1px solid var(--color-line);
-  background: #fff;
+  border-bottom: 1px solid var(--c-line);
+  background: var(--c-surface);
 }
 .corner {
   left: 0;
@@ -289,8 +289,8 @@ async function cancel(entry: CalendarEntry) {
   position: sticky;
   left: 0;
   z-index: 2;
-  background: #fff;
-  color: var(--color-muted);
+  background: var(--c-surface);
+  color: var(--c-text-muted);
   font-size: 0.8125rem;
   font-variant-numeric: tabular-nums;
 }
@@ -301,25 +301,25 @@ async function cancel(entry: CalendarEntry) {
 }
 .column {
   position: relative;
-  border-left: 1px solid var(--color-line);
+  border-left: 1px solid var(--c-line);
 }
 .cell {
   display: block;
   width: 100%;
-  border-top: 1px dotted #e0e9e4;
+  border-top: 1px dotted var(--c-line);
   cursor: pointer;
 }
 .cell.hour {
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 .cell.closed {
-  background: repeating-linear-gradient(135deg, #eef2ef 0 4px, #fff 4px 8px);
+  background: repeating-linear-gradient(135deg, var(--c-surface-variant) 0 4px, var(--c-surface) 4px 8px);
 }
 .cell:enabled:hover {
-  background: #d6ebe0;
+  background: var(--c-surface-variant);
 }
 .cell:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -3px;
 }
 .entry {
@@ -330,9 +330,9 @@ async function cancel(entry: CalendarEntry) {
   flex-direction: column;
   overflow: hidden;
   padding: 4px 8px;
-  border-radius: 5px;
-  background: var(--color-court);
-  color: #fff;
+  border-radius: var(--radius-xs);
+  background: var(--c-brand);
+  color: var(--c-on-brand);
   font-size: 0.8125rem;
   line-height: 1.35;
   text-align: left;
@@ -356,21 +356,22 @@ async function cancel(entry: CalendarEntry) {
   white-space: nowrap;
 }
 .entry.manual {
-  background: #bfe0cf;
-  color: var(--color-court-deep);
+  background: var(--c-surface-strong);
+  color: var(--c-text);
 }
 .entry.block {
-  background: #5e6f66;
+  background: var(--c-neutral-fill);
+  color: var(--c-on-neutral-fill);
 }
 .entry.pending {
   opacity: 0.6;
 }
 .entry.overdue {
-  box-shadow: inset 5px 0 0 #f2b8b5;
+  box-shadow: inset 5px 0 0 var(--c-danger-line);
   padding-left: 12px;
 }
 .entry:focus-visible {
-  outline: 3px solid var(--color-ink);
+  outline: 3px solid var(--c-text);
   outline-offset: -1px;
   z-index: 2;
 }

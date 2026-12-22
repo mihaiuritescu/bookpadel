@@ -278,7 +278,7 @@ const lines = computed(() =>
           hide-details
           @keydown.enter="onEnter"
         />
-        <v-btn type="submit" :icon="mdiSend" color="primary" rounded="lg" width="56" height="56" :loading="sending" :disabled="!draft.trim()" :aria-label="$t('messages.send')" />
+        <v-btn type="submit" :icon="mdiSend" color="primary" width="56" height="56" :loading="sending" :disabled="!draft.trim()" :aria-label="$t('messages.send')" />
       </form>
     </footer>
   </div>
@@ -298,7 +298,7 @@ header {
   gap: 10px;
   min-height: 65px;
   padding: 8px 16px 8px 4px;
-  border-bottom: 1px solid var(--color-line);
+  border-bottom: 1px solid var(--c-line);
 }
 .title {
   display: flex;
@@ -310,7 +310,7 @@ header {
 }
 .title:focus-visible,
 .messages:focus-visible {
-  outline: 3px solid var(--color-turf);
+  outline: 3px solid var(--c-focus);
   outline-offset: -3px;
 }
 .title h2 {
@@ -341,7 +341,7 @@ header {
 }
 .event {
   margin: 14px auto 4px;
-  color: var(--color-muted);
+  color: var(--c-text-muted);
   font-size: 0.8125rem;
   text-align: center;
 }
@@ -360,12 +360,12 @@ header {
 .bubble {
   max-width: min(80%, 34rem);
   padding: 8px 12px;
-  border-radius: 12px;
-  background: #fff;
+  border-radius: var(--radius-sm);
+  background: var(--c-surface);
 }
 .mine .bubble {
-  background: var(--color-court);
-  color: #fff;
+  background: var(--c-brand);
+  color: var(--c-on-brand);
 }
 time {
   float: right;
@@ -382,6 +382,6 @@ time {
 footer {
   flex: none;
   padding: 12px 16px calc(12px + env(safe-area-inset-bottom, 0px));
-  border-top: 1px solid var(--color-line);
+  border-top: 1px solid var(--c-line);
 }
 </style>

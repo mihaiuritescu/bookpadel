@@ -55,12 +55,12 @@ const due = () => moment(props.match.payment.dueAt!, props.match.club.timezone);
   overflow: hidden;
   height: 8px;
   margin-block: 8px;
-  border-radius: 4px;
-  background: var(--color-line);
+  border-radius: var(--radius-xs);
+  background: var(--c-line);
 }
 .bar span {
   display: block;
   height: 100%;
-  background: var(--color-turf);
+  background: var(--c-brand);
 }
 </style>
