@@ -80,6 +80,10 @@ export const ro = {
     playersText: 'Îți faci un profil cu nivelul și partea pe care joci, ca partenerii să știe la ce să se aștepte.',
     clubsTitle: 'Pentru cluburi',
     clubsText: 'Îți adaugi terenurile, programul și prețurile pe intervale orare, dintr-un cont separat de cel de jucător.',
+    firstFree: 'Primul teren liber azi',
+    book: 'Rezervă',
+    noneToday: 'Nu mai sunt terenuri libere azi. Alege altă zi.',
+    unavailable: 'Terenurile libere nu au putut fi încărcate acum.',
   },
   fields: {
     firstName: 'Prenume',
