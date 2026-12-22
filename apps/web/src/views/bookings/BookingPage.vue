@@ -365,21 +365,26 @@ const { firstNameOf } = usePersonName();
 }
 .answer {
   margin-top: 16px;
-  padding: 20px 24px;
-  border-radius: var(--radius-sm);
-  background: var(--c-surface);
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface-raised);
 }
 .columns {
   display: grid;
-  gap: 36px 56px;
-  margin-top: 32px;
+  gap: 16px;
+  margin-top: 16px;
 }
+/* Players, and the details: a tile each. The placeholder has the same two. */
 .columns > * {
   min-width: 0;
+  padding: 24px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface);
 }
 @media (min-width: 860px) {
   .columns {
     grid-template-columns: 1.2fr 1fr;
+    align-items: start;
   }
 }
 dl {

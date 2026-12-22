@@ -15,8 +15,8 @@ import {
   type AvailabilityResponse,
   type PublicClub,
 } from '@bookpadel/shared';
-import { mdiBellOutline } from '@mdi/js';
-import { computed, nextTick, ref, shallowRef, useId, useTemplateRef, watch } from 'vue';
+import { mdiBellOutline, mdiClose } from '@mdi/js';
+import { computed, ref, shallowRef, useId, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { bookingApi } from '@/api/bookings.ts';
@@ -48,7 +48,6 @@ const { t } = useI18n();
 const { day, moment, playing, price } = useFormat();
 const { pending, run, leaveTo } = useAction();
 const name = useId();
-const side = useTemplateRef('side');
 
 const today = useToday(props.club.timezone);
 if (session.user?.role === 'player') void waitlist.load();
@@ -164,11 +163,6 @@ const start = computed({
   get: () => [...free.value.keys(), ...waitStarts.value].find((item) => String(item) === query('start')) ?? null,
   set: (value) => {
     choose({ start: String(value) });
-    // On a phone the courts are below all the hours, out of sight.
-    void nextTick(() => {
-      const top = side.value?.getBoundingClientRect().top ?? 0;
-      if (top > window.innerHeight * 0.6) side.value?.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    });
   },
 });
 /** The chosen time is full, and the player can ask to be told when a court is free. */
@@ -320,7 +314,17 @@ async function book() {
       </fieldset>
     </div>
 
-    <div ref="side" class="side" :class="{ stale: start !== null && !availability }" :inert="!availability" aria-live="polite">
+    <!-- On phones the courts and the summary rise from the bottom once a time is picked. -->
+    <div v-if="start !== null" class="scrim" aria-hidden="true" @click="choose({ start: undefined })" />
+    <div
+      class="side"
+      :class="{ stale: start !== null && !availability, sheet: start !== null }"
+      :inert="!availability"
+      aria-live="polite"
+      @keydown.esc="choose({ start: undefined })"
+    >
+      <span v-if="start !== null" class="grip" aria-hidden="true" />
+      <v-btn v-if="start !== null" class="close" :icon="mdiClose" variant="text" :aria-label="$t('common.close')" @click="choose({ start: undefined })" />
       <template v-if="!settled && query('start')">
         <p class="mb-2"><Skel width="5em" /></p>
         <Skel v-for="row in 2" :key="row" height="64px" class="mb-2" />
@@ -478,6 +482,45 @@ async function book() {
 }
 .side :deep(.choice:has(:checked)) {
   background: var(--c-brand);
+}
+.scrim,
+.grip,
+.close {
+  display: none;
+}
+@media (max-width: 899px) {
+  .scrim {
+    display: block;
+    position: fixed;
+    inset: 0;
+    z-index: var(--z-sheet);
+    background: var(--c-scrim);
+  }
+  .side.sheet {
+    position: fixed;
+    inset: auto 0 0 0;
+    z-index: var(--z-sheet);
+    max-height: 85dvh;
+    overflow-y: auto;
+    padding: 8px 20px calc(20px + env(safe-area-inset-bottom, 0px));
+    border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+    background: var(--c-overlay);
+    box-shadow: var(--shadow-3);
+  }
+  .side.sheet .grip {
+    display: block;
+    width: 40px;
+    height: 4px;
+    margin: 4px auto 8px;
+    border-radius: var(--radius-pill);
+    background: var(--c-line-strong);
+  }
+  .side.sheet .close {
+    display: inline-flex;
+    position: absolute;
+    top: 8px;
+    right: 8px;
+  }
 }
 @media (min-width: 900px) {
   /* Stays in view while the hours are scrolled. */

@@ -49,7 +49,7 @@ watch(filters, () => search(), { deep: true, immediate: true });
   <div class="mx-auto w-full max-w-2xl px-4 py-8 sm:px-6 sm:py-12">
     <h1>{{ $t('titles.matches') }}</h1>
     <p class="mt-2 text-muted">{{ $t('openMatches.lead') }}</p>
-    <div class="mt-5 grid grid-cols-2 gap-2">
+    <div class="filters mt-5 grid grid-cols-2 gap-2">
       <label>
         <span class="visually-hidden">{{ $t('search.county') }}</span>
         <select v-model="filters.county" class="select h-12! w-full">
@@ -78,3 +78,11 @@ watch(filters, () => search(), { deep: true, immediate: true });
     <v-btn v-if="hasMore" variant="outlined" color="primary" class="mt-5" :loading="state === 'more'" @click="search(page + 1)">{{ $t('openMatches.more') }}</v-btn>
   </div>
 </template>
+
+<style scoped>
+.filters {
+  padding: 12px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface);
+}
+</style>
