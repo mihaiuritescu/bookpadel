@@ -44,7 +44,7 @@ async function remove(court: Court) {
 <template>
   <div class="max-w-2xl">
     <p v-if="club.courts.length === 0" class="mb-5 text-muted">{{ $t('club.courts.empty') }}</p>
-    <ul v-else class="m-0 mb-6 list-none p-0">
+    <ul v-else class="mb-6 grid list-none gap-2.5 p-0">
       <li v-for="court in club.courts" :key="court.id" class="court" :class="{ 'opacity-60': !court.isActive }">
         <CourtMark :key="court.type" :type="court.type" />
         <div class="min-w-0 grow">
@@ -79,8 +79,9 @@ async function remove(court: Court) {
 .court {
   display: flex;
   align-items: center;
-  gap: 12px;
-  padding: 12px 0;
-  border-bottom: 1px solid var(--c-line);
+  gap: 14px;
+  padding: 14px 18px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface);
 }
 </style>

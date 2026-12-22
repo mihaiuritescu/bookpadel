@@ -28,7 +28,7 @@ const { data: clubs, failed, load } = useKeyedLoad(
     <div class="mt-6">
       <LoadState v-if="!clubs" :failed="failed" @retry="load"><ListSkeleton :rows="4" /></LoadState>
       <p v-else-if="clubs.length === 0" class="text-muted">{{ $t('admin.empty') }}</p>
-      <ul v-else class="m-0 list-none p-0">
+      <ul v-else class="m-0 grid list-none gap-2.5 p-0">
         <li v-for="club in clubs" :key="club.id">
           <RouterLink :to="{ name: 'admin-club', params: { id: club.id } }" class="club">
             <span class="min-w-0 grow">
@@ -52,15 +52,17 @@ const { data: clubs, failed, load } = useKeyedLoad(
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 16px;
-  padding: 14px 4px;
-  border-bottom: 1px solid var(--c-line);
+  padding: 16px 20px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface);
   color: inherit;
   text-decoration: none;
 }
 .club:hover {
-  background: var(--c-surface-variant);
+  box-shadow: inset 0 0 0 2px var(--c-focus);
 }
 .club:focus-visible {
   outline: 3px solid var(--c-focus);
+  outline-offset: 2px;
 }
 </style>

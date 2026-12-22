@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import type { ClubProfileInput } from '@bookpadel/shared';
-import { nextTick, onMounted, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, onMounted, ref, watch } from 'vue';
 import { useI18n } from 'vue-i18n';
 import { useRoute, useRouter } from 'vue-router';
 import { clubApi } from '@/api/clubs.ts';
@@ -18,15 +18,41 @@ const router = useRouter();
 const route = useRoute();
 /** On phones not every tab fits: the current one is scrolled into view. */
 const nav = ref<HTMLElement>();
+// One pill slides under the tabs, placed from the active tab's own box. The first placement does not slide in.
+const thumb = ref({ x: 0, width: 0 });
+const isReady = ref(false);
+function place() {
+  const active = nav.value?.querySelector<HTMLElement>('.router-link-exact-active');
+  if (active) thumb.value = { x: active.offsetLeft, width: active.offsetWidth };
+}
 watch(
   [() => route.name, nav],
   async () => {
     await nextTick();
+    place();
+    // Only when the tab is cut off at an edge; moving the strip for every change would pull it against the pill.
     const active = nav.value?.querySelector<HTMLElement>('.router-link-exact-active');
-    if (active && nav.value) nav.value.scrollLeft = active.offsetLeft - nav.value.offsetLeft - 16;
+    const strip = nav.value;
+    if (active && strip) {
+      const margin = 16;
+      const left = active.offsetLeft - margin;
+      const right = active.offsetLeft + active.offsetWidth + margin - strip.clientWidth;
+      const target = left < strip.scrollLeft ? left : right > strip.scrollLeft ? right : null;
+      if (target !== null) strip.scrollTo({ left: Math.max(0, target), behavior: isReady.value ? 'smooth' : 'instant' });
+    }
+    requestAnimationFrame(() => (isReady.value = true));
   },
   { immediate: true },
 );
+let observer: ResizeObserver | undefined;
+watch(nav, (element) => {
+  observer?.disconnect();
+  if (!element) return;
+  observer = new ResizeObserver(place);
+  observer.observe(element);
+  void document.fonts?.ready.then(place);
+});
+onBeforeUnmount(() => observer?.disconnect());
 const { t } = useI18n();
 const failed = ref(false);
 
@@ -78,6 +104,7 @@ async function create(input: ClubProfileInput) {
         <StatusChip :status="store.club.status" />
       </div>
       <nav ref="nav" class="tabs" :aria-label="$t('titles.club')">
+        <span class="thumb" :class="{ animated: isReady }" :style="{ width: `${thumb.width}px`, transform: `translateX(${thumb.x}px)` }" aria-hidden="true" />
         <RouterLink v-for="tab in tabs" :key="tab.name" :to="{ name: tab.name }">
           {{ $t(`club.tabs.${tab.label}`) }}
         </RouterLink>
@@ -88,36 +115,57 @@ async function create(input: ClubProfileInput) {
 </template>
 
 <style scoped>
+/* A pill bar that scrolls sideways when the tabs do not fit. */
 .tabs {
+  position: relative;
   display: flex;
-  gap: 24px;
-  /* Runs to the edge of the screen, so a cut-off tab reads as "scroll for more". */
-  margin: 20px -16px 32px;
-  padding-inline: 16px;
+  gap: 4px;
+  margin: 20px 0 20px;
+  padding: 4px;
   overflow-x: auto;
+  border-radius: var(--radius-pill);
+  background: var(--c-surface);
   scrollbar-width: none;
-  border-bottom: 1px solid var(--c-line);
 }
-@media (min-width: 640px) {
-  .tabs {
-    margin-inline: -24px;
-    padding-inline: 24px;
-  }
+.thumb {
+  position: absolute;
+  top: 4px;
+  bottom: 4px;
+  left: 0;
+  border-radius: var(--radius-pill);
+  background: var(--c-brand);
+  pointer-events: none;
+}
+.thumb.animated {
+  transition:
+    transform var(--motion-base) var(--motion-ease),
+    width var(--motion-base) var(--motion-ease);
+}
+.tabs > a {
+  position: relative;
 }
 .tabs > * {
-  padding: 12px 0 10px;
-  border-bottom: 4px solid transparent;
+  flex: none;
+  padding: 10px 18px;
+  border-radius: var(--radius-pill);
   color: var(--c-text-muted);
-  font-weight: 600;
+  font-weight: 650;
   text-decoration: none;
   white-space: nowrap;
+  transition: color var(--motion-base) var(--motion-ease);
 }
-.tabs a:hover {
+.tabs a:not(.router-link-exact-active):hover {
+  background: var(--c-surface-variant);
   color: var(--c-text);
 }
 .tabs a.router-link-exact-active {
-  border-color: var(--c-accent);
-  color: var(--c-text);
+  color: var(--c-on-brand);
+}
+@media (prefers-reduced-motion: reduce) {
+  .thumb.animated,
+  .tabs > * {
+    transition: none;
+  }
 }
 .tabs a:focus-visible {
   outline: 3px solid var(--c-focus);

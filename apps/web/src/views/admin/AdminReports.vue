@@ -90,8 +90,10 @@ const { nameOr } = usePersonName();
 
 <style scoped>
 article {
-  padding-block: 22px;
-  border-top: 1px solid var(--c-line);
+  margin-bottom: 12px;
+  padding: 22px 24px;
+  border-radius: var(--radius-xl);
+  background: var(--c-surface);
 }
 summary {
   font-weight: 600;
