@@ -193,7 +193,9 @@ watch(
   min-height: 1px;
 }
 .results {
-  margin: 28px 0 0;
+  display: grid;
+  gap: 16px;
+  margin: 24px 0 0;
   padding: 0;
   list-style: none;
 }

@@ -72,8 +72,13 @@ const toClub = (club: ClubCard, start?: number) => ({
 .club {
   display: grid;
   gap: 14px 24px;
-  padding-block: 22px;
-  border-top: 1px solid var(--c-line);
+  padding: 16px;
+  border-radius: var(--radius-lg);
+  background: var(--c-surface);
+}
+/* The placeholders of a list that is still arriving. */
+.club + .club {
+  margin-top: 16px;
 }
 @media (min-width: 640px) {
   .club {
@@ -86,7 +91,7 @@ div.cover {
   justify-content: center;
   overflow: hidden;
   height: 144px;
-  border-radius: var(--radius-xs);
+  border-radius: var(--radius-md);
   background: var(--c-surface-strong);
 }
 .cover img {
@@ -108,10 +113,9 @@ div.cover {
   justify-content: center;
   min-width: 60px;
   height: 40px;
-  padding-inline: 10px;
-  border: 1px solid var(--c-accent);
-  border-radius: var(--radius-sm);
-  background: var(--c-surface);
+  padding-inline: 12px;
+  border-radius: var(--radius-pill);
+  background: var(--c-surface-variant);
   color: var(--c-text);
   font-variant-numeric: tabular-nums;
   font-weight: 650;
