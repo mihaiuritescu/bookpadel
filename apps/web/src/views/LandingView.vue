@@ -168,6 +168,10 @@ const toClub = (club: ClubCard, start?: number) => ({
   color: var(--c-ball);
 }
 .name {
+  /* A bigger target than the words, without moving them. */
+  display: inline-block;
+  padding-block: 10px;
+  margin-block: -10px;
   color: inherit;
   text-decoration: none;
 }

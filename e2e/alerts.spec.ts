@@ -1,5 +1,5 @@
 import { expect } from '@playwright/test';
-import { login, look, test } from './helpers.ts';
+import { login, look, settle, test } from './helpers.ts';
 
 // Notifications reach the app through a live connection; here they are handed to its store, to see what a burst looks like.
 test('a burst shows three alerts at once and the next one when a place is free', async ({ page }) => {
@@ -40,7 +40,7 @@ test('a new message from the same chat changes its card in place, without anothe
   await message(1);
   const cards = page.locator('.stack .card');
   await expect(cards).toHaveCount(1);
-  await page.waitForTimeout(400); // Until it has slid in.
+  await settle(page); // Until it has slid in.
   const top = (await cards.first().boundingBox())!.y;
   await message(2);
   // Never two cards, not even for the length of a fade.
