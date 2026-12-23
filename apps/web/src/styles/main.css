@@ -96,6 +96,11 @@
   }
 
   .link {
+    /* A bigger target than the words, without moving them. */
+    display: inline-block;
+    padding-block: 12px;
+    margin-block: -12px;
+    max-width: 100%;
     color: var(--c-accent);
     font-weight: 600;
     text-decoration: underline;

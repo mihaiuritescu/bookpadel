@@ -22,11 +22,20 @@ export const test = base.extend<{ health: void }>({
   ],
 });
 
+/** Waits until nothing is moving (ripples, sliding menus, fades); looping animations such as placeholders do not count. */
+export async function settle(page: Page) {
+  await page
+    .waitForFunction(() => document.getAnimations().every((animation) => animation.playState !== 'running' || animation.effect?.getTiming().iterations === Infinity), undefined, { timeout: 3000 })
+    .catch(() => {});
+}
+
+/** Checks that the page does not scroll sideways. With E2E_SCREENSHOTS=1 it also saves a picture of it in results/screens. */
 export async function look(page: Page, name: string) {
   const overflow = await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth);
   expect(overflow, `${name} scrolls sideways`).toBeLessThanOrEqual(0);
+  if (!process.env.E2E_SCREENSHOTS) return;
   await page.evaluate(() => document.fonts.ready);
-  await page.waitForTimeout(600); // Lets button ripples and menus finish.
+  await settle(page);
   await page.screenshot({ path: `results/screens/${test.info().project.name}-${name}.png`, fullPage: true, animations: 'disabled' });
 }
 

@@ -14,7 +14,7 @@ export const useSessionStore = defineStore('session', () => {
 
   function setUser(next: CurrentUser | null) {
     user.value = next;
-    if (next) applyLocale(next.locale);
+    if (next) void applyLocale(next.locale);
   }
 
   /** Asks the server who is logged in, once. Tries again later if the server was unreachable. */
@@ -60,7 +60,7 @@ export const useSessionStore = defineStore('session', () => {
 
   /** Switches at once; people who are logged in also get their emails in that language. */
   async function changeLocale(locale: Locale) {
-    applyLocale(locale);
+    await applyLocale(locale);
     if (user.value) await update({ locale });
   }
 

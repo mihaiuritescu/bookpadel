@@ -107,7 +107,24 @@ services:
     profiles: ["test"]
     image: stripe/stripe-mock:latest
 
-  # Browser tests against the running app: docker compose run --rm e2e
+  # The app as it is shipped, for the browser tests: built once, then served as files, instead of compiled
+  # page by page by the dev server. It listens on 5173 inside its own network, so the links in emails work.
+  web-built:
+    profiles: ["e2e"]
+    build: .
+    command: sh -c "cd apps/web && npx vite build && npx vite preview --port 5173 --strictPort"
+    environment:
+      API_URL: http://api:3000
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "node", "-e", "fetch('http://localhost:5173/').then(r => process.exit(r.ok ? 0 : 1), () => process.exit(1))"]
+      interval: 5s
+      timeout: 3s
+      retries: 60
+
+  # Browser tests against the built app: docker compose --profile e2e run --rm e2e
   e2e:
     profiles: ["e2e"]
     image: mcr.microsoft.com/playwright:v1.66.0-noble
@@ -116,12 +133,12 @@ services:
     user: "${UID:-1000}:${GID:-1000}"
     environment:
       HOME: /tmp
-    # Shares the web container's network, so "localhost" links from emails work.
-    network_mode: "service:web"
+    # Shares the built app's network, so "localhost" links from emails work.
+    network_mode: "service:web-built"
     volumes:
       - ./e2e:/e2e
     depends_on:
-      web:
+      web-built:
         condition: service_healthy
 
 volumes:
